@@ -1,0 +1,42 @@
+name: CI failure
+
+# Starts a Claude routine when a run fails on main or a release branch. The
+# routine pushes a fix to a claude/ci-fix-* branch, never to main.
+#
+# Needs the ROUTINE_FIRE_URL and ROUTINE_FIRE_TOKEN secrets, from the API
+# trigger of the routine at https://claude.ai/code/routines. Without them, this
+# does nothing.
+on:
+  workflow_run:
+    workflows: [Qhostty, Qhostty packages, Upstream rebase, Pages, Qhostty release]
+    types: [completed]
+    branches: [main, 'release/**', '*-qhostty*']
+
+permissions: {}
+
+jobs:
+  notify:
+    # A pull request from a fork can also come from a branch named main.
+    if: >-
+      github.repository == 'dr460nf1r3/qhostty' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Start the routine
+        env:
+          FIRE_URL: ${{ secrets.ROUTINE_FIRE_URL }}
+          FIRE_TOKEN: ${{ secrets.ROUTINE_FIRE_TOKEN }}
+          RUN: ${{ toJSON(github.event.workflow_run) }}
+        run: |
+          if [ -z "$FIRE_URL" ] || [ -z "$FIRE_TOKEN" ]; then
+            echo "::warning::The secrets of the routine are missing. See the top of this workflow."
+            exit 0
+          fi
+          jq '{text: "Workflow: \(.name)\nRun ID: \(.id)\nAttempt: \(.run_attempt)\nBranch: \(.head_branch)\nCommit: \(.head_sha)\nLink: \(.html_url)"}' <<< "$RUN" |
+            curl -sS --fail-with-body --max-time 60 "$FIRE_URL" \
+              -H "Authorization: Bearer $FIRE_TOKEN" \
+              -H 'anthropic-version: 2026-10-21' \
+              -H 'Content-Type: application/json' \
+              --data-binary @- |
+            jq -r '"Session: \(.claude_code_session_url)"' >> "$GITHUB_STEP_SUMMARY"

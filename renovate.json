@@ -1,0 +1,66 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Updates only the files that Ghostty does not have. The other files get their updates from the daily rebase.",
+  "extends": ["helpers:pinGitHubActionDigestsToSemver"],
+  "forkProcessing": "enabled",
+  "includePaths": [
+    ".github/actions/qhostty-build/**",
+    ".github/workflows/ci-failure.yml",
+    ".github/workflows/pages.yml",
+    ".github/workflows/qhostty*.yml",
+    ".github/workflows/upstream-rebase.yml"
+  ],
+  "enabledManagers": ["github-actions", "custom.regex"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The Qt version of the CI build",
+      "managerFilePatterns": [
+        "/^\\.github/actions/qhostty-build/action\\.yml$/"
+      ],
+      "matchStrings": [
+        "uses: jurplel/install-qt-action@[^\\n]+\\n\\s+with:\\n\\s+version: (?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "qt",
+      "datasourceTemplate": "custom.qt",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "customDatasources": {
+    "qt": {
+      "description": "The Qt versions that install-qt-action can download, such as qt6_683 for 6.8.3",
+      "defaultRegistryUrlTemplate": "https://download.qt.io/online/qtsdkrepository/linux_x64/desktop/",
+      "format": "html",
+      "transformTemplates": [
+        "{\"releases\": [releases[$contains(version, /^qt6_68[0-9]+\\/?$/)].{\"version\": $replace(version, /^qt6_68([0-9]+)\\/?$/, \"6.8.$1\")}]}"
+      ]
+    }
+  },
+  "packageRules": [
+    {
+      "description": "All updates in one pull request",
+      "matchPackageNames": ["*"],
+      "groupName": "Qhostty CI"
+    },
+    {
+      "description": "Time to find a bad release before it is merged",
+      "matchDatasources": ["github-tags"],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "A new Ubuntu version is a change by hand",
+      "matchDatasources": ["github-runners"],
+      "enabled": false
+    }
+  ],
+  "separateMajorMinor": false,
+  "schedule": ["* 5-23 * * 1"],
+  "timezone": "Etc/UTC",
+  "automerge": true,
+  "automergeStrategy": "rebase",
+  "platformAutomerge": false,
+  "dependencyDashboard": { "enabled": false },
+  "semanticCommits": "disabled",
+  "commitMessagePrefix": "ci:",
+  "commitMessageAction": "update"
+}

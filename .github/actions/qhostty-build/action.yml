@@ -1,0 +1,78 @@
+name: Build and test Qhostty
+description: Build libghostty and the Qt frontend, then run the tests and checks.
+
+runs:
+  using: composite
+  steps:
+    # Without a version, setup-zig uses minimum_zig_version of build.zig.zon,
+    # so the build follows Zig updates of upstream.
+    - name: Install Zig
+      uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+
+    - name: Install Qt
+      uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4
+      with:
+        version: 6.8.3
+        cache: true
+        cache-key-prefix: qhostty-qt
+
+    - name: Install build dependencies
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends \
+          appstream cmake desktop-file-utils libfontconfig-dev libfreetype-dev \
+          libegl-dev libgl-dev libharfbuzz-dev libpng-dev libwayland-dev \
+          libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev ninja-build zlib1g-dev \
+          libbz2-dev libgl1-mesa-dri libxcb-cursor0 libxcb-icccm4 \
+          libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 \
+          libxcb-xinerama0 libxcb-xkb1 xvfb
+        # The system FreeType needs bzip2, but Ubuntu has no bzip2.pc.
+        mkdir -p "$RUNNER_TEMP/pkgconfig"
+        printf 'Name: bzip2\nDescription: bzip2\nVersion: 1.0.8\nLibs: -lbz2\n' \
+          > "$RUNNER_TEMP/pkgconfig/bzip2.pc"
+        echo "PKG_CONFIG_PATH=$RUNNER_TEMP/pkgconfig" >> "$GITHUB_ENV"
+
+    - name: Configure
+      shell: bash
+      run: cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DQHOSTTY_LAYER_SHELL=OFF
+
+    - name: Build
+      shell: bash
+      run: cmake --build build/qt --parallel 2
+
+    - name: Test
+      shell: bash
+      run: ctest --test-dir build/qt --output-on-failure
+
+    # The tests above have no OpenGL and skip this one.
+    - name: Test the renderer
+      shell: bash
+      run: |
+        GHOSTTY_LOG=stderr QT_QPA_PLATFORM=xcb xvfb-run -a -s '-screen 0 1200x800x24' \
+          build/qt/qhostty_terminal_test showsFirstRowAtTop | tee renderer.txt
+        grep -q 'PASS.*showsFirstRowAtTop' renderer.txt
+        rm renderer.txt
+
+    # Warnings only, because the daily rebase must not stop for them.
+    - name: Check the settings window against Ghostty
+      shell: bash
+      run: python3 qt/dev/check-settings.py build/qt/ghostty/share/qhostty/config-schema.json
+
+    - name: Check runtime linkage
+      shell: bash
+      run: |
+        build/qt/qhostty +version
+        ! ldd build/qt/qhostty | grep -E 'libgtk|libadwaita'
+        lib=build/qt/ghostty/lib/ghostty-internal.so
+        for soname in libfontconfig.so.1 libfreetype.so.6 libharfbuzz.so.0; do
+          ldd "$lib" | grep "$soname"
+        done
+        ! nm -D --defined-only "$lib" | grep -E ' (FcInit|FT_Init_FreeType|hb_buffer_create|png_create_read_struct|inflate)$'
+
+    - name: Validate installation metadata
+      shell: bash
+      run: |
+        DESTDIR="$RUNNER_TEMP/qhostty-root" cmake --install build/qt --prefix /usr
+        desktop-file-validate "$RUNNER_TEMP/qhostty-root/usr/share/applications/io.github.dr460nf1r3.qhostty.desktop"
+        appstreamcli validate --no-net "$RUNNER_TEMP/qhostty-root/usr/share/metainfo/io.github.dr460nf1r3.qhostty.metainfo.xml"
