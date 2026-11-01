@@ -1,0 +1,158 @@
+# Qhostty
+
+Qhostty is a Qt 6 frontend for the [Ghostty](https://ghostty.org/) terminal, written for KDE Plasma. It uses the terminal core, the renderer and the configuration file of Ghostty. The windows, tabs, menus and dialogs are Qt widgets, so they follow the style and color scheme set in System Settings. GTK and libadwaita are not needed.
+
+Qhostty is experimental and is not affiliated with the Ghostty project. It is rebased onto the development branch of Ghostty every day, so it also gets changes that are not part of a Ghostty release. Development targets Plasma on Wayland. X11 is supported as well.
+
+[Install](#install) · [First steps](#first-steps) · [Features](#features) · [Dolphin and Kate](#terminal-panel-of-dolphin-and-kate) · [Known issues](#known-issues) · [Development](/docs/development.md)
+
+![Qhostty window with two tabs, a blurred background and the open context menu](/docs/screenshots/main-window.png)
+
+## Install
+
+### Arch Linux
+
+Install the [`qhostty`](https://aur.archlinux.org/packages/qhostty) package for the latest release, or [`qhostty-git`](https://aur.archlinux.org/packages/qhostty-git) for the latest commit. Both are in the AUR, and [Chaotic-AUR](https://aur.chaotic.cx/stats/search?search=qhostty&repo=chaotic-aur) provides them as binary packages. Once [Chaotic-AUR has been set up](https://aur.chaotic.cx/docs), run:
+
+```sh
+sudo pacman -S qhostty
+```
+
+`qhostty-git` conflicts with the `ghostty` package, because both install the shell integration, themes and syntax files to the same paths.
+
+### NixOS and Nix
+
+[Chaotic-Nyx](https://github.com/chaotic-cx/nyx) builds the latest commit as `qhostty_git` and has a binary cache. [Add Nyx to your flake](https://github.com/chaotic-cx/nyx#readme), then add the package:
+
+```nix
+environment.systemPackages = [ pkgs.qhostty_git ];
+```
+
+If you use Home Manager, Nyx also provides a [module](https://github.com/chaotic-cx/nyx/blob/main/modules/home-manager/qhostty.nix). It installs the package, writes the configuration and themes, and enables the shell integration and the [background service](#background-service):
+
+```nix
+chaotic.qhostty = {
+  enable = true;
+  settings = {
+    theme = "catppuccin-mocha";
+    font-size = 10;
+  };
+};
+```
+
+The module cannot be used together with `programs.ghostty`, since both write `ghostty/config`.
+
+To run Qhostty without installing it, use the flake of this repository. This compiles Qhostty from source:
+
+```sh
+nix run github:dr460nf1r3/qhostty#qhostty
+```
+
+The default package of the flake is the GTK version of Ghostty, so do not leave out `#qhostty`.
+
+### Other distributions
+
+There are no packages for other distributions. See [Build](/docs/development.md#build) for the dependencies and the build commands.
+
+## First steps
+
+Qhostty reads the configuration of Ghostty from `~/.config/ghostty/config.ghostty`, or from `~/.config/ghostty/config` if that file does not exist. If you already use Ghostty, there is nothing to migrate. To change an option, edit the file or right-click in the terminal and select _Config > Settings…_. The settings window keeps the comments and the order of the file, and checks the result before saving it.
+
+![Settings window of Qhostty with the Fonts page](/docs/screenshots/settings.png)
+
+To make Dolphin and other KDE applications open Qhostty as the terminal, select it in _System Settings > Default Applications > Terminal emulator_.
+
+The following commands control an instance that is already running:
+
+| Command | Action |
+| --- | --- |
+| `qhostty +new-window` | Open a window |
+| `qhostty +new-tab` | Open a tab |
+| `qhostty +toggle-quick-terminal` | Show or hide the quick terminal |
+
+For a shortcut that works while another application has the focus, add the `global:` prefix to a keybind in the Ghostty configuration. Plasma may ask you to approve the shortcut.
+
+## Features
+
+Unless noted otherwise, these are in the context menu of the terminal.
+
+### Tabs and splits
+
+You can drag tabs and splits to another position or to another window. The tab overview shows a preview of every tab and has a search field. Ctrl+Tab goes through the tabs in the order of the tab bar by default, and can be switched to last-used order as in Konsole.
+
+A new tab can be opened from a preset, a saved layout, a host in `~/.ssh/config` or a folder from the Places panel of Dolphin. Tabs can have a color, which you set by hand or with rules for the SSH host, the folder or the root user.
+
+The _Type In_ menu sends the keyboard input to all splits of a tab or to all tabs of a window.
+
+Windows, tabs, splits and their folders are restored after logging in again. Programs that were running in them are not started again. Set `window-save-state` to `always` to restore them each time Qhostty is started, or to `never` to disable this.
+
+### Plasma
+
+- The quick terminal can slide in from any edge of the screen, and the background can be transparent and blurred.
+- KRunner finds open tabs, presets and SSH hosts. This only works while Qhostty is running.
+- The taskbar icon shows the progress that a program reports to the terminal.
+- Each type of notification has its own entry in System Settings, where you can set the popup and the sound.
+- The terminal can take its colors and its font from System Settings. Both are disabled by default.
+- New tabs are opened in a window of the current activity.
+- _Keep Computer Awake During Commands_ prevents the computer from going to sleep until the command exits.
+- The menu bar is available to the Global Menu widget.
+- Each terminal can run in its own systemd scope. See `linux-cgroup` in the Ghostty configuration.
+
+### Files and links
+
+Right-click a path in the terminal to open it with another application, show it in the file manager or share it. If the path has a line number, such as `main.cpp:42:7`, the file is opened at that line. This works if the default application for the file is Kate, KWrite, KDevelop, VS Code, Zed or Sublime Text. Other editors open the file without the line.
+
+Hold Ctrl over the path of an image to see a preview. The preview needs the `kio-extras` package.
+
+When you drop files on the terminal, a menu asks if you want to paste the path, change to the folder, or copy, move or link the files.
+
+Qhostty can also be the application for `ssh://` links. It asks before connecting, because any web page can contain such a link.
+
+### Terminal
+
+The output can be saved as text or HTML, or printed. You can also jump to the previous or next command and copy the output of the last command, which requires the shell integration of Ghostty.
+
+A tab can notify you when there is output, when there has been no output for a while, or when a command finishes.
+
+Touchscreens, input methods and screen readers are supported. The command palette and the terminal inspector of Ghostty are available as well.
+
+The interface is translated to German.
+
+## Terminal panel of Dolphin and Kate
+
+Dolphin and Kate load the terminal panel from a Konsole plugin with a fixed name. Qhostty installs a plugin with the same name to a separate directory, so it does not replace the one from Konsole. To use it, create `~/.config/plasma-workspace/env/qhostty.sh` with the following content:
+
+```sh
+export QT_PLUGIN_PATH="/usr/lib/qhostty/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+```
+
+Then log out and log in again, as Plasma only reads this directory when the session starts. `/usr/lib` is the library directory on Arch Linux and may be different on your system.
+
+If the panel still shows Konsole, run `echo $QT_PLUGIN_PATH` in it. If the output does not contain the directory, the script was not read.
+
+The panel uses the Ghostty configuration, including `background-opacity` and `background-blur`. New windows and the settings are opened in Qhostty itself.
+
+## Background service
+
+Qhostty can run as a systemd user service. The service starts without a window, so a new window does not have to wait for the application to start:
+
+```sh
+systemctl --user enable --now app-io.github.dr460nf1r3.qhostty.service
+```
+
+By default, Qhostty quits when the last window is closed. Set `quit-after-last-window-closed = false` to keep it running.
+
+On NixOS without the Home Manager module, add the package to `systemd.packages` and `services.dbus.packages`, otherwise systemd and D-Bus will not find the service.
+
+## Known issues
+
+- The title bar is drawn by the desktop, so the `gtk-titlebar*` options have no effect. The Ghostty options for title bar colors and fonts only change the tab bar.
+- Secure keyboard entry, undo and redo of closed tabs, and update checks are not implemented.
+- When Qhostty is already running, a new window only accepts the folder, title, font size, command and initial input from the command line. Other options are ignored.
+- On Wayland, the quick terminal needs LayerShellQt. Without it, the quick terminal is a normal window and the compositor decides where to place it.
+- NVIDIA drivers, ibus, fcitx, CJK input and 200% scaling have not been tested much.
+- Qhostty uses the icon of Ghostty.
+
+## License
+
+Qhostty is available under the [MIT license](/LICENSE), the same license as Ghostty.

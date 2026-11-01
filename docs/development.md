@@ -1,0 +1,101 @@
+# Development
+
+Qhostty is a set of commits on top of Ghostty. The Qt code is in `qt/`. It uses the embedded C API of Ghostty from `include/ghostty.h`, and `include/ghostty_ext.h` for the functions that this API does not have on Linux.
+
+Each terminal is a `QOpenGLWidget`. Ghostty renders on its own thread, and Qt imports each frame as a DMABUF through EGL. If the import fails, Ghostty copies the frames through system memory instead, which is slower.
+
+## Build
+
+The following is needed to build Qhostty:
+
+- Zig 0.17, CMake 3.25 or newer, Ninja, a C++20 compiler and `tic` from ncurses
+- Qt 6.5 or newer with Core, DBus, Gui, Network, OpenGL, OpenGLWidgets, PrintSupport, Widgets and the Linguist tools
+- Fontconfig, FreeType, HarfBuzz, libpng, zlib, xkbcommon, xkbcommon-x11, libwayland-client, libxcb, EGL and OpenGL 4.3
+
+If you use Nix, `nix develop` opens a shell with all of them.
+
+On Debian and Ubuntu, the build cannot find bzip2, because `libbz2-dev` does not contain the `bzip2.pc` file that FreeType refers to. Create the file with `Libs: -lbz2` and add its directory to `PKG_CONFIG_PATH`. See `.github/actions/qhostty-build/action.yml` for an example.
+
+To create a debug build, run the tests and start it:
+
+```sh
+cd qt
+cmake --workflow --preset debug
+ctest --preset debug
+../build/qt-debug/qhostty
+```
+
+To create a release build and pack it as `build/qt-release/qhostty-*.tar.gz`:
+
+```sh
+cd qt
+cmake --workflow --preset tarball
+```
+
+This fails if the locale is not a UTF-8 locale, since some of the Ghostty themes have an emoji in the file name. The tarball can be unpacked to any directory and started with `bin/qhostty`. It does not contain the Qt and KDE libraries, so it only runs on systems with the same versions as the one it was built on.
+
+### Packages
+
+To package Qhostty, build it with the `release` preset and install it to a staging directory:
+
+```sh
+DESTDIR="$PWD/pkgroot" cmake --install build/qt-release --prefix /usr
+```
+
+By default, this also installs the shell integration, themes, terminfo and syntax files of Ghostty. If another package provides them, set `QHOSTTY_INSTALL_GHOSTTY_RESOURCES=OFF`, otherwise the two packages will conflict.
+
+For Arch Linux, run `makepkg -si` in `packaging/arch`. This builds the latest commit from GitHub and not your local changes. For Nix, run `nix build .#qhostty`.
+
+## KDE libraries
+
+All of these are optional. If a library is not found, Qhostty is built without the feature.
+
+| Library | Feature |
+| --- | --- |
+| LayerShellQt | Position and layer of the quick terminal on Wayland |
+| KF6WindowSystem | Background blur, slide effect of the quick terminal, window state on X11 |
+| KF6GlobalAccel | Global shortcuts in System Settings |
+| KF6KIO | _Open With_, web shortcuts, the menu for dropped files, image previews |
+| KF6ColorScheme | Tab colors from the KDE color scheme |
+| KF6Notifications | Popup and sound for each type of notification in System Settings |
+| KF6Purpose | The share menu |
+| KF6Parts | The terminal panel of Dolphin and Kate |
+| PlasmaActivities | New tabs and KRunner results of the current activity |
+
+KRunner, the progress on the taskbar icon and _Keep Computer Awake During Commands_ use D-Bus and do not need a KDE library. Kirigami is not used.
+
+### Blur without KF6WindowSystem
+
+Without KF6WindowSystem, the background is blurred on X11. On Wayland, the `QHOSTTY_GENERIC_WAYLAND_BLUR` option adds blur for compositors that support `ext-background-effect-v1`. It is enabled by default and requires `wayland-scanner` and the private headers of Qt GUI.
+
+Private headers tie the build to one exact version of Qt. If Qt is updated, Qhostty has to be built again. This is not a problem on Nix, which rebuilds a package when its dependencies change. The Arch package disables the option, because Arch Linux updates Qt without rebuilding AUR packages. The rest of Qhostty only uses the public API of Qt.
+
+## Checks
+
+Run the tests before each commit. Qhostty must not link to GTK, which can be checked with:
+
+```sh
+! ldd build/qt-debug/qhostty | grep -E 'libgtk|libadwaita'
+```
+
+The CI also builds the Arch and Nix packages and starts the Nix package in a virtual machine with Plasma. To run this test locally, you need KVM:
+
+```sh
+nix build -L .#qhostty-plasma-test
+```
+
+## Releases
+
+`main` is rebased onto the development branch of Ghostty every day and force-pushed. Releases are made from another branch, which contains the Qhostty commits on top of a stable Ghostty release. For Ghostty 1.4.0, this is `release/1.4.0`. New features are committed to `main` first and then cherry-picked to the release branch.
+
+A release is a tag on this branch. It is named after the Ghostty version and a number, for example `1.4.0-qhostty1`. The number is increased when Qhostty changes are released on the same version of Ghostty.
+
+When a new version of Ghostty is released, the _Upstream rebase_ workflow creates the first tag for it. The release branch and later tags are created by hand.
+
+## Translations
+
+The translations are in `qt/translations`. To add a language:
+
+1. Add `qhostty_<lang>.ts` to `TS_FILES` in `qt/CMakeLists.txt`.
+2. Run `cmake --build build/qt-debug --target update_translations` to create the file.
+3. Translate the file with Qt Linguist.
