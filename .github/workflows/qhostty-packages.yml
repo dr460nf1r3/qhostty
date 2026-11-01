@@ -4,11 +4,11 @@ name: Qhostty packages
 # hide the result of the main build.
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   pull_request:
     paths:
       - '.github/workflows/qhostty-packages.yml'
-      - 'nix/qhostty.nix'
+      - 'nix/qhostty*.nix'
       - 'packaging/arch/**'
       - 'qt/**'
   workflow_dispatch:
@@ -74,3 +74,15 @@ jobs:
           test -n "$part"
           test -e result/lib/qhostty/plugins/kf6/parts/konsolepart.so
           ! ldd "$part" | grep 'not found'
+
+      - name: Allow KVM
+        run: sudo chmod a+rw /dev/kvm
+
+      - name: Start Qhostty in a Plasma session
+        run: nix build .#qhostty-plasma-test --print-build-logs --out-link plasma-test
+
+      - name: Keep the screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plasma-screenshots
+          path: plasma-test/*.png
