@@ -80,6 +80,8 @@ TerminalWidget* TerminalTab::newSplit(
   auto* terminal = new TerminalWidget(m_app, nullptr, &config);
   source->freeInheritedConfig(config);
   connectTerminal(terminal);
+  // A new split changes the layout, which ends the zoom as in Ghostty.
+  m_zoomed = false;
   placeTerminal(terminal, source, direction);
 
   setActive(terminal);
@@ -149,6 +151,8 @@ bool TerminalTab::closeSurface(TerminalWidget* surface) {
   }
 
   auto* splitter = qobject_cast<QSplitter*>(surface->parentWidget());
+  // Closing a split changes the layout, which ends the zoom.
+  m_zoomed = false;
   surface->setParent(nullptr);
   surface->deleteLater();
   if (splitter != nullptr) {
@@ -238,6 +242,7 @@ bool TerminalTab::focusSplit(ghostty_action_goto_split_e direction) {
       direction == GHOSTTY_GOTO_SPLIT_NEXT) {
     const qsizetype delta = direction == GHOSTTY_GOTO_SPLIT_PREVIOUS ? -1 : 1;
     const qsizetype index = (currentIndex + delta + all.size()) % all.size();
+    keepZoomForNavigation();
     setActive(all.at(index));
     m_active->setFocus(Qt::ShortcutFocusReason);
     return true;
@@ -253,9 +258,21 @@ bool TerminalTab::focusSplit(ghostty_action_goto_split_e direction) {
   if (next < 0) {
     return false;
   }
+  keepZoomForNavigation();
   setActive(all.at(next));
   m_active->setFocus(Qt::ShortcutFocusReason);
   return true;
+}
+
+void TerminalTab::keepZoomForNavigation() {
+  // Navigation ends the zoom, unless split-preserve-zoom has navigation:
+  // then the zoom moves to the new split.
+  uint32_t preserve = 0;
+  ghostty_config_get(m_app->config(), &preserve, "split-preserve-zoom",
+                     std::strlen("split-preserve-zoom"));
+  if ((preserve & 1U) == 0) {
+    m_zoomed = false;
+  }
 }
 
 bool TerminalTab::resizeSplit(const ghostty_action_resize_split_s& resize) {

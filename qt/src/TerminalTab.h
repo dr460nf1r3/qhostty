@@ -54,6 +54,7 @@ class TerminalTab final : public QWidget {
   void collapseSplitter(QSplitter* splitter);
   void equalizeSplitter(QSplitter* splitter);
   void updateZoomVisibility();
+  void keepZoomForNavigation();
   void updateSplitState();
 
   GhosttyApp* m_app;
