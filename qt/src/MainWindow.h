@@ -9,6 +9,7 @@
 
 class CommandPalette;
 class GhosttyApp;
+class QMenu;
 class QCloseEvent;
 class QDragEnterEvent;
 class QDragMoveEvent;
@@ -81,6 +82,8 @@ class MainWindow final : public QMainWindow {
   void closeIfEmpty();
   void startTabDrag(int index);
   void connectTab(TerminalTab* tab);
+  void addTabColorMenu(QMenu* menu, TerminalTab* tab);
+  void updateTabColor(TerminalTab* tab);
   void updateTabTitle(TerminalTab* tab, const QString& title);
   void updateWindowTitle();
   void applyBackgroundBlur();

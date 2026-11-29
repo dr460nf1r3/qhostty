@@ -4,6 +4,7 @@
 #include "CommandPalette.h"
 #include "DragMime.h"
 #include "GhosttyApp.h"
+#include "TabColors.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 
@@ -17,6 +18,8 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QMenu>
+#include <QPainter>
+#include <QPixmap>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPointer>
@@ -96,6 +99,8 @@ MainWindow::MainWindow(GhosttyApp* app,
             }
             QMenu menu(this);
             QAction* detach = menu.addAction(tr("Detach Tab"));
+            addTabColorMenu(&menu, qobject_cast<TerminalTab*>(
+                                       m_stack->widget(index)));
             if (menu.exec(m_tabBar->mapToGlobal(position)) == detach) {
               detachTab(index);
             }
@@ -201,6 +206,7 @@ int MainWindow::adoptTab(TerminalTab* tab, const QString& title) {
   m_tabBar->setCurrentIndex(index);
   updateTabBarVisibility();
   connectTab(tab);
+  updateTabColor(tab);
   return index;
 }
 
@@ -416,6 +422,14 @@ void MainWindow::closeConfirmed() {
 
 void MainWindow::changeEvent(QEvent* event) {
   QMainWindow::changeEvent(event);
+  // A new color scheme changes the tab colors.
+  if (event->type() == QEvent::PaletteChange) {
+    for (int index = 0; index < m_stack->count(); ++index) {
+      if (auto* tab = qobject_cast<TerminalTab*>(m_stack->widget(index))) {
+        updateTabColor(tab);
+      }
+    }
+  }
   if (event->type() == QEvent::ActivationChange && isQuickTerminal() &&
       m_quickTerminalAutohide && isVisible() && !isActiveWindow()) {
     QTimer::singleShot(50, this, [this]() {
@@ -642,6 +656,8 @@ void MainWindow::connectTab(TerminalTab* tab) {
   disconnect(tab, nullptr, this, nullptr);
   connect(tab, &TerminalTab::titleChanged, this,
           [this, tab](const QString& title) { updateTabTitle(tab, title); });
+  connect(tab, &TerminalTab::colorRoleChanged, this,
+          [this, tab]() { updateTabColor(tab); });
   connect(tab, &TerminalTab::closeRequested, this,
           [this](TerminalTab* page) { closeTab(m_stack->indexOf(page)); });
   connect(tab, &TerminalTab::configChanged, this, &MainWindow::applyConfig);
@@ -652,6 +668,55 @@ void MainWindow::connectTab(TerminalTab* tab) {
     }
     closeIfEmpty();
   });
+}
+
+namespace {
+QIcon colorIcon(const QColor& color) {
+  QPixmap pixmap(16, 16);
+  pixmap.fill(Qt::transparent);
+  QPainter painter(&pixmap);
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(color);
+  painter.drawEllipse(QRectF(2, 2, 12, 12));
+  return QIcon(pixmap);
+}
+}  // namespace
+
+void MainWindow::addTabColorMenu(QMenu* menu, TerminalTab* tab) {
+  if (tab == nullptr) {
+    return;
+  }
+  QMenu* colors = menu->addMenu(tr("Color"));
+  const QPointer<TerminalTab> target = tab;
+  QAction* none = colors->addAction(tr("None"));
+  none->setCheckable(true);
+  none->setChecked(tab->colorRole().isEmpty());
+  connect(none, &QAction::triggered, this, [target]() {
+    if (target != nullptr) {
+      target->setColorRole(QString());
+    }
+  });
+  colors->addSeparator();
+  for (const qhostty::TabColorRole& role : qhostty::tabColorRoles()) {
+    QAction* action = colors->addAction(
+        colorIcon(qhostty::tabColor(role.id)), role.label);
+    action->setCheckable(true);
+    action->setChecked(tab->colorRole() == role.id);
+    connect(action, &QAction::triggered, this, [target, id = role.id]() {
+      if (target != nullptr) {
+        target->setColorRole(id);
+      }
+    });
+  }
+}
+
+void MainWindow::updateTabColor(TerminalTab* tab) {
+  const int index = m_stack->indexOf(tab);
+  if (index >= 0) {
+    const QColor color = qhostty::tabColor(tab->colorRole());
+    m_tabBar->setTabIcon(index, color.isValid() ? colorIcon(color) : QIcon());
+  }
 }
 
 void MainWindow::updateTabTitle(TerminalTab* tab, const QString& title) {
