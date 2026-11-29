@@ -21,6 +21,7 @@ find_package(KF6WindowSystem QUIET)
 find_package(KF6GlobalAccel QUIET)
 find_package(KF6KIO QUIET)
 find_package(KF6Config QUIET)
+find_package(KF6ColorScheme QUIET)
 
 include(cmake/Ghostty.cmake)
 
@@ -63,6 +64,8 @@ qt_add_library(qhostty_frontend STATIC
   src/SplitAlgorithms.h
   src/SystemdIntegration.cpp
   src/SystemdIntegration.h
+  src/TabColors.cpp
+  src/TabColors.h
   src/TerminalTab.cpp
   src/TerminalTab.h
   src/TerminalAccessible.cpp
@@ -188,6 +191,12 @@ if(QHOSTTY_GENERIC_WAYLAND_BLUR AND NOT TARGET KF6::WindowSystem)
     QHOSTTY_GENERIC_WAYLAND_BLUR=1)
 elseif(QHOSTTY_GENERIC_WAYLAND_BLUR)
   message(STATUS "QHOSTTY_GENERIC_WAYLAND_BLUR is ignored: KWindowSystem blurs")
+endif()
+# Tab colors from the KDE color scheme. Without it, from QPalette.
+if(TARGET KF6::ColorScheme)
+  target_link_libraries(qhostty_frontend PRIVATE KF6::ColorScheme)
+  target_compile_definitions(qhostty_frontend PRIVATE
+    QHOSTTY_HAS_KCOLORSCHEME=1)
 endif()
 # KDE web shortcuts in the context menu.
 if(TARGET KF6::KIOGui AND TARGET KF6::ConfigCore)

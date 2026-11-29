@@ -6,6 +6,7 @@
 #include "InspectorWindow.h"
 #include "MainWindow.h"
 #include "QuickTerminal.h"
+#include "TabColors.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 
@@ -88,6 +89,7 @@ class WindowActionsTest final : public QObject {
   void routesTabAndSplitActions();
   void endsZoomOnNavigation();
   void keepsZoomOnNavigationWhenConfigured();
+  void colorsTabs();
   void routesTerminalStateActions();
   void calculatesQuickTerminalGeometry();
   void enumeratesGlobalBindings();
@@ -641,6 +643,25 @@ void WindowActionsTest::keepsZoomOnNavigationWhenConfigured() {
     qputenv("XDG_CONFIG_HOME", previous);
   }
   ghostty_sync_environ();
+}
+
+void WindowActionsTest::colorsTabs() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
+  TerminalTab* tab = window.currentTab();
+  QVERIFY(tabBar->tabIcon(0).isNull());
+
+  // The colors are roles of the color scheme.
+  QVERIFY(!qhostty::tabColorRoles().isEmpty());
+  for (const qhostty::TabColorRole& role : qhostty::tabColorRoles()) {
+    QVERIFY2(qhostty::tabColor(role.id).isValid(), qPrintable(role.id));
+  }
+  tab->setColorRole(QStringLiteral("link"));
+  QVERIFY(!tabBar->tabIcon(0).isNull());
+  tab->setColorRole(QString());
+  QVERIFY(tabBar->tabIcon(0).isNull());
 }
 
 int main(int argc, char** argv) {
