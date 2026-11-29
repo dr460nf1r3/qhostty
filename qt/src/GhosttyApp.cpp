@@ -726,6 +726,11 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
     }
     case GHOSTTY_ACTION_TOGGLE_BACKGROUND_OPACITY:
       return toggleBackgroundOpacity();
+    case GHOSTTY_ACTION_SET_WINDOW_THEME:
+      // Kept across config reloads, as in GTK Ghostty.
+      m_windowTheme = action.action.set_window_theme;
+      applyWindowTheme();
+      return true;
     case GHOSTTY_ACTION_OPEN_CONFIG: {
       const ghostty_string_s path = ghostty_config_open_path();
       const QString value =
@@ -849,14 +854,27 @@ void GhosttyApp::applyWindowTheme() {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
   // As in GTK Ghostty, only light and dark force a color scheme. The
   // other values follow the desktop.
-  const char* theme = nullptr;
-  ghostty_config_get(m_config, static_cast<void*>(&theme), "window-theme",
-                     std::strlen("window-theme"));
   Qt::ColorScheme scheme = Qt::ColorScheme::Unknown;
-  if (theme != nullptr && std::strcmp(theme, "light") == 0) {
-    scheme = Qt::ColorScheme::Light;
-  } else if (theme != nullptr && std::strcmp(theme, "dark") == 0) {
-    scheme = Qt::ColorScheme::Dark;
+  switch (m_windowTheme) {
+    case GHOSTTY_ACTION_WINDOW_THEME_LIGHT:
+      scheme = Qt::ColorScheme::Light;
+      break;
+    case GHOSTTY_ACTION_WINDOW_THEME_DARK:
+      scheme = Qt::ColorScheme::Dark;
+      break;
+    case GHOSTTY_ACTION_WINDOW_THEME_SYSTEM:
+      break;
+    default: {
+      const char* theme = nullptr;
+      ghostty_config_get(m_config, static_cast<void*>(&theme), "window-theme",
+                         std::strlen("window-theme"));
+      if (theme != nullptr && std::strcmp(theme, "light") == 0) {
+        scheme = Qt::ColorScheme::Light;
+      } else if (theme != nullptr && std::strcmp(theme, "dark") == 0) {
+        scheme = Qt::ColorScheme::Dark;
+      }
+      break;
+    }
   }
   QGuiApplication::styleHints()->setColorScheme(scheme);
 #endif
