@@ -56,6 +56,13 @@ void TerminalTab::setTitleOverride(const QString& title) {
   emit titleChanged(this->title());
 }
 
+void TerminalTab::setColorRole(const QString& role) {
+  if (m_colorRole != role) {
+    m_colorRole = role;
+    emit colorRoleChanged(role);
+  }
+}
+
 bool TerminalTab::present(TerminalWidget* terminal) {
   if (terminal == nullptr || !terminals().contains(terminal)) {
     return false;
