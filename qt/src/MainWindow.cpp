@@ -12,6 +12,7 @@
 #include <QCloseEvent>
 #include <QCursor>
 #include <QDebug>
+#include <QDir>
 #include <QDrag>
 #include <QDropEvent>
 #include <QEvent>
@@ -176,6 +177,7 @@ void MainWindow::applyConfig(ghostty_config_t config) {
                                         std::strlen("background-blur")) &&
                      blur != 0;
   applyBackgroundBlur();
+  updateWindowTitle();
 }
 
 void MainWindow::applyBackgroundBlur() {
@@ -788,10 +790,32 @@ void MainWindow::showToast(const QString& message) {
 }
 
 void MainWindow::updateWindowTitle() {
-  if (!m_titleOverride.isEmpty()) {
-    setWindowTitle(m_titleOverride);
-  } else if (TerminalTab* tab = currentTab(); tab != nullptr) {
-    setWindowTitle(tab->title());
+  TerminalTab* tab = currentTab();
+  QString title = m_titleOverride;
+  if (title.isEmpty() && tab != nullptr) {
+    title = tab->title();
+  }
+
+  // GTK Ghostty shows window-subtitle below the title. Qt windows have no
+  // subtitle, so it follows the title.
+  const char* subtitle = nullptr;
+  ghostty_config_get(m_app->config(), static_cast<void*>(&subtitle),
+                     "window-subtitle", std::strlen("window-subtitle"));
+  const TerminalWidget* terminal =
+      tab == nullptr ? nullptr : tab->activeTerminal();
+  if (subtitle != nullptr &&
+      std::strcmp(subtitle, "working-directory") == 0 &&
+      terminal != nullptr && !terminal->workingDirectory().isEmpty()) {
+    QString directory = terminal->workingDirectory();
+    const QString home = QDir::homePath();
+    if (directory == home || directory.startsWith(home + u'/')) {
+      directory.replace(0, home.size(), QStringLiteral("~"));
+    }
+    title = title.isEmpty() ? directory
+                            : title + QStringLiteral(" \u2014 ") + directory;
+  }
+  if (!title.isEmpty()) {
+    setWindowTitle(title);
   }
 }
 

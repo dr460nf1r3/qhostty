@@ -592,6 +592,8 @@ std::optional<bool> TerminalWidget::handleAction(
     case GHOSTTY_ACTION_PWD:
       m_workingDirectory = QString::fromUtf8(action.action.pwd.pwd);
       m_workingDirectoryUtf8 = m_workingDirectory.toUtf8();
+      // The window title can show the working directory.
+      emit titleChanged(m_title);
       return true;
     case GHOSTTY_ACTION_CELL_SIZE:
       m_cellSize = QSize(static_cast<int>(action.action.cell_size.width),
