@@ -22,6 +22,7 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTabBar>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QtTest>
 
@@ -85,6 +86,8 @@ class WindowActionsTest final : public QObject {
 
  private slots:
   void routesTabAndSplitActions();
+  void endsZoomOnNavigation();
+  void keepsZoomOnNavigationWhenConfigured();
   void routesTerminalStateActions();
   void calculatesQuickTerminalGeometry();
   void enumeratesGlobalBindings();
@@ -562,6 +565,82 @@ void WindowActionsTest::routesTabAndSplitActions() {
   action = {};
   action.tag = GHOSTTY_ACTION_RENDER;
   QVERIFY(!window.handleAction(source, action).has_value());
+}
+
+void WindowActionsTest::endsZoomOnNavigation() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  TerminalTab* tab = window.currentTab();
+  TerminalWidget* first = tab->activeTerminal();
+
+  ghostty_action_s action{};
+  action.tag = GHOSTTY_ACTION_NEW_SPLIT;
+  action.action.new_split = GHOSTTY_SPLIT_DIRECTION_RIGHT;
+  QVERIFY(window.handleAction(first, action).value_or(false));
+  TerminalWidget* second = tab->activeTerminal();
+  QVERIFY(second != first);
+
+  action = {};
+  action.tag = GHOSTTY_ACTION_TOGGLE_SPLIT_ZOOM;
+  QVERIFY(window.handleAction(second, action).value_or(false));
+  QVERIFY(first->isHidden());
+
+  // Without split-preserve-zoom = navigation, moving to another split ends
+  // the zoom, as in Ghostty.
+  action = {};
+  action.tag = GHOSTTY_ACTION_GOTO_SPLIT;
+  action.action.goto_split = GHOSTTY_GOTO_SPLIT_PREVIOUS;
+  QVERIFY(window.handleAction(second, action).value_or(false));
+  QCOMPARE(tab->activeTerminal(), first);
+  QVERIFY(!first->isHidden());
+  QVERIFY(!second->isHidden());
+}
+
+void WindowActionsTest::keepsZoomOnNavigationWhenConfigured() {
+  QTemporaryDir home;
+  QVERIFY(home.isValid());
+  QDir(home.path()).mkpath(QStringLiteral("ghostty"));
+  QFile config(home.filePath(QStringLiteral("ghostty/config")));
+  QVERIFY(config.open(QIODevice::WriteOnly));
+  config.write("split-preserve-zoom = navigation\n");
+  config.close();
+  const QByteArray previous = qgetenv("XDG_CONFIG_HOME");
+  qputenv("XDG_CONFIG_HOME", home.path().toUtf8());
+  ghostty_sync_environ();
+
+  {
+    GhosttyApp ghostty;
+    QVERIFY(ghostty.initialize());
+    MainWindow window(&ghostty);
+    TerminalTab* tab = window.currentTab();
+    TerminalWidget* first = tab->activeTerminal();
+    ghostty_action_s action{};
+    action.tag = GHOSTTY_ACTION_NEW_SPLIT;
+    action.action.new_split = GHOSTTY_SPLIT_DIRECTION_RIGHT;
+    QVERIFY(window.handleAction(first, action).value_or(false));
+    TerminalWidget* second = tab->activeTerminal();
+
+    action = {};
+    action.tag = GHOSTTY_ACTION_TOGGLE_SPLIT_ZOOM;
+    QVERIFY(window.handleAction(second, action).value_or(false));
+
+    // The zoom moves to the split that gets focus.
+    action = {};
+    action.tag = GHOSTTY_ACTION_GOTO_SPLIT;
+    action.action.goto_split = GHOSTTY_GOTO_SPLIT_PREVIOUS;
+    QVERIFY(window.handleAction(second, action).value_or(false));
+    QCOMPARE(tab->activeTerminal(), first);
+    QVERIFY(!first->isHidden());
+    QVERIFY(second->isHidden());
+  }
+
+  if (previous.isEmpty()) {
+    qunsetenv("XDG_CONFIG_HOME");
+  } else {
+    qputenv("XDG_CONFIG_HOME", previous);
+  }
+  ghostty_sync_environ();
 }
 
 int main(int argc, char** argv) {
