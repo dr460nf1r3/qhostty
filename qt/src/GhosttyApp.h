@@ -94,6 +94,10 @@ class GhosttyApp final : public QObject {
   void tick();
   void syncColorScheme();
   void applyWindowTheme();
+  // The set_window_theme override for this session. "config" means no
+  // override: window-theme applies.
+  ghostty_action_window_theme_e m_windowTheme =
+      GHOSTTY_ACTION_WINDOW_THEME_CONFIG;
   void syncBackgroundOpacity();
 
   static TerminalWidget* widgetForTarget(ghostty_target_s target);
