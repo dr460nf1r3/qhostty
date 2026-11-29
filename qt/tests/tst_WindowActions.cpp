@@ -449,24 +449,33 @@ void WindowActionsTest::routesTerminalStateActions() {
   action.tag = GHOSTTY_ACTION_MOUSE_SHAPE;
   action.action.mouse_shape = GHOSTTY_MOUSE_SHAPE_TEXT;
   QVERIFY(terminal->handleAction(action).value_or(false));
+  // Cursor changes apply once per event loop pass, as the last one wins.
+  action.action.mouse_shape = GHOSTTY_MOUSE_SHAPE_POINTER;
+  QVERIFY(terminal->handleAction(action).value_or(false));
+  action.action.mouse_shape = GHOSTTY_MOUSE_SHAPE_TEXT;
+  QVERIFY(terminal->handleAction(action).value_or(false));
+  QCoreApplication::processEvents();
   QCOMPARE(terminal->cursor().shape(), Qt::IBeamCursor);
 
   action = {};
   action.tag = GHOSTTY_ACTION_MOUSE_VISIBILITY;
   action.action.mouse_visibility = GHOSTTY_MOUSE_HIDDEN;
   QVERIFY(terminal->handleAction(action).value_or(false));
+  QCoreApplication::processEvents();
   QCOMPARE(terminal->cursor().shape(), Qt::BlankCursor);
 
   action = {};
   action.tag = GHOSTTY_ACTION_MOUSE_SHAPE;
   action.action.mouse_shape = GHOSTTY_MOUSE_SHAPE_POINTER;
   QVERIFY(terminal->handleAction(action).value_or(false));
+  QCoreApplication::processEvents();
   QCOMPARE(terminal->cursor().shape(), Qt::BlankCursor);
 
   action = {};
   action.tag = GHOSTTY_ACTION_MOUSE_VISIBILITY;
   action.action.mouse_visibility = GHOSTTY_MOUSE_VISIBLE;
   QVERIFY(terminal->handleAction(action).value_or(false));
+  QCoreApplication::processEvents();
   QCOMPARE(terminal->cursor().shape(), Qt::PointingHandCursor);
 
   action = {};

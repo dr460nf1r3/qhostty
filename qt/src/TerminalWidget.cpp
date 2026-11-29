@@ -1399,81 +1399,96 @@ void TerminalWidget::setMouseVisible(bool visible) {
 }
 
 void TerminalWidget::applyMouseCursor() {
-  if (!m_mouseVisible) {
-    setCursor(Qt::BlankCursor);
+  // Programs can change the shape many times in one write, for example tmux
+  // with mouse mode on. Apply the result once per event loop pass, and only
+  // when it changes, so Wayland gets at most one cursor request.
+  if (m_mouseCursorQueued) {
     return;
   }
+  m_mouseCursorQueued = true;
+  QMetaObject::invokeMethod(this, &TerminalWidget::updateMouseCursor,
+                            Qt::QueuedConnection);
+}
 
-  switch (m_mouseShape) {
+void TerminalWidget::updateMouseCursor() {
+  m_mouseCursorQueued = false;
+  Qt::CursorShape shape = Qt::ArrowCursor;
+  switch (m_mouseVisible ? m_mouseShape : GHOSTTY_MOUSE_SHAPE_DEFAULT) {
     case GHOSTTY_MOUSE_SHAPE_HELP:
-      setCursor(Qt::WhatsThisCursor);
+      shape = Qt::WhatsThisCursor;
       break;
     case GHOSTTY_MOUSE_SHAPE_POINTER:
     case GHOSTTY_MOUSE_SHAPE_ZOOM_IN:
     case GHOSTTY_MOUSE_SHAPE_ZOOM_OUT:
-      setCursor(Qt::PointingHandCursor);
+      shape = Qt::PointingHandCursor;
       break;
     case GHOSTTY_MOUSE_SHAPE_PROGRESS:
-      setCursor(Qt::BusyCursor);
+      shape = Qt::BusyCursor;
       break;
     case GHOSTTY_MOUSE_SHAPE_WAIT:
-      setCursor(Qt::WaitCursor);
+      shape = Qt::WaitCursor;
       break;
     case GHOSTTY_MOUSE_SHAPE_CELL:
     case GHOSTTY_MOUSE_SHAPE_CROSSHAIR:
-      setCursor(Qt::CrossCursor);
+      shape = Qt::CrossCursor;
       break;
     case GHOSTTY_MOUSE_SHAPE_TEXT:
     case GHOSTTY_MOUSE_SHAPE_VERTICAL_TEXT:
-      setCursor(Qt::IBeamCursor);
+      shape = Qt::IBeamCursor;
       break;
     case GHOSTTY_MOUSE_SHAPE_ALIAS:
-      setCursor(Qt::DragLinkCursor);
+      shape = Qt::DragLinkCursor;
       break;
     case GHOSTTY_MOUSE_SHAPE_COPY:
-      setCursor(Qt::DragCopyCursor);
+      shape = Qt::DragCopyCursor;
       break;
     case GHOSTTY_MOUSE_SHAPE_MOVE:
     case GHOSTTY_MOUSE_SHAPE_ALL_SCROLL:
-      setCursor(Qt::SizeAllCursor);
+      shape = Qt::SizeAllCursor;
       break;
     case GHOSTTY_MOUSE_SHAPE_NOT_ALLOWED:
     case GHOSTTY_MOUSE_SHAPE_NO_DROP:
-      setCursor(Qt::ForbiddenCursor);
+      shape = Qt::ForbiddenCursor;
       break;
     case GHOSTTY_MOUSE_SHAPE_GRAB:
-      setCursor(Qt::OpenHandCursor);
+      shape = Qt::OpenHandCursor;
       break;
     case GHOSTTY_MOUSE_SHAPE_GRABBING:
-      setCursor(Qt::ClosedHandCursor);
+      shape = Qt::ClosedHandCursor;
       break;
     case GHOSTTY_MOUSE_SHAPE_E_RESIZE:
     case GHOSTTY_MOUSE_SHAPE_W_RESIZE:
     case GHOSTTY_MOUSE_SHAPE_EW_RESIZE:
     case GHOSTTY_MOUSE_SHAPE_COL_RESIZE:
-      setCursor(Qt::SizeHorCursor);
+      shape = Qt::SizeHorCursor;
       break;
     case GHOSTTY_MOUSE_SHAPE_N_RESIZE:
     case GHOSTTY_MOUSE_SHAPE_S_RESIZE:
     case GHOSTTY_MOUSE_SHAPE_NS_RESIZE:
     case GHOSTTY_MOUSE_SHAPE_ROW_RESIZE:
-      setCursor(Qt::SizeVerCursor);
+      shape = Qt::SizeVerCursor;
       break;
     case GHOSTTY_MOUSE_SHAPE_NE_RESIZE:
     case GHOSTTY_MOUSE_SHAPE_SW_RESIZE:
     case GHOSTTY_MOUSE_SHAPE_NESW_RESIZE:
-      setCursor(Qt::SizeBDiagCursor);
+      shape = Qt::SizeBDiagCursor;
       break;
     case GHOSTTY_MOUSE_SHAPE_NW_RESIZE:
     case GHOSTTY_MOUSE_SHAPE_SE_RESIZE:
     case GHOSTTY_MOUSE_SHAPE_NWSE_RESIZE:
-      setCursor(Qt::SizeFDiagCursor);
+      shape = Qt::SizeFDiagCursor;
       break;
     case GHOSTTY_MOUSE_SHAPE_DEFAULT:
     case GHOSTTY_MOUSE_SHAPE_CONTEXT_MENU:
     default:
-      setCursor(Qt::ArrowCursor);
+      shape = Qt::ArrowCursor;
       break;
+  }
+  if (!m_mouseVisible) {
+    shape = Qt::BlankCursor;
+  }
+  if (!testAttribute(Qt::WA_SetCursor) || cursor().shape() != shape) {
+    setCursor(shape);
   }
 }
 

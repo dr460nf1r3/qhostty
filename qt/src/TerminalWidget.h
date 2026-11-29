@@ -141,6 +141,7 @@ class TerminalWidget final : public QOpenGLWidget {
   void setMouseShape(ghostty_action_mouse_shape_e shape);
   void setMouseVisible(bool visible);
   void applyMouseCursor();
+  void updateMouseCursor();
   void scheduleSurfaceFocus(bool focused);
   void setupContextMenu();
   void showSearch(const char* needle);
@@ -188,6 +189,7 @@ class TerminalWidget final : public QOpenGLWidget {
   bool m_focusFollowsMouse = false;
   bool m_focusUpdateScheduled = false;
   bool m_mouseVisible = true;
+  bool m_mouseCursorQueued = false;
   ghostty_action_mouse_shape_e m_mouseShape = GHOSTTY_MOUSE_SHAPE_DEFAULT;
   std::optional<bool> m_pendingSurfaceFocus;
   QString m_title;
