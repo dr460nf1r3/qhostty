@@ -367,13 +367,32 @@ install(FILES "${GHOSTTY_SHARED}"
   DESTINATION "${CMAKE_INSTALL_LIBDIR}/qhostty"
   RENAME "libghostty.so"
 )
-# Shell integration and themes from the Zig build. Ghostty finds them in
-# share/ghostty next to the executable.
+# The shell completions of the qhostty command.
+install(FILES "${GHOSTTY_PREFIX}/share/bash-completion/completions/qhostty"
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/bash-completion/completions")
+install(FILES "${GHOSTTY_PREFIX}/share/zsh/site-functions/_qhostty"
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/zsh/site-functions")
+install(FILES "${GHOSTTY_PREFIX}/share/fish/vendor_completions.d/qhostty.fish"
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/fish/vendor_completions.d")
+
+# The files that Ghostty packages also install: shell integration and
+# themes (Ghostty finds them in share/ghostty next to the executable),
+# terminfo, and the bat, Vim and Neovim syntax of the config format.
 option(QHOSTTY_INSTALL_GHOSTTY_RESOURCES
-  "Install the Ghostty shell integration and themes" ON)
+  "Install the Ghostty shell integration, themes, terminfo and syntax files"
+  ON)
 if(QHOSTTY_INSTALL_GHOSTTY_RESOURCES)
-  install(DIRECTORY "${GHOSTTY_PREFIX}/share/ghostty"
-    DESTINATION "${CMAKE_INSTALL_DATADIR}")
+  foreach(directory ghostty terminfo bat vim nvim)
+    install(DIRECTORY "${GHOSTTY_PREFIX}/share/${directory}"
+      DESTINATION "${CMAKE_INSTALL_DATADIR}")
+  endforeach()
+  # tic makes the short name a symbolic link, which the Zig build does not
+  # install.
+  install(CODE "
+    set(terminfo \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/terminfo\")
+    file(MAKE_DIRECTORY \"\${terminfo}/g\")
+    file(CREATE_LINK ../x/xterm-ghostty \"\${terminfo}/g/ghostty\" SYMBOLIC)
+  ")
 endif()
 install(FILES resources/linux/${QHOSTTY_APP_ID}.desktop
   DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
