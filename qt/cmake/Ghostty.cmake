@@ -39,9 +39,13 @@ add_custom_target(qhostty_libghostty
     -Demit-docs=false
     -Demit-macos-app=false
     -Demit-xcframework=false
-    # Qt loads system Fontconfig too. A second static copy exports the same
-    # symbols and can parse newer host configuration with an older parser.
+    # Qt loads the system copies of these libraries too. A second static
+    # copy exports the same symbols, so calls and state mix between the two.
     -fsys=fontconfig
+    -fsys=freetype
+    -fsys=harfbuzz
+    -fsys=libpng
+    -fsys=zlib
     "-Doptimize=${QHOSTTY_GHOSTTY_OPTIMIZE}"
     "-Dcpu=${QHOSTTY_GHOSTTY_CPU}"
     ${QHOSTTY_ZIG_EXTRA_ARGS}
