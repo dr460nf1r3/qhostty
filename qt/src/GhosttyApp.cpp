@@ -497,6 +497,11 @@ MainWindow* GhosttyApp::activate(const QStringList& arguments,
     showSettings();
     return nullptr;
   }
+  if (arguments.size() > 1 &&
+      arguments.at(1) == QStringLiteral("+toggle-quick-terminal")) {
+    toggleQuickTerminal();
+    return nullptr;
+  }
   const ActivationOptions options =
       parseActivation(arguments, workingDirectory);
   const QByteArray directory = options.workingDirectory.toUtf8();

@@ -73,17 +73,39 @@ AppIdentity readAppIdentity() {
   ghostty_config_free(config);
   return identity;
 }
+// The actions that the running instance handles.
+bool forwardedAction(const char* argument) {
+  for (const char* action :
+       {"+new-window", "+new-tab", "+toggle-quick-terminal", "+settings"}) {
+    if (std::strcmp(argument, action) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Arguments after -e belong to the command.
+bool helpRequested(int argc, char** argv) {
+  for (int index = 2; index < argc; ++index) {
+    if (std::strcmp(argv[index], "-e") == 0) {
+      return false;
+    }
+    if (std::strcmp(argv[index], "--help") == 0 ||
+        std::strcmp(argv[index], "-h") == 0) {
+      return true;
+    }
+  }
+  return false;
+}
 }  // namespace
 
 int main(int argc, char** argv) {
   SystemdIntegration::takeNotifySocket();
 
-  // The running instance handles +new-window and +new-tab. Ghostty's own
-  // handlers for these actions do not support embedded apps.
+  // Ghostty's own handlers for these actions do not support embedded apps.
+  // They print only the help.
   QString openAction;
-  if (argc > 1 && (std::strcmp(argv[1], "+new-window") == 0 ||
-                   std::strcmp(argv[1], "+new-tab") == 0 ||
-                   std::strcmp(argv[1], "+settings") == 0)) {
+  if (argc > 1 && forwardedAction(argv[1]) && !helpRequested(argc, argv)) {
     openAction = QString::fromLatin1(argv[1]);
     for (int index = 1; index < argc; ++index) {
       argv[index] = argv[index + 1];
@@ -206,6 +228,8 @@ int main(int argc, char** argv) {
                      std::strlen("initial-window"));
   if (openAction == QStringLiteral("+settings")) {
     ghostty.showSettings();
+  } else if (openAction == QStringLiteral("+toggle-quick-terminal")) {
+    ghostty.toggleQuickTerminal();
   } else if (initialWindow) {
     ghostty.createWindow();
   }
