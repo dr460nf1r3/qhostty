@@ -78,5 +78,7 @@ void DBusApplication::ActivateAction(const QString& name,
                                      const QVariantMap& platformData) {
   if (name == QStringLiteral("new-window")) {
     Activate(platformData);
+  } else if (name == QStringLiteral("toggle-quick-terminal")) {
+    m_app->toggleQuickTerminal();
   }
 }
