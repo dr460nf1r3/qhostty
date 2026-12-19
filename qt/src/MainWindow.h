@@ -61,6 +61,7 @@ class MainWindow final : public QMainWindow {
 
  protected:
   void changeEvent(QEvent* event) override;
+  void applyCloseTabFocus();
   bool eventFilter(QObject* watched, QEvent* event) override;
   void dragEnterEvent(QDragEnterEvent* event) override;
   void dragMoveEvent(QDragMoveEvent* event) override;
@@ -109,5 +110,6 @@ class MainWindow final : public QMainWindow {
   QTimer* m_toastTimer = nullptr;
   bool m_backgroundBlur = false;
   bool m_newTabAtEnd = false;
+  bool m_closeTabFocusLeft = false;
   QVBoxLayout* m_layout = nullptr;
 };

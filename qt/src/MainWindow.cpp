@@ -171,6 +171,15 @@ void MainWindow::applyConfig(ghostty_config_t config) {
                   tabPosition != nullptr &&
                   std::strcmp(tabPosition, "end") == 0;
 
+  const char* closeTabFocus = nullptr;
+  m_closeTabFocusLeft =
+      config != nullptr &&
+      ghostty_config_get(config, static_cast<void*>(&closeTabFocus),
+                         "window-close-tab-focus",
+                         std::strlen("window-close-tab-focus")) &&
+      closeTabFocus != nullptr && std::strcmp(closeTabFocus, "left") == 0;
+  applyCloseTabFocus();
+
   int16_t blur = 0;
   m_backgroundBlur = config != nullptr &&
                      ghostty_config_get(config, &blur, "background-blur",
@@ -422,8 +431,20 @@ void MainWindow::closeConfirmed() {
   close();
 }
 
+void MainWindow::applyCloseTabFocus() {
+  // QTabBar counts left and right by index. In a right-to-left layout the
+  // tab bar is mirrored, so swap them to follow the tab bar as shown.
+  const bool left =
+      m_closeTabFocusLeft != (m_tabBar->layoutDirection() == Qt::RightToLeft);
+  m_tabBar->setSelectionBehaviorOnRemove(left ? QTabBar::SelectLeftTab
+                                              : QTabBar::SelectRightTab);
+}
+
 void MainWindow::changeEvent(QEvent* event) {
   QMainWindow::changeEvent(event);
+  if (event->type() == QEvent::LayoutDirectionChange) {
+    applyCloseTabFocus();
+  }
   // A new color scheme changes the tab colors.
   if (event->type() == QEvent::PaletteChange) {
     for (int index = 0; index < m_stack->count(); ++index) {
