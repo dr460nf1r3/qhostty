@@ -101,7 +101,56 @@ class WindowActionsTest final : public QObject {
   void buildsDropText();
   void opensForwardedTabsAndWindows();
   void insertsNewTabs();
+  void focusesTabAfterClose();
 };
+
+void WindowActionsTest::focusesTabAfterClose() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  auto* stack = window.findChild<QStackedWidget*>();
+  auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
+  const auto closeTab = [&](int index) {
+    auto* tab = qobject_cast<TerminalTab*>(stack->widget(index));
+    ghostty_action_s action{};
+    action.tag = GHOSTTY_ACTION_CLOSE_TAB;
+    action.action.close_tab_mode = GHOSTTY_ACTION_CLOSE_TAB_MODE_THIS;
+    QVERIFY(window.handleAction(tab->activeTerminal(), action).value_or(false));
+  };
+  window.addTab();
+  window.addTab();
+  window.addTab();
+  QCOMPARE(stack->count(), 4);
+
+  // The default "right" selects the tab to the right.
+  tabBar->setCurrentIndex(1);
+  QWidget* right = stack->widget(2);
+  closeTab(1);
+  QCOMPARE(stack->currentWidget(), right);
+  QCOMPARE(tabBar->currentIndex(), stack->currentIndex());
+
+  ghostty_config_t config = configFromText("window-close-tab-focus = left\n");
+  QVERIFY(config != nullptr);
+  window.applyConfig(config);
+  ghostty_config_free(config);
+  QWidget* left = stack->widget(0);
+  closeTab(1);
+  QCOMPARE(stack->currentWidget(), left);
+
+  // Without a tab on the left, the tab on the right gets the focus.
+  QWidget* next = stack->widget(1);
+  closeTab(0);
+  QCOMPARE(stack->currentWidget(), next);
+
+  // In a right-to-left layout, left is the next index.
+  window.addTab();
+  window.addTab();
+  window.setLayoutDirection(Qt::RightToLeft);
+  tabBar->setCurrentIndex(1);
+  QWidget* shownLeft = stack->widget(2);
+  closeTab(1);
+  QCOMPARE(stack->currentWidget(), shownLeft);
+}
 
 void WindowActionsTest::insertsNewTabs() {
   GhosttyApp ghostty;
