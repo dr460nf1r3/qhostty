@@ -7,6 +7,7 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QKeySequenceEdit>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
@@ -26,6 +27,7 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
       m_command(new QLineEdit(m_form)),
       m_directory(new QLineEdit(m_form)),
       m_color(new QComboBox(m_form)),
+      m_shortcut(new QKeySequenceEdit(m_form)),
       m_remove(new QPushButton(tr("Remove"), this)),
       m_up(new QPushButton(tr("Up"), this)),
       m_down(new QPushButton(tr("Down"), this)) {
@@ -47,6 +49,13 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
                      QVariant::fromValue(role));
   }
 
+  m_shortcut->setObjectName(QStringLiteral("qhostty-preset-shortcut"));
+  m_shortcut->setMaximumSequenceLength(1);
+  m_shortcut->setClearButtonEnabled(true);
+  m_shortcut->setToolTip(
+      tr("Use a function key, or a key with Ctrl, Alt or Meta. The shortcut "
+         "replaces a keybind of Ghostty with the same keys."));
+
   auto* browse = new QPushButton(tr("Browse…"), m_form);
   auto* directoryRow = new QHBoxLayout();
   directoryRow->addWidget(m_directory, 1);
@@ -56,6 +65,7 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
   form->addRow(tr("Command:"), m_command);
   form->addRow(tr("Folder:"), directoryRow);
   form->addRow(tr("Tab color:"), m_color);
+  form->addRow(tr("Shortcut:"), m_shortcut);
 
   auto* addButton = new QPushButton(tr("Add"), this);
   addButton->setObjectName(QStringLiteral("qhostty-preset-add"));
@@ -101,6 +111,8 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
   }
   connect(m_color, &QComboBox::currentIndexChanged, this,
           &PresetDialog::storeCurrent);
+  connect(m_shortcut, &QKeySequenceEdit::keySequenceChanged, this,
+          &PresetDialog::storeShortcut);
 
   m_list->setCurrentRow(0);
   showCurrent();
@@ -160,9 +172,11 @@ void PresetDialog::showCurrent() {
     const QSignalBlocker command(m_command);
     const QSignalBlocker directory(m_directory);
     const QSignalBlocker color(m_color);
+    const QSignalBlocker shortcut(m_shortcut);
     m_name->setText(preset.name);
     m_command->setText(preset.command);
     m_directory->setText(preset.directory);
+    m_shortcut->setKeySequence(preset.shortcut);
     m_color->setCurrentIndex((std::max)(
         0, m_color->findData(QVariant::fromValue(preset.colorRole))));
   }
@@ -177,10 +191,33 @@ void PresetDialog::storeCurrent() {
   if (row < 0) {
     return;
   }
-  m_presets[row] = {m_name->text(), m_command->text().trimmed(),
-                    m_directory->text().trimmed(),
-                    m_color->currentData().value<TabColorRole>()};
+  Preset& preset = m_presets[row];
+  preset.name = m_name->text();
+  preset.command = m_command->text().trimmed();
+  preset.directory = m_directory->text().trimmed();
+  preset.colorRole = m_color->currentData().value<TabColorRole>();
   m_list->item(row)->setText(m_name->text());
+}
+
+void PresetDialog::storeShortcut() {
+  const int row = m_list->currentRow();
+  if (row < 0) {
+    return;
+  }
+  const QKeySequence shortcut = m_shortcut->keySequence();
+  if (!shortcut.isEmpty() && !isPresetShortcut(shortcut)) {
+    m_shortcut->clear();
+    return;
+  }
+  // Qt runs none of two equal shortcuts, so the last one wins.
+  if (!shortcut.isEmpty()) {
+    for (Preset& preset : m_presets) {
+      if (preset.shortcut == shortcut) {
+        preset.shortcut = {};
+      }
+    }
+  }
+  m_presets[row].shortcut = shortcut;
 }
 
 }  // namespace qhostty

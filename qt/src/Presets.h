@@ -2,6 +2,7 @@
 
 #include "TabColors.h"
 
+#include <QKeySequence>
 #include <QList>
 #include <QString>
 
@@ -21,6 +22,8 @@ struct Preset {
   // Empty means the folder of the current tab.
   QString directory;
   TabColorRole colorRole = TabColorRole::None;
+  // Opens the preset in the current window. Can be empty.
+  QKeySequence shortcut = {};
 
   bool operator==(const Preset&) const = default;
 };
@@ -28,6 +31,12 @@ struct Preset {
 [[nodiscard]] QList<Preset> loadPresets();
 // False if the settings cannot be written.
 [[nodiscard]] bool savePresets(const QList<Preset>& presets);
+
+// False for a key that types text, which would not reach the terminal.
+[[nodiscard]] bool isPresetShortcut(const QKeySequence& shortcut);
+// Replaces the shortcuts of the window with those of the saved presets. They
+// have priority over the keybinds of Ghostty.
+void updatePresetShortcuts(MainWindow* window);
 
 void openPreset(MainWindow* window, const Preset& preset);
 // In the last window, or in a new window.

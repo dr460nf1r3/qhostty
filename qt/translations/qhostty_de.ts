@@ -1158,6 +1158,14 @@
         <source>New Preset</source>
         <translation>Neue Vorlage</translation>
     </message>
+    <message>
+        <source>Use a function key, or a key with Ctrl, Alt or Meta. The shortcut replaces a keybind of Ghostty with the same keys.</source>
+        <translation>Eine Funktionstaste oder eine Taste mit Strg, Alt oder Meta. Das Kürzel ersetzt eine Tastenbelegung von Ghostty mit denselben Tasten.</translation>
+    </message>
+    <message>
+        <source>Shortcut:</source>
+        <translation>Tastenkürzel:</translation>
+    </message>
 </context>
 <context>
     <name>qhostty::SettingsWindow</name>
