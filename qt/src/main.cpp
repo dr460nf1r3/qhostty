@@ -99,6 +99,23 @@ QByteArray launchFolder(ghostty_config_t config) {
       folder != QDir::homePath() && folder != QDir::rootPath();
   return useFolder ? folder.toUtf8() : QByteArray();
 }
+
+constexpr auto newSplitUsage =
+    "Usage: qhostty +new-split [OPTION]... [-e COMMAND...]\n"
+    "\n"
+    "Splits a terminal of the running Qhostty.\n"
+    "\n"
+    "  --direction=right|down|left|up  Where the new terminal goes. The\n"
+    "                                  default is right.\n"
+    "  --surface-id=ID                 The terminal to split. The default is\n"
+    "                                  $GHOSTTY_SURFACE_ID, which is the\n"
+    "                                  terminal that runs this command, else\n"
+    "                                  the active terminal.\n"
+    "  --working-directory=FOLDER\n"
+    "  --command=COMMAND\n"
+    "  --initial-input=TEXT\n"
+    "  --font-size=SIZE\n"
+    "  --wait-after-command\n";
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -106,6 +123,12 @@ int main(int argc, char** argv) {
 
   // Ghostty's own handlers for these actions do not support embedded apps.
   // They print only the help.
+  // Ghostty does not have this action, so it has no help either.
+  if (argc > 1 && std::strcmp(argv[1], "+new-split") == 0 &&
+      helpRequested(argc, argv)) {
+    std::fputs(newSplitUsage, stdout);
+    return EXIT_SUCCESS;
+  }
   std::optional<LaunchRequest::Action> openAction = std::nullopt;
   if (argc > 1 && !helpRequested(argc, argv)) {
     openAction =
@@ -222,6 +245,17 @@ int main(int argc, char** argv) {
   if (openAction) {
     arguments.insert(1, LaunchRequest::argumentFor(*openAction));
   }
+  if (openAction == LaunchRequest::Action::NewSplit) {
+    // An explicit ID comes later, so it wins.
+    if (const QString id = qEnvironmentVariable("GHOSTTY_SURFACE_ID");
+        !id.isEmpty()) {
+      arguments.insert(2, QStringLiteral("--surface-id=") + id);
+    }
+    if (!LaunchRequest::parse(arguments, QDir::currentPath()).valid) {
+      std::fputs(newSplitUsage, stderr);
+      return EXIT_FAILURE;
+    }
+  }
   if (!sshLink.isEmpty()) {
     arguments.append(sshLink);
   }
@@ -233,6 +267,11 @@ int main(int argc, char** argv) {
   if (instanceResult == SingleInstance::StartResult::Failed) {
     qCritical().noquote() << "Unable to start Qhostty:"
                           << instance.errorString();
+    return EXIT_FAILURE;
+  }
+  if (openAction == LaunchRequest::Action::NewSplit) {
+    std::fputs("Qhostty is not running, so there is nothing to split.\n",
+               stderr);
     return EXIT_FAILURE;
   }
 

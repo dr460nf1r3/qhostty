@@ -32,6 +32,8 @@ GHOSTTY_API bool ghostty_config_has_font_family(ghostty_config_t);
 GHOSTTY_API bool ghostty_config_has_working_directory(ghostty_config_t);
 GHOSTTY_API void ghostty_app_set_cgroup_scope_cb(ghostty_app_t,
                                                 ghostty_cgroup_scope_cb);
+// The value of GHOSTTY_SURFACE_ID in the terminal. It is never zero.
+GHOSTTY_API uint64_t ghostty_surface_id(ghostty_surface_t);
 // Returns the previous value.
 GHOSTTY_API bool ghostty_surface_set_readonly(ghostty_surface_t, bool);
 GHOSTTY_API void ghostty_surface_free_inherited_config(

@@ -83,6 +83,9 @@ class GhosttyApp final : public QObject {
   void setUsesDesktopFont(bool enabled);
   // Call when a widget gets a new palette.
   void paletteChanged();
+  // The terminal with this GHOSTTY_SURFACE_ID, or null. Without an ID, the
+  // active terminal of the last window.
+  [[nodiscard]] TerminalWidget* terminalForNewSplit(quint64 surfaceId) const;
   // Opens a tab in the last window, or a new window.
   MainWindow* openTab(ghostty_surface_config_s config);
   bool performBindingAction(const QString& action);
