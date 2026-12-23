@@ -1,20 +1,25 @@
 #include "ClipboardPreview.h"
+#include "ConfigReader.h"
 #include "DesktopColors.h"
 #include "DropText.h"
 #include "FileDrop.h"
-#include "LauncherProgress.h"
-#include "ConfigReader.h"
 #include "FileLocation.h"
 #include "GhosttyConfig.h"
+#include "LauncherProgress.h"
+#include "Places.h"
 #include "QuickTerminal.h"
 #include "ShortcutTranslation.h"
+#include "TabColorRules.h"
+#include "TabColorRulesDialog.h"
 #include "TestSupport.h"
 
 #include <QApplication>
 #include <QDir>
+#include <QLineEdit>
 #include <QMimeData>
 #include <QPalette>
 #include <QScopeGuard>
+#include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QUrl>
@@ -58,6 +63,8 @@ class DesktopTest final : public QObject {
   void prefersUserFont();
   void previewsClipboardText();
   void sumsLauncherProgress();
+  void listsPlaces();
+  void matchesTabColorRules();
 };
 
 void DesktopTest::calculatesQuickTerminalGeometry() {
@@ -186,13 +193,13 @@ void DesktopTest::findsLocalPaths() {
            words);
   QCOMPARE(at(QStringLiteral("cat two\\ words.txt"), QStringLiteral("words")),
            words);
-  QCOMPARE(qhostty::localFile(QStringLiteral("two words.txt"), root).path, words);
+  QCOMPARE(qhostty::localFile(QStringLiteral("two words.txt"), root).path,
+           words);
 
   QVERIFY(
       at(QStringLiteral("in src/b.cpp"), QStringLiteral("b.cpp")).isEmpty());
   QVERIFY(at(QStringLiteral("a src"), QStringLiteral(" ")).isEmpty());
-  QVERIFY(
-      qhostty::localFileAt(QStringLiteral("src"), -1, root).path.isEmpty());
+  QVERIFY(qhostty::localFileAt(QStringLiteral("src"), -1, root).path.isEmpty());
   QVERIFY(qhostty::localFile(QStringLiteral("src"), {}).path.isEmpty());
 
   using qhostty::FileLocation;
@@ -210,17 +217,16 @@ void DesktopTest::findsLocalPaths() {
 
 void DesktopTest::opensEditorsAtLine() {
   const qhostty::FileLocation file{QStringLiteral("/a b.cpp"), 12, 3};
-  QCOMPARE(
-      qhostty::editorArguments(QStringLiteral("org.kde.kate"), file),
-      (QStringList{QStringLiteral("--line"), QStringLiteral("12"),
-                   QStringLiteral("--column"), QStringLiteral("3"),
-                   file.path}));
+  QCOMPARE(qhostty::editorArguments(QStringLiteral("org.kde.kate"), file),
+           (QStringList{QStringLiteral("--line"), QStringLiteral("12"),
+                        QStringLiteral("--column"), QStringLiteral("3"),
+                        file.path}));
   QCOMPARE(qhostty::editorArguments(QStringLiteral("org.kde.kdevelop"),
                                     {file.path, 12}),
            (QStringList{QStringLiteral("/a b.cpp:12:1")}));
   QVERIFY(!qhostty::editorArguments(QStringLiteral("org.gimp.GIMP"), file));
-  QVERIFY(!qhostty::editorArguments(QStringLiteral("org.kde.kate"),
-                                    {file.path}));
+  QVERIFY(
+      !qhostty::editorArguments(QStringLiteral("org.kde.kate"), {file.path}));
 }
 
 void DesktopTest::prefersUserFont() {
@@ -236,8 +242,7 @@ void DesktopTest::prefersUserFont() {
     const GhosttyConfig config = GhosttyConfig::load(desktop);
     QVERIFY(ghostty_config_has_font_family(config.handle()));
     QCOMPARE(fontSize(config), 17.0F);
-    QVERIFY(
-        !ghostty_config_has_font_family(GhosttyConfig::load().handle()));
+    QVERIFY(!ghostty_config_has_font_family(GhosttyConfig::load().handle()));
   }
   {
     const ConfigHome home("font-family = Mine\nfont-size = 9\n");
@@ -274,6 +279,84 @@ void DesktopTest::sumsLauncherProgress() {
   QCOMPARE(progress.total().value(), 0.6);
   progress.set(&second, std::nullopt);
   QVERIFY(!progress.total().has_value());
+}
+
+void DesktopTest::listsPlaces() {
+  QTemporaryFile file;
+  QVERIFY(file.open());
+  file.write(R"(<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE xbel>
+<xbel xmlns:kdepriv="http://www.kde.org/kdepriv" dbusName="kfilePlaces">
+ <info><metadata owner="http://www.kde.org"><version>4</version></metadata></info>
+ <bookmark href="file:///srv/Dokumente"><title>Documents</title>
+  <info><metadata owner="http://www.kde.org"><ID>1</ID>
+   <isSystemItem>true</isSystemItem></metadata></info></bookmark>
+ <bookmark href="file:///srv/a%20b"><title>Work &amp; more</title></bookmark>
+ <bookmark href="file:///srv/hidden"><title>Hidden</title>
+  <info><metadata owner="http://www.kde.org"><IsHidden>true</IsHidden></metadata></info>
+ </bookmark>
+ <bookmark href="trash:/"><title>Trash</title></bookmark>
+ <bookmark href="sftp://me@host:2222/var/www"><title>Web</title></bookmark>
+ <bookmark href="sftp://-oProxyCommand=id/x"><title>Bad</title></bookmark>
+</xbel>)");
+  file.close();
+
+  const QList<qhostty::Preset> places = qhostty::placePresets(file.fileName());
+  QCOMPARE(places.size(), 3);
+  QCOMPARE(places.at(0).name, QStringLiteral("Dokumente"));
+  QCOMPARE(places.at(1).name, QStringLiteral("Work & more"));
+  QCOMPARE(places.at(1).directory, QStringLiteral("/srv/a b"));
+  QVERIFY(places.at(1).command.isEmpty());
+  QVERIFY(places.at(2).command.startsWith(
+      QStringLiteral("ssh -p 2222 -l me -t -- host ")));
+  QVERIFY(places.at(2).command.contains(QStringLiteral("/var/www")));
+  QVERIFY(qhostty::placePresets(QStringLiteral("/none")).isEmpty());
+}
+
+void DesktopTest::matchesTabColorRules() {
+  using qhostty::TabColorRole;
+  using qhostty::TabColorRule;
+  using Kind = TabColorRule::Kind;
+  const auto matches = [](Kind kind, const char* pattern,
+                          const qhostty::TabPlace& place) {
+    return TabColorRule{kind, QString::fromLatin1(pattern),
+                        TabColorRole::Accent}
+        .matches(place);
+  };
+  const qhostty::TabPlace server = {QStringLiteral("Prod-1"),
+                                    QStringLiteral("/srv"), false};
+  QVERIFY(matches(Kind::Host, "prod-*", server));
+  QVERIFY(!matches(Kind::Host, "prod", server));
+  QVERIFY(!matches(Kind::Host, "", server));
+  QVERIFY(!matches(Kind::Folder, "/srv", server));
+
+  const qhostty::TabPlace local = {
+      {}, QDir::homePath() + QStringLiteral("/work/a/b"), true};
+  QVERIFY(matches(Kind::Folder, "~/work/", local));
+  QVERIFY(matches(Kind::Folder, "~/w*", local));
+  QVERIFY(matches(Kind::Folder, "/", local));
+  QVERIFY(!matches(Kind::Folder, "~/wor", local));
+  QVERIFY(!matches(Kind::Host, "*", local));
+  QVERIFY(matches(Kind::Root, "", local));
+
+  // The dialog keeps the rules and their order.
+  const QList<TabColorRule> rules = {
+      {Kind::Root, {}, TabColorRole::Accent},
+      {Kind::Host, QStringLiteral("a"), TabColorRole::Accent}};
+  qhostty::TabColorRulesDialog dialog(rules);
+  QCOMPARE(dialog.rules(), rules);
+
+  // The field that the user types in keeps the focus and selects its row.
+  dialog.show();
+  dialog.activateWindow();
+  QVERIFY(QTest::qWaitForWindowActive(&dialog));
+  const auto* table = dialog.findChild<QTableWidget*>();
+  auto* pattern = qobject_cast<QLineEdit*>(table->cellWidget(1, 1));
+  pattern->setFocus();
+  QCOMPARE(QApplication::focusWidget(), pattern);
+  QCOMPARE(table->currentRow(), 1);
+  QTest::keyClicks(QApplication::focusWidget(), QStringLiteral("b"));
+  QCOMPARE(dialog.rules().constLast().pattern, QStringLiteral("ab"));
 }
 
 QHOSTTY_TEST_MAIN(DesktopTest)

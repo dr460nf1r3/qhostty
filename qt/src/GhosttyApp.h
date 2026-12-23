@@ -17,6 +17,7 @@
 #include <atomic>
 #include <cstdint>
 
+class ActivityTracker;
 class ConfigErrorDialog;
 class GlobalShortcuts;
 class LauncherProgress;
@@ -30,7 +31,8 @@ class SleepInhibitor;
 class TerminalWidget;
 namespace qhostty {
 class SettingsWindow;
-}
+class TabColorRules;
+}  // namespace qhostty
 
 class GhosttyApp final : public QObject {
   Q_OBJECT
@@ -91,15 +93,11 @@ class GhosttyApp final : public QObject {
                         TerminalWidget* source,
                         const QString& title,
                         const QString& body);
-  [[nodiscard]] Notifications* notifications() const {
-    return m_notifications;
-  }
+  [[nodiscard]] Notifications* notifications() const { return m_notifications; }
   [[nodiscard]] LauncherProgress* launcherProgress() const {
     return m_launcherProgress;
   }
-  [[nodiscard]] const QList<MainWindow*>& windows() const {
-    return m_windows;
-  }
+  [[nodiscard]] const QList<MainWindow*>& windows() const { return m_windows; }
   // The window for a new tab, or null. Never the quick terminal.
   [[nodiscard]] MainWindow* windowForNewTab() const;
   // Asks before it connects. Returns null for an invalid link, or if a
@@ -108,6 +106,11 @@ class GhosttyApp final : public QObject {
   [[nodiscard]] SleepInhibitor* sleepInhibitor() const {
     return m_sleepInhibitor;
   }
+  [[nodiscard]] ActivityTracker* activities() const { return m_activities; }
+  [[nodiscard]] qhostty::TabColorRules* tabColorRules() const {
+    return m_tabColorRules;
+  }
+  void editTabColorRules(QWidget* parent);
   void registerWindow(MainWindow* window);
   void unregisterWindow(MainWindow* window);
   void registerSurface(TerminalWidget* widget);
@@ -198,6 +201,8 @@ class GhosttyApp final : public QObject {
   Notifications* m_notifications;
   LauncherProgress* m_launcherProgress;
   SleepInhibitor* m_sleepInhibitor;
+  ActivityTracker* m_activities;
+  qhostty::TabColorRules* m_tabColorRules;
   GlobalShortcuts* m_globalShortcuts = nullptr;
   QMediaPlayer* m_soundPlayer = nullptr;
   QPointer<MainWindow> m_quickTerminal;

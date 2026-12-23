@@ -49,6 +49,19 @@ qsizetype viewportOffset(ghostty_surface_t surface,
   return readText(surface, topLeft, cell).size() - 1;
 }
 
+QByteArray exportText(ghostty_surface_t surface,
+                      ghostty_export_content_e content,
+                      ghostty_export_format_e format) {
+  ghostty_string_s text = {};
+  if (surface == nullptr ||
+      !ghostty_surface_export(surface, content, format, &text)) {
+    return {};
+  }
+  const QByteArray result(text.ptr, static_cast<qsizetype>(text.len));
+  ghostty_string_free(text);
+  return result;
+}
+
 QString selectionText(ghostty_surface_t surface) {
   if (surface == nullptr || !ghostty_surface_has_selection(surface)) {
     return {};

@@ -1,6 +1,7 @@
 #include "TerminalProcess.h"
 
 #include "DropText.h"
+#include "SshLink.h"
 
 #include <QByteArray>
 #include <QFile>
@@ -26,10 +27,53 @@ int parentPid(int pid) {
   return stat.mid(stat.lastIndexOf(')') + 2).split(' ').value(1).toInt();
 }
 
+QStringList commandLine(int pid) {
+  QByteArray line = readProcess(pid, "cmdline");
+  if (line.endsWith('\0')) {
+    line.chop(1);
+  }
+  QStringList arguments;
+  if (!line.isEmpty()) {
+    for (const QByteArray& argument : line.split('\0')) {
+      arguments.append(QString::fromLocal8Bit(argument));
+    }
+  }
+  return arguments;
+}
+
+bool runsAsRoot(int pid) {
+  // "Uid: real effective saved filesystem"
+  for (const QByteArray& line : readProcess(pid, "status").split('\n')) {
+    if (line.startsWith("Uid:")) {
+      return line.simplified().split(' ').value(2) == "0";
+    }
+  }
+  return false;
+}
+
 int foregroundPid(ghostty_surface_t surface) {
   return surface == nullptr
              ? 0
              : static_cast<int>(ghostty_surface_foreground_pid(surface));
+}
+
+// The program that a "sh -c" in the foreground waits for. Both are in the
+// foreground, because such a shell has no job control.
+int programPid(int pid) {
+  constexpr int maximumDepth = 8;
+  for (int depth = 0; depth < maximumDepth; ++depth) {
+    if (readProcess(pid, "cmdline").split('\0').value(1) != "-c") {
+      break;
+    }
+    const QByteArray name = "task/" + QByteArray::number(pid) + "/children";
+    const int child =
+        readProcess(pid, name.constData()).split(' ').constFirst().toInt();
+    if (child <= 0) {
+      break;
+    }
+    pid = child;
+  }
+  return pid;
 }
 
 }  // namespace
@@ -73,20 +117,25 @@ QString processName(int pid) {
 
 QString runningCommand(ghostty_surface_t surface) {
   const std::optional<int> pid = commandPid(surface);
-  QByteArray line = pid ? readProcess(*pid, "cmdline") : QByteArray();
-  if (line.endsWith('\0')) {
-    line.chop(1);
-  }
-  if (line.isEmpty()) {
-    return {};
-  }
   QStringList arguments;
-  for (const QByteArray& argument : line.split('\0')) {
-    const QString text = QString::fromLocal8Bit(argument);
+  for (const QString& text : pid ? commandLine(*pid) : QStringList()) {
     const bool harmless = !text.isEmpty() && ghosttyShellEscape(text) == text;
     arguments.append(harmless ? text : ghosttyShellQuote(text));
   }
   return arguments.join(u' ');
+}
+
+TabPlace foregroundPlace(ghostty_surface_t surface) {
+  const int foreground = foregroundPid(surface);
+  if (foreground <= 0) {
+    return {};
+  }
+  const int pid = programPid(foreground);
+  const std::optional<SshLink> link = SshLink::fromArguments(commandLine(pid));
+  if (!link) {
+    return {{}, {}, runsAsRoot(pid)};
+  }
+  return {link->host, {}, link->user == QStringLiteral("root")};
 }
 
 QString shellDirectory(ghostty_surface_t surface) {

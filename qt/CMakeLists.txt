@@ -18,6 +18,7 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS
   Network
   OpenGL
   OpenGLWidgets
+  PrintSupport
   Widgets
 )
 qt_standard_project_setup(REQUIRES 6.5)
@@ -40,11 +41,14 @@ find_package(KF6ColorScheme QUIET)
 find_package(KF6Notifications QUIET)
 find_package(KF6Parts QUIET)
 find_package(KF6Purpose QUIET)
+find_package(PlasmaActivities QUIET)
 
 include(cmake/Ghostty.cmake)
 
 qt_add_library(qhostty_frontend STATIC
   src/BackgroundBlur.h
+  src/ActivityTracker.cpp
+  src/ActivityTracker.h
   src/CgroupScope.cpp
   src/CgroupScope.h
   src/CellGrid.cpp
@@ -124,6 +128,10 @@ qt_add_library(qhostty_frontend STATIC
   src/OpenWith.h
   src/OutputMonitor.cpp
   src/OutputMonitor.h
+  src/OutputMenu.cpp
+  src/OutputMenu.h
+  src/Places.cpp
+  src/Places.h
   src/PresetDialog.cpp
   src/PresetDialog.h
   src/Presets.cpp
@@ -158,6 +166,10 @@ qt_add_library(qhostty_frontend STATIC
   src/TabBar.h
   src/TabColors.cpp
   src/TabColors.h
+  src/TabColorRules.cpp
+  src/TabColorRules.h
+  src/TabColorRulesDialog.cpp
+  src/TabColorRulesDialog.h
   src/TabOverview.cpp
   src/TabOverview.h
   src/TerminalAccessible.cpp
@@ -178,6 +190,8 @@ qt_add_library(qhostty_frontend STATIC
   src/TerminalWidget.h
   src/Toast.cpp
   src/Toast.h
+  src/TouchInput.cpp
+  src/TouchInput.h
   src/WebShortcuts.cpp
   src/WebShortcuts.h
   src/settings/ConfigFile.cpp
@@ -230,6 +244,7 @@ target_link_libraries(qhostty_frontend PUBLIC
   Qt6::Widgets
   Qt6::OpenGL
   Qt6::OpenGLWidgets
+  Qt6::PrintSupport
   OpenGL::EGL
 )
 target_link_libraries(qhostty_frontend PRIVATE
@@ -316,6 +331,10 @@ endif()
 if(TARGET KF6::PurposeWidgets)
   target_link_libraries(qhostty_frontend PRIVATE KF6::PurposeWidgets)
   target_compile_definitions(qhostty_frontend PRIVATE QHOSTTY_HAS_PURPOSE=1)
+endif()
+if(TARGET Plasma::Activities)
+  target_link_libraries(qhostty_frontend PRIVATE Plasma::Activities)
+  target_compile_definitions(qhostty_frontend PRIVATE QHOSTTY_HAS_ACTIVITIES=1)
 endif()
 if(TARGET KF6::Notifications)
   target_sources(qhostty_frontend PRIVATE src/NotificationBackendKde.cpp)
@@ -427,6 +446,8 @@ if(BUILD_TESTING)
     FILES "${GHOSTTY_CONFIG_SCHEMA}")
   qhostty_add_test(ssh_link SOURCES
     tests/tst_SshLink.cpp
+    src/DropText.cpp
+    src/DropText.h
     src/SshHosts.cpp
     src/SshHosts.h
     src/SshLink.cpp

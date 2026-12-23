@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 
@@ -17,8 +18,11 @@ struct SshLink {
   [[nodiscard]] static bool isValidHost(const QString& host);
   [[nodiscard]] static std::optional<SshLink> parse(const QString& link);
   [[nodiscard]] QString displayName() const;
-  // The shell command that connects.
-  [[nodiscard]] QString command() const;
+  // The shell command that connects, and optionally opens a folder there.
+  [[nodiscard]] QString command(const QString& directory = {}) const;
+  // The target in the command line of a running ssh.
+  [[nodiscard]] static std::optional<SshLink> fromArguments(
+      const QStringList& arguments);
 };
 
 }  // namespace qhostty

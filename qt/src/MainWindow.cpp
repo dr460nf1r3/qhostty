@@ -159,8 +159,8 @@ bool MainWindow::hasTabs(const QJsonObject& state) {
 }
 
 void MainWindow::restoreState(const QJsonObject& state) {
-  restoreGeometry(QByteArray::fromBase64(
-      state.value(geometryKey).toString().toLatin1()));
+  restoreGeometry(
+      QByteArray::fromBase64(state.value(geometryKey).toString().toLatin1()));
   const QJsonArray savedTabs = state.value(tabsKey).toArray();
   for (const QJsonValue& value : savedTabs) {
     TerminalTab* tab = TerminalTab::restore(m_app, m_stack, value.toObject());
@@ -206,7 +206,8 @@ void MainWindow::setInputShared(bool shared) {
 
 std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
                                              const ghostty_action_s& action) {
-  TerminalTab* tab = source != nullptr ? TerminalTab::tabOf(source) : currentTab();
+  TerminalTab* tab =
+      source != nullptr ? TerminalTab::tabOf(source) : currentTab();
   const int targetIndex =
       tab != nullptr ? m_stack->indexOf(tab) : m_tabBar->currentIndex();
   if (tab != nullptr) {
@@ -239,10 +240,10 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
            target == GHOSTTY_GOTO_TAB_PREVIOUS) &&
           source != nullptr && source->handlesCtrlTab() &&
           GhosttyApp::lastUsedTabOrder()) {
-        QWidget* page = m_recentTabs->next(
-            target == GHOSTTY_GOTO_TAB_NEXT
-                ? RecentTabSwitcher::Direction::Forward
-                : RecentTabSwitcher::Direction::Backward);
+        QWidget* page =
+            m_recentTabs->next(target == GHOSTTY_GOTO_TAB_NEXT
+                                   ? RecentTabSwitcher::Direction::Forward
+                                   : RecentTabSwitcher::Direction::Backward);
         if (page == nullptr) {
           return false;
         }
@@ -265,11 +266,10 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
       return true;
     case GHOSTTY_ACTION_FLOAT_WINDOW: {
       const auto mode = action.action.float_window;
-      changeWindowFlag(
-          Qt::WindowStaysOnTopHint,
-          mode == GHOSTTY_FLOAT_WINDOW_TOGGLE
-              ? !windowFlags().testFlag(Qt::WindowStaysOnTopHint)
-              : mode == GHOSTTY_FLOAT_WINDOW_ON);
+      changeWindowFlag(Qt::WindowStaysOnTopHint,
+                       mode == GHOSTTY_FLOAT_WINDOW_TOGGLE
+                           ? !windowFlags().testFlag(Qt::WindowStaysOnTopHint)
+                           : mode == GHOSTTY_FLOAT_WINDOW_ON);
       return true;
     }
     case GHOSTTY_ACTION_TOGGLE_TAB_OVERVIEW:
@@ -461,11 +461,10 @@ void MainWindow::closeTabs(ghostty_action_close_tab_mode_e mode,
   QList<QPointer<TerminalTab>> closing;
   for (TerminalTab* tab : tabs()) {
     const bool other = tab != source;
-    if (mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER
-            ? other
-            : mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_RIGHT
-                  ? m_stack->indexOf(tab) > sourceIndex
-                  : !other) {
+    if (mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER ? other
+        : mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_RIGHT
+            ? m_stack->indexOf(tab) > sourceIndex
+            : !other) {
       closing.prepend(tab);
     }
   }
@@ -632,8 +631,7 @@ void MainWindow::connectTab(TerminalTab* tab) {
           [this, tab] { updateTabColor(tab); });
   connect(tab, &TerminalTab::outputAlertChanged, this,
           [this, tab] { updateTabColor(tab); });
-  connect(tab, &TerminalTab::closeRequested, this,
-          &MainWindow::removeTab);
+  connect(tab, &TerminalTab::closeRequested, this, &MainWindow::removeTab);
   connect(tab, &TerminalTab::configChanged, this, &MainWindow::applyConfig);
   connect(tab, &TerminalTab::newTabRequested, this,
           [this](TerminalWidget* terminal) {
@@ -650,10 +648,9 @@ void MainWindow::addTabColorMenu(QMenu* menu, TerminalTab* tab) {
   QMenu* colors = menu->addMenu(tr("Color"));
   const auto addRole = [colors, tab](qhostty::TabColorRole role,
                                      const QString& label) {
-    QAction* action =
-        colors->addAction(qhostty::tabColorIcon(role), label);
+    QAction* action = colors->addAction(qhostty::tabColorIcon(role), label);
     action->setCheckable(true);
-    action->setChecked(tab->colorRole() == role);
+    action->setChecked(tab->userColorRole() == role);
     connect(action, &QAction::triggered, tab,
             [tab, role] { tab->setColorRole(role); });
   };
@@ -745,12 +742,12 @@ bool MainWindow::resizeTerminal(TerminalTab* tab,
     return false;
   }
 
-  const int width = size.width > 0 ? static_cast<int>(size.width)
-                                   : terminal->width();
-  const int height = size.height > 0 ? static_cast<int>(size.height)
-                                     : terminal->height();
-  resize(this->size() + QSize(width - terminal->width(),
-                              height - terminal->height()));
+  const int width =
+      size.width > 0 ? static_cast<int>(size.width) : terminal->width();
+  const int height =
+      size.height > 0 ? static_cast<int>(size.height) : terminal->height();
+  resize(this->size() +
+         QSize(width - terminal->width(), height - terminal->height()));
   return true;
 }
 

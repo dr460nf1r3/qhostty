@@ -6,6 +6,7 @@
 #include "GhosttyApp.h"
 #include "MainWindow.h"
 #include "SplitAlgorithms.h"
+#include "TabColorRules.h"
 #include "TerminalProcess.h"
 #include "TerminalWidget.h"
 
@@ -16,26 +17,40 @@
 #include <QMimeData>
 #include <QPointer>
 #include <QSplitter>
+#include <QTimer>
 
 #include <algorithm>
+#include <chrono>
 #include <memory>
+
+using namespace std::chrono_literals;
 
 namespace {
 constexpr int maximumPreviewWidth = 240;
+// The shell sets the title just before it starts a program.
+constexpr auto colorRuleDelay = 300ms;
+// Programs such as ssh and sudo can start and end without a new title.
+constexpr auto colorRuleInterval = 2s;
 }  // namespace
 
 TerminalTab::TerminalTab(GhosttyApp* app,
                          QWidget* parent,
                          const ghostty_surface_config_s* baseConfig)
-    : TerminalTab(app,
-                  parent,
-                  static_cast<QWidget*>(
-                      new TerminalWidget(app, nullptr, baseConfig))) {}
+    : TerminalTab(
+          app,
+          parent,
+          static_cast<QWidget*>(new TerminalWidget(app, nullptr, baseConfig))) {
+}
 
-TerminalTab::TerminalTab(GhosttyApp* app,
-                         QWidget* parent,
-                         QWidget* content)
-    : QWidget(parent), m_app(app), m_layout(new QVBoxLayout(this)) {
+TerminalTab::TerminalTab(GhosttyApp* app, QWidget* parent, QWidget* content)
+    : QWidget(parent),
+      m_app(app),
+      m_layout(new QVBoxLayout(this)),
+      m_ruleTimer(new QTimer(this)) {
+  m_ruleTimer->setSingleShot(true);
+  connect(m_ruleTimer, &QTimer::timeout, this, &TerminalTab::applyColorRules);
+  connect(app->tabColorRules(), &qhostty::TabColorRules::changed, this,
+          &TerminalTab::applyColorRules);
   m_layout->setContentsMargins(0, 0, 0, 0);
   m_layout->setSpacing(0);
 
@@ -138,8 +153,7 @@ QWidget* restoreContent(GhosttyApp* app,
       config.command = start.constData();
     }
     // As input, so that the shell stays after the command.
-    const QByteArray input =
-        state.value(commandKey).toString().toUtf8() + '\n';
+    const QByteArray input = state.value(commandKey).toString().toUtf8() + '\n';
     if (start.isEmpty() && input.size() > 1) {
       config.initial_input = input.constData();
     }
@@ -176,10 +190,9 @@ QJsonObject TerminalTab::saveState() const {
 QStringList TerminalTab::layoutCommands() const {
   QStringList commands;
   for (const TerminalWidget* terminal : terminals()) {
-    const QString command =
-        terminal->startCommand().isEmpty()
-            ? qhostty::runningCommand(terminal->surface())
-            : terminal->startCommand();
+    const QString command = terminal->startCommand().isEmpty()
+                                ? qhostty::runningCommand(terminal->surface())
+                                : terminal->startCommand();
     if (!command.isEmpty()) {
       commands.append(command);
     }
@@ -241,9 +254,32 @@ void TerminalTab::setTitleOverride(const QString& title) {
 }
 
 void TerminalTab::setColorRole(qhostty::TabColorRole role) {
-  if (m_colorRole != role) {
-    m_colorRole = role;
-    emit colorRoleChanged(role);
+  const qhostty::TabColorRole before = colorRole();
+  m_colorRole = role;
+  if (colorRole() != before) {
+    emit colorRoleChanged(colorRole());
+  }
+}
+
+void TerminalTab::scheduleColorRules() {
+  // Do not start again: some programs change the title all the time.
+  if (!m_ruleTimer->isActive() ||
+      m_ruleTimer->remainingTimeAsDuration() > colorRuleDelay) {
+    m_ruleTimer->start(colorRuleDelay);
+  }
+}
+
+void TerminalTab::applyColorRules() {
+  const qhostty::TabColorRole before = colorRole();
+  m_ruleColorRole = qhostty::TabColorRole::None;
+  if (m_active != nullptr && !m_app->tabColorRules()->rules().isEmpty()) {
+    qhostty::TabPlace place = qhostty::foregroundPlace(m_active->surface());
+    place.directory = m_active->currentDirectory();
+    m_ruleColorRole = m_app->tabColorRules()->colorFor(place);
+    m_ruleTimer->start(colorRuleInterval);
+  }
+  if (colorRole() != before) {
+    emit colorRoleChanged(colorRole());
   }
 }
 
@@ -460,8 +496,9 @@ void TerminalTab::startDrag(TerminalWidget* terminal) {
   drag->setMimeData(mime);
   const QPixmap preview = terminal->grab();
   if (!preview.isNull()) {
-    drag->setPixmap(preview.scaledToWidth((std::min)(preview.width(), maximumPreviewWidth),
-                                          Qt::SmoothTransformation));
+    drag->setPixmap(
+        preview.scaledToWidth((std::min)(preview.width(), maximumPreviewWidth),
+                              Qt::SmoothTransformation));
   }
 
   const QPointer<TerminalTab> self = this;
@@ -579,8 +616,8 @@ void TerminalTab::endZoom() {
 
 bool TerminalTab::canClose() {
   const QList<TerminalWidget*> all = terminals();
-  const bool running = std::any_of(
-      all.cbegin(), all.cend(), [](const TerminalWidget* terminal) {
+  const bool running =
+      std::any_of(all.cbegin(), all.cend(), [](const TerminalWidget* terminal) {
         return terminal->surface() != nullptr &&
                ghostty_surface_needs_confirm_quit(terminal->surface());
       });
@@ -596,6 +633,9 @@ void TerminalTab::connectTerminal(TerminalWidget* terminal) {
           [this, terminal] { setActive(terminal); });
   connect(terminal, &TerminalWidget::titleChanged, this,
           [this, terminal](const QString&) {
+            if (terminal == m_active) {
+              scheduleColorRules();
+            }
             if (terminal == m_active && m_titleOverride.isEmpty()) {
               emit titleChanged(title());
             }
@@ -632,6 +672,7 @@ void TerminalTab::setActive(TerminalWidget* terminal) {
   }
   m_active = terminal;
   setFocusProxy(terminal);
+  scheduleColorRules();
   updateZoomVisibility();
   updateSplitState();
   emit titleChanged(title());
