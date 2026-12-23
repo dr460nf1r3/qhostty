@@ -1,6 +1,9 @@
+#include "ConfigReader.h"
 #include "DBusApplication.h"
 #include "GhosttyApp.h"
+#include "GhosttyConfig.h"
 #include "KRunnerPlugin.h"
+#include "LaunchRequest.h"
 #include "SingleInstance.h"
 #include "SystemdIntegration.h"
 #include "TerminalAccessible.h"
@@ -48,19 +51,10 @@ bool validAppId(const QString& id) {
 // class and x11-instance-name must be known before QApplication starts.
 AppIdentity readAppIdentity() {
   AppIdentity identity;
-  ghostty_config_t config = ghostty_config_new();
-  if (config == nullptr) {
-    return identity;
-  }
-  ghostty_config_load_default_files(config);
-  ghostty_config_load_cli_args(config);
-  ghostty_config_load_recursive_files(config);
-  ghostty_config_finalize(config);
-
-  const char* value = nullptr;
-  if (ghostty_config_get(config, static_cast<void*>(&value), "class",
-                         std::strlen("class")) &&
-      value != nullptr) {
+  const GhosttyConfig config = GhosttyConfig::load();
+  if (const QByteArrayView value =
+          qhostty::configText(config.handle(), "class");
+      !value.isNull()) {
     const QString appId = QString::fromUtf8(value);
     if (validAppId(appId)) {
       identity.appId = appId;
@@ -68,26 +62,12 @@ AppIdentity readAppIdentity() {
       qWarning().noquote() << "Ignoring invalid class" << appId;
     }
   }
-  value = nullptr;
-  if (ghostty_config_get(config, static_cast<void*>(&value),
-                         "x11-instance-name",
-                         std::strlen("x11-instance-name")) &&
-      value != nullptr && value[0] != '\0') {
-    identity.instanceName = value;
+  if (const QByteArrayView value =
+          qhostty::configText(config.handle(), "x11-instance-name");
+      !value.isEmpty()) {
+    identity.instanceName = value.toByteArray();
   }
-  ghostty_config_free(config);
   return identity;
-}
-// The actions that the running instance handles.
-bool forwardedAction(const char* argument) {
-  for (const char* action :
-       {"+new-window", "+new-tab", "+toggle-quick-terminal", "+settings",
-        "+open-ssh"}) {
-    if (std::strcmp(argument, action) == 0) {
-      return true;
-    }
-  }
-  return false;
 }
 
 // Arguments after -e belong to the command.
@@ -107,12 +87,11 @@ bool helpRequested(int argc, char** argv) {
 // The folder in which a launcher starts Qhostty, for example "Open Terminal"
 // in Dolphin. Ghostty itself then uses the home folder.
 QByteArray launchFolder(ghostty_config_t config) {
-  const char* configured = nullptr;
-  ghostty_config_get(config, static_cast<void*>(&configured),
-                     "working-directory", std::strlen("working-directory"));
+  const bool configured =
+      !qhostty::configText(config, "working-directory").isNull();
   const QString folder = QDir::currentPath();
   const bool useFolder =
-      configured == nullptr && isatty(STDIN_FILENO) == 0 &&
+      !configured && isatty(STDIN_FILENO) == 0 &&
       QCoreApplication::arguments().size() == 1 &&
       folder != QDir::homePath() && folder != QDir::rootPath();
   return useFolder ? folder.toUtf8() : QByteArray();
@@ -124,9 +103,12 @@ int main(int argc, char** argv) {
 
   // Ghostty's own handlers for these actions do not support embedded apps.
   // They print only the help.
-  QString openAction;
-  if (argc > 1 && forwardedAction(argv[1]) && !helpRequested(argc, argv)) {
-    openAction = QString::fromLatin1(argv[1]);
+  std::optional<LaunchRequest::Action> openAction = std::nullopt;
+  if (argc > 1 && !helpRequested(argc, argv)) {
+    openAction =
+        LaunchRequest::actionFromArgument(QString::fromLocal8Bit(argv[1]));
+  }
+  if (openAction) {
     for (int index = 1; index < argc; ++index) {
       argv[index] = argv[index + 1];
     }
@@ -134,7 +116,7 @@ int main(int argc, char** argv) {
   }
   // Ghostty does not know the link either.
   QString sshLink;
-  if (openAction == QStringLiteral("+open-ssh")) {
+  if (openAction == LaunchRequest::Action::OpenSsh) {
     if (argc != 2) {
       std::fputs("Usage: qhostty +open-ssh ssh://[user@]host[:port]\n", stderr);
       return EXIT_FAILURE;
@@ -225,8 +207,8 @@ int main(int argc, char** argv) {
                               .filePath(QStringLiteral("qhostty-") +
                                         QString::fromLatin1(endpointHash)));
   QStringList arguments = application.arguments();
-  if (!openAction.isEmpty()) {
-    arguments.insert(1, openAction);
+  if (openAction) {
+    arguments.insert(1, LaunchRequest::argumentFor(*openAction));
   }
   if (!sshLink.isEmpty()) {
     arguments.append(sshLink);
@@ -252,7 +234,7 @@ int main(int argc, char** argv) {
 
   SystemdIntegration systemd;
   QObject::connect(&systemd, &SystemdIntegration::reloadRequested, &ghostty,
-                   [&ghostty]() {
+                   [&ghostty] {
                      SystemdIntegration::notifyReloading();
                      ghostty.reloadConfig();
                      SystemdIntegration::notifyReady();
@@ -269,12 +251,14 @@ int main(int argc, char** argv) {
   }
 
   // The systemd service starts without a window and waits for activation.
-  bool initialWindow = true;
-  ghostty_config_get(ghostty.config(), &initialWindow, "initial-window",
-                     std::strlen("initial-window"));
-  if (openAction == QStringLiteral("+settings")) {
+  const bool initialWindow =
+      openAction == LaunchRequest::Action::NewWindow ||
+      openAction == LaunchRequest::Action::NewTab ||
+      qhostty::configValue<bool>(ghostty.config(), "initial-window")
+          .value_or(true);
+  if (openAction == LaunchRequest::Action::Settings) {
     ghostty.showSettings();
-  } else if (openAction == QStringLiteral("+open-ssh")) {
+  } else if (openAction == LaunchRequest::Action::OpenSsh) {
     const QDialog* question = ghostty.openSshLink(sshLink);
     if (question == nullptr) {
       return EXIT_FAILURE;
@@ -284,7 +268,8 @@ int main(int argc, char** argv) {
         QCoreApplication::quit();
       }
     });
-  } else if (openAction == QStringLiteral("+toggle-quick-terminal")) {
+  } else if (openAction ==
+             LaunchRequest::Action::ToggleQuickTerminal) {
     ghostty.toggleQuickTerminal();
   } else if (const QByteArray folder = launchFolder(ghostty.config());
              initialWindow && !folder.isEmpty()) {

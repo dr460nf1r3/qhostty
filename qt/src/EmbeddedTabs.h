@@ -61,7 +61,9 @@ class EmbeddedTabs final : public QTabWidget {
   void placeFirstTab();
   void addTerminalTab(TerminalTab* tab);
   void openTab(const ghostty_surface_config_s& config);
+  // Asks first if a process still runs.
   void closeTerminalTab(TerminalTab* tab);
+  void removeTerminalTab(TerminalTab* tab);
   void closeIfEmpty();
   void setTitle(TerminalTab* tab, const QString& title);
   [[nodiscard]] bool hasFocusInside() const;

@@ -1,6 +1,10 @@
 #pragma once
 
+#include "TabColors.h"
+
 #include <QJsonObject>
+#include <QList>
+#include <QString>
 #include <QWidget>
 
 #include <optional>
@@ -32,40 +36,40 @@ class TerminalTab final : public QWidget {
                               const QJsonObject& state);
 
   [[nodiscard]] TerminalWidget* activeTerminal() const { return m_active; }
+  // From left to right and top to bottom.
   [[nodiscard]] QList<TerminalWidget*> terminals() const;
   [[nodiscard]] QString title() const;
   void setTitleOverride(const QString& title);
-  // The color scheme role that marks the tab in the tab bar, see
-  // TabColors.h. Empty means none.
-  [[nodiscard]] QString colorRole() const { return m_colorRole; }
-  void setColorRole(const QString& role);
+  // Marks the tab in the tab bar.
+  [[nodiscard]] qhostty::TabColorRole colorRole() const { return m_colorRole; }
+  void setColorRole(qhostty::TabColorRole role);
   [[nodiscard]] bool outputAlert() const { return m_outputAlert; }
   void setOutputAlert(bool alert);
   bool present(TerminalWidget* terminal);
 
   TerminalWidget* newSplit(TerminalWidget* source,
                            ghostty_action_split_direction_e direction);
-  bool closeSurface(TerminalWidget* surface);
   bool moveTerminal(TerminalWidget* terminal,
                     TerminalWidget* target,
                     ghostty_action_split_direction_e direction);
-  static TerminalTab* tabOf(const QWidget* widget);
+  [[nodiscard]] static TerminalTab* tabOf(const QWidget* widget);
   // Handles the split actions.
   std::optional<bool> handleAction(TerminalWidget* source,
                                    const ghostty_action_s& action);
   // The tab that a goto_tab action selects, or -1.
   [[nodiscard]] static int targetIndex(int value, int current, int count);
-  bool focusSplit(ghostty_action_goto_split_e direction);
-  bool resizeSplit(const ghostty_action_resize_split_s& resize);
-  void equalizeSplits();
-  void toggleZoom();
-  bool canClose() const;
+  // The new index for a move_tab action, which wraps around.
+  [[nodiscard]] static int movedIndex(int index, int amount, int count);
+  // Asks if a process still runs. The tab can be deleted during the question;
+  // the result is then false.
+  [[nodiscard]] bool canClose();
   void applyConfig(ghostty_config_t config);
 
  signals:
   void titleChanged(const QString& title);
-  void colorRoleChanged(const QString& role);
+  void colorRoleChanged(qhostty::TabColorRole role);
   void outputAlertChanged(bool alert);
+  // The last terminal closed, after a question if a process ran.
   void closeRequested(TerminalTab* tab);
   void configChanged(ghostty_config_t config);
   void emptied(TerminalTab* tab);
@@ -82,10 +86,17 @@ class TerminalTab final : public QWidget {
                      TerminalWidget* target,
                      ghostty_action_split_direction_e direction);
   void releaseTerminal(TerminalWidget* terminal);
+  void closeSurface(TerminalWidget* surface);
+  bool focusSplit(ghostty_action_goto_split_e direction);
+  bool resizeSplit(const ghostty_action_resize_split_s& resize);
+  void equalizeSplits();
+  void toggleZoom();
+  void endZoom();
   void startDrag(TerminalWidget* terminal);
   void setActive(TerminalWidget* terminal);
   void collapseSplitter(QSplitter* splitter);
-  void equalizeSplitter(QSplitter* splitter);
+  // Replaces a direct child of this tab or of a splitter.
+  void replaceContent(QWidget* current, QWidget* replacement);
   void updateZoomVisibility();
   void keepZoomForNavigation();
   void updateSplitState();
@@ -94,7 +105,7 @@ class TerminalTab final : public QWidget {
   QBoxLayout* m_layout;
   TerminalWidget* m_active = nullptr;
   QString m_titleOverride;
-  QString m_colorRole;
+  qhostty::TabColorRole m_colorRole = qhostty::TabColorRole::None;
   bool m_outputAlert = false;
   bool m_zoomed = false;
 };

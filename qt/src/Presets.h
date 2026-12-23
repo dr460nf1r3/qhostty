@@ -1,5 +1,7 @@
 #pragma once
 
+#include "TabColors.h"
+
 #include <QList>
 #include <QString>
 
@@ -18,14 +20,14 @@ struct Preset {
   QString command;
   // Empty means the folder of the current tab.
   QString directory;
-  // See TabColors.h. Empty means none.
-  QString colorRole;
+  TabColorRole colorRole = TabColorRole::None;
 
   bool operator==(const Preset&) const = default;
 };
 
 [[nodiscard]] QList<Preset> loadPresets();
-void savePresets(const QList<Preset>& presets);
+// False if the settings cannot be written.
+[[nodiscard]] bool savePresets(const QList<Preset>& presets);
 
 void openPreset(MainWindow* window, const Preset& preset);
 // In the last window, or in a new window.

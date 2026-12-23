@@ -147,7 +147,7 @@ void CommandPalette::execute(QListWidgetItem* item) {
   const Entry entry = m_entries.at(index);
   accept();
   if (entry.focusTarget != nullptr) {
-    entry.focusTarget->setFocus(Qt::ShortcutFocusReason);
+    entry.focusTarget->present();
   } else if (m_source != nullptr) {
     QPointer<TerminalWidget> source = m_source;
     QTimer::singleShot(0, source, [source, action = entry.action]() {

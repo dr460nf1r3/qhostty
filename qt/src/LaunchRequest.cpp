@@ -1,0 +1,123 @@
+#include "LaunchRequest.h"
+
+#include "DropText.h"
+
+#include <QDir>
+
+#include <algorithm>
+#include <array>
+
+namespace {
+
+struct ActionName {
+  LaunchRequest::Action action;
+  const char* argument;
+};
+
+constexpr std::array actionNames = {
+    ActionName{LaunchRequest::Action::NewWindow, "+new-window"},
+    ActionName{LaunchRequest::Action::NewTab, "+new-tab"},
+    ActionName{LaunchRequest::Action::ToggleQuickTerminal,
+               "+toggle-quick-terminal"},
+    ActionName{LaunchRequest::Action::Settings, "+settings"},
+    ActionName{LaunchRequest::Action::OpenSsh, "+open-ssh"},
+};
+
+}  // namespace
+
+std::optional<LaunchRequest::Action> LaunchRequest::actionFromArgument(
+    const QString& argument) {
+  const auto* found = std::find_if(
+      actionNames.cbegin(), actionNames.cend(),
+      [&argument](const ActionName& name) {
+        return argument == QLatin1StringView(name.argument);
+      });
+  return found == actionNames.cend() ? std::nullopt
+                                     : std::optional(found->action);
+}
+
+QString LaunchRequest::argumentFor(Action action) {
+  const auto* found = std::find_if(
+      actionNames.cbegin(), actionNames.cend(),
+      [action](const ActionName& name) { return name.action == action; });
+  Q_ASSERT(found != actionNames.cend());
+  return QString::fromLatin1(found->argument);
+}
+
+LaunchRequest LaunchRequest::parse(const QStringList& arguments,
+                                   const QString& senderDirectory) {
+  LaunchRequest result;
+  result.workingDirectory = QDir(senderDirectory).absolutePath();
+  QStringList commandArguments;
+
+  qsizetype first = 1;
+  if (const std::optional<Action> action =
+          actionFromArgument(arguments.value(1))) {
+    result.action = *action;
+    first = 2;
+  }
+  if (result.action == Action::OpenSsh) {
+    result.sshLink = arguments.value(2);
+    return result;
+  }
+
+  for (qsizetype index = first; index < arguments.size(); ++index) {
+    const QString& argument = arguments.at(index);
+    if (argument == QStringLiteral("-e") || argument == QStringLiteral("--")) {
+      commandArguments = arguments.mid(index + 1);
+      break;
+    }
+
+    auto takeValue = [&](const QString& name) -> QString {
+      const QString prefix = name + u'=';
+      if (argument.startsWith(prefix)) {
+        return argument.mid(prefix.size());
+      }
+      if (argument == name && index + 1 < arguments.size()) {
+        return arguments.at(++index);
+      }
+      return {};
+    };
+
+    if (const QString value = takeValue(QStringLiteral("--working-directory"));
+        !value.isEmpty()) {
+      if (value == QStringLiteral("home")) {
+        result.workingDirectory = QDir::homePath();
+      } else if (value == QStringLiteral("inherit")) {
+        result.workingDirectory = QDir(senderDirectory).absolutePath();
+      } else {
+        result.workingDirectory = QDir(senderDirectory).absoluteFilePath(value);
+      }
+    } else if (const QString value = takeValue(QStringLiteral("--title"));
+               !value.isEmpty()) {
+      result.title = value;
+    } else if (const QString value = takeValue(QStringLiteral("--font-size"));
+               !value.isEmpty()) {
+      bool valid = false;
+      const float fontSize = value.toFloat(&valid);
+      if (valid && fontSize > 0) {
+        result.fontSize = fontSize;
+      }
+    } else if (const QString value = takeValue(QStringLiteral("--command"));
+               !value.isEmpty()) {
+      result.command = value;
+    } else if (const QString value =
+                   takeValue(QStringLiteral("--initial-input"));
+               !value.isEmpty()) {
+      result.initialInput = value;
+    } else if (argument == QStringLiteral("--wait-after-command")) {
+      result.waitAfterCommand = true;
+    }
+  }
+
+  if (!commandArguments.isEmpty()) {
+    QStringList quoted;
+    quoted.reserve(commandArguments.size());
+    for (const QString& argument : commandArguments) {
+      quoted.append(ghosttyShellQuote(argument));
+    }
+    result.command = quoted.join(u' ');
+    result.waitAfterCommand = true;
+  }
+  return result;
+}

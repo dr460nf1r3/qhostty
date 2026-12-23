@@ -902,12 +902,14 @@ void WindowActionsTest::colorsTabs() {
 
   // The colors are roles of the color scheme.
   QVERIFY(!qhostty::tabColorRoles().isEmpty());
-  for (const qhostty::TabColorRole& role : qhostty::tabColorRoles()) {
-    QVERIFY2(qhostty::tabColor(role.id).isValid(), qPrintable(role.id));
+  for (const qhostty::TabColorRole role : qhostty::tabColorRoles()) {
+    const QString id = qhostty::tabColorId(role);
+    QVERIFY2(qhostty::tabColor(role).isValid(), qPrintable(id));
+    QCOMPARE(qhostty::tabColorRoleFromId(id), role);
   }
-  tab->setColorRole(QStringLiteral("link"));
+  tab->setColorRole(qhostty::TabColorRole::Link);
   QVERIFY(!tabBar->tabIcon(0).isNull());
-  tab->setColorRole(QString());
+  tab->setColorRole(qhostty::TabColorRole::None);
   QVERIFY(tabBar->tabIcon(0).isNull());
 }
 
@@ -1099,7 +1101,7 @@ void WindowActionsTest::restoresWindows() {
     tab->newSplit(first, GHOSTTY_SPLIT_DIRECTION_DOWN);
     tab->present(first);
     tab->setTitleOverride(QStringLiteral("work"));
-    tab->setColorRole(QStringLiteral("link"));
+    tab->setColorRole(qhostty::TabColorRole::Link);
     window.addTab();
     window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"))
         ->setCurrentIndex(1);
@@ -1118,7 +1120,7 @@ void WindowActionsTest::restoresWindows() {
   QCOMPARE(tabBar->tabText(1), QStringLiteral("work"));
 
   TerminalTab* tab = window.currentTab();
-  QCOMPARE(tab->colorRole(), QStringLiteral("link"));
+  QCOMPARE(tab->colorRole(), qhostty::TabColorRole::Link);
   QCOMPARE(tab->terminals().size(), 3);
   QCOMPARE(tab->activeTerminal()->workingDirectory(), directory.path());
   auto* outer = tab->findChild<QSplitter*>({}, Qt::FindDirectChildrenOnly);
@@ -1179,10 +1181,11 @@ void WindowActionsTest::opensPresets() {
   QTemporaryDir directory;
   const QList<qhostty::Preset> presets{
       {QStringLiteral("server"), QStringLiteral("sleep 60"),
-       directory.path(), QStringLiteral("link")},
-      {QStringLiteral("a & b"), {}, {}, {}}};
-  qhostty::savePresets({presets.first(), presets.first(), presets.first()});
-  qhostty::savePresets(presets);
+       directory.path(), qhostty::TabColorRole::Link},
+      {QStringLiteral("a & b"), {}, {}, qhostty::TabColorRole::None}};
+  QVERIFY(qhostty::savePresets(
+      {presets.first(), presets.first(), presets.first()}));
+  QVERIFY(qhostty::savePresets(presets));
   QCOMPARE(qhostty::loadPresets(), presets);
 
   GhosttyApp ghostty;
@@ -1197,7 +1200,7 @@ void WindowActionsTest::opensPresets() {
   menu->actions().first()->trigger();
   QCOMPARE(window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"))->count(),
            2);
-  QCOMPARE(window.currentTab()->colorRole(), QStringLiteral("link"));
+  QCOMPARE(window.currentTab()->colorRole(), qhostty::TabColorRole::Link);
 
   // The editor adds, moves and removes presets.
   qhostty::PresetDialog dialog(presets);
@@ -1216,7 +1219,7 @@ void WindowActionsTest::opensPresets() {
   dialog.findChild<QPushButton*>(QStringLiteral("qhostty-preset-remove"))
       ->click();
   QCOMPARE(dialog.presets(), presets);
-  qhostty::savePresets({});
+  QVERIFY(qhostty::savePresets({}));
 }
 
 void WindowActionsTest::embedsTabs() {
@@ -1287,6 +1290,14 @@ void WindowActionsTest::embedsTabs() {
 }
 
 int main(int argc, char** argv) {
+  // Not the configuration of the developer.
+  const QTemporaryDir configHome;
+  if (!configHome.isValid()) {
+    return EXIT_FAILURE;
+  }
+  qputenv("XDG_CONFIG_HOME", configHome.path().toUtf8());
+  QCoreApplication::setOrganizationName(QStringLiteral("qhostty-test"));
+  QCoreApplication::setApplicationName(QStringLiteral("qhostty-test"));
   if (ghostty_init(static_cast<uintptr_t>(argc), argv) != 0) {
     return EXIT_FAILURE;
   }
