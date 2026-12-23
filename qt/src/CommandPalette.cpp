@@ -70,7 +70,7 @@ int CommandPalette::entryCount() const {
 
 void CommandPalette::load(ghostty_config_t config,
                           const QList<TerminalWidget*>& terminals) {
-  ghostty_config_command_list_s list{};
+  ghostty_config_command_list_s list = {};
   if (config != nullptr &&
       ghostty_config_get(config, &list, "command-palette-entry",
                          std::strlen("command-palette-entry"))) {
