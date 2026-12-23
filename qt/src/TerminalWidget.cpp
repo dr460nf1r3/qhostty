@@ -9,6 +9,7 @@
 #include "KeyEventTranslation.h"
 #include "MainWindow.h"
 #include "Notifications.h"
+#include "OpenWith.h"
 #include "OutputMonitor.h"
 #include "TerminalText.h"
 #include "WebShortcuts.h"
@@ -323,6 +324,9 @@ void TerminalWidget::setupContextMenu() {
     m_webShortcutsMenu = qhostty::addWebShortcuts(
         m_contextMenu, m_notifyNextCommandAction,
         qhostty::selectionText(m_surface));
+    delete m_openWith;
+    m_openWith = qhostty::addOpenWith(
+        m_contextMenu, pathAt(mapFromGlobal(m_contextMenuPosition)));
   });
 }
 
@@ -1840,6 +1844,26 @@ std::optional<TerminalWidget::Grid> TerminalWidget::grid() const {
       .top = std::fmod(y, cellHeight),
       .columns = size.columns,
   };
+}
+
+QString TerminalWidget::pathAt(const QPoint& position) const {
+  const std::optional<Grid> cells = grid();
+  if (!cells.has_value() || !rect().contains(position)) {
+    return {};
+  }
+  const double column = (position.x() - cells->left) / cells->cellWidth;
+  const double row = (position.y() - cells->top) / cells->cellHeight;
+  if (column >= 0 && column < cells->columns && row >= 0) {
+    const QString path = qhostty::localPathAt(
+        qhostty::viewportText(m_surface),
+        qhostty::viewportOffset(m_surface, uint32_t(column), uint32_t(row)),
+        m_workingDirectory);
+    if (!path.isEmpty()) {
+      return path;
+    }
+  }
+  return qhostty::localPath(qhostty::selectionText(m_surface).trimmed(),
+                            m_workingDirectory);
 }
 
 // The viewport text has one line per logical line. A soft-wrapped line

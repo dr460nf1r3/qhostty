@@ -166,6 +166,8 @@ class TerminalWidget final : public QOpenGLWidget {
     int columns;
   };
   [[nodiscard]] std::optional<Grid> grid() const;
+  // The local file or folder under the pointer, else the selected one.
+  [[nodiscard]] QString pathAt(const QPoint& position) const;
   [[nodiscard]] int offsetOfCell(int row, int column) const;
   [[nodiscard]] QPoint cellOfOffset(int offset) const;
   void alertOutput(const QString& title, const QString& body);
@@ -227,6 +229,7 @@ class TerminalWidget final : public QOpenGLWidget {
   QAction* m_notifyNextCommandAction = nullptr;
   QPointer<InspectorWindow> m_inspectorWindow;
   QPointer<QMenu> m_webShortcutsMenu;
+  QPointer<QObject> m_openWith;
   QPoint m_contextMenuPosition;
   bool m_contextMenuPending = false;
   int m_zoomDelta = 0;
