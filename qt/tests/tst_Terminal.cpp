@@ -130,20 +130,28 @@ void TerminalTest::routesTerminalStateActions() {
   auto* contextMenu = terminal->findChild<QMenu*>(
       QStringLiteral("qhostty-context-menu"), Qt::FindDirectChildrenOnly);
   QVERIFY(contextMenu != nullptr);
-  QCOMPARE(
-      bindingActions(contextMenu),
-      QStringList(
-          {QStringLiteral("copy_to_clipboard"),
-           QStringLiteral("paste_from_clipboard"),
-           QStringLiteral("clear_screen"), QStringLiteral("reset"),
-           QStringLiteral("prompt_surface_title"),
-           QStringLiteral("new_split:up"), QStringLiteral("new_split:down"),
-           QStringLiteral("new_split:left"), QStringLiteral("new_split:right"),
-           QStringLiteral("new_split:auto"), QStringLiteral("close_surface"),
-           QStringLiteral("prompt_tab_title"), QStringLiteral("new_tab"),
-           QStringLiteral("close_tab"), QStringLiteral("toggle_tab_overview"),
-           QStringLiteral("new_window"), QStringLiteral("close_window"),
-           QStringLiteral("open_config"), QStringLiteral("reload_config")}));
+  QCOMPARE(bindingActions(contextMenu),
+           QStringList({QStringLiteral("copy_to_clipboard"),
+                        QStringLiteral("paste_from_clipboard"),
+                        QStringLiteral("clear_screen"),
+                        QStringLiteral("reset"),
+                        QStringLiteral("prompt_surface_title"),
+                        QStringLiteral("new_split:up"),
+                        QStringLiteral("new_split:down"),
+                        QStringLiteral("new_split:left"),
+                        QStringLiteral("new_split:right"),
+                        QStringLiteral("new_split:auto"),
+                        QStringLiteral("close_surface"),
+                        QStringLiteral("prompt_tab_title"),
+                        QStringLiteral("new_tab"),
+                        QStringLiteral("close_tab"),
+                        QStringLiteral("toggle_tab_overview"),
+                        QStringLiteral("new_window"),
+                        QStringLiteral("close_window"),
+                        QStringLiteral("undo"),
+                        QStringLiteral("redo"),
+                        QStringLiteral("open_config"),
+                        QStringLiteral("reload_config")}));
   auto* notifyNext = terminal->findChild<QAction*>(
       QStringLiteral("qhostty-notify-next-command"));
   QVERIFY(notifyNext != nullptr);

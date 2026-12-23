@@ -330,6 +330,14 @@
         <source>Tab Overview</source>
         <translation>Tab-Übersicht</translation>
     </message>
+    <message>
+        <source>Undo Close</source>
+        <translation>Schließen rückgängig machen</translation>
+    </message>
+    <message>
+        <source>Redo Close</source>
+        <translation>Erneut schließen</translation>
+    </message>
 </context>
 <context>
     <name>InspectorWindow</name>
@@ -827,6 +835,14 @@
     <message>
         <source>Tab Color Rules…</source>
         <translation>Regeln für Tab-Farben …</translation>
+    </message>
+    <message>
+        <source>Undo Close</source>
+        <translation>Schließen rückgängig machen</translation>
+    </message>
+    <message>
+        <source>Redo Close</source>
+        <translation>Erneut schließen</translation>
     </message>
 </context>
 <context>

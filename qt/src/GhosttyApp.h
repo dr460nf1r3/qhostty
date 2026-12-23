@@ -18,6 +18,7 @@
 #include <cstdint>
 
 class ActivityTracker;
+class ClosedItems;
 class ConfigErrorDialog;
 class GlobalShortcuts;
 class LauncherProgress;
@@ -106,6 +107,9 @@ class GhosttyApp final : public QObject {
   [[nodiscard]] SleepInhibitor* sleepInhibitor() const {
     return m_sleepInhibitor;
   }
+  [[nodiscard]] ClosedItems* closedItems() const { return m_closedItems; }
+  // Whether the application ends when this window closes.
+  [[nodiscard]] bool endsWithout(const MainWindow* window) const;
   [[nodiscard]] ActivityTracker* activities() const { return m_activities; }
   [[nodiscard]] qhostty::TabColorRules* tabColorRules() const {
     return m_tabColorRules;
@@ -202,6 +206,7 @@ class GhosttyApp final : public QObject {
   LauncherProgress* m_launcherProgress;
   SleepInhibitor* m_sleepInhibitor;
   ActivityTracker* m_activities;
+  ClosedItems* m_closedItems;
   qhostty::TabColorRules* m_tabColorRules;
   GlobalShortcuts* m_globalShortcuts = nullptr;
   QMediaPlayer* m_soundPlayer = nullptr;
