@@ -94,6 +94,7 @@ class WindowActionsTest final : public QObject {
   void endsZoomOnNavigation();
   void keepsZoomOnNavigationWhenConfigured();
   void colorsTabs();
+  void stylesTabBar();
   void colorsTabsWithOutputAlerts();
   void routesTerminalStateActions();
   void calculatesQuickTerminalGeometry();
@@ -921,6 +922,34 @@ void WindowActionsTest::switchesTabsInLastUsedOrder() {
   ctrlTab();
   QCOMPARE(tabBar->currentIndex(), 2);
   releaseCtrl();
+}
+
+void WindowActionsTest::stylesTabBar() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
+  const auto apply = [&window](const QByteArray& text) {
+    ghostty_config_t config = configFromText(text);
+    window.applyConfig(config);
+    ghostty_config_free(config);
+  };
+
+  apply("window-theme = ghostty\nbackground = #102030\nforeground = #f0e0d0\n"
+        "window-title-font-family = Some Font\n");
+  QCOMPARE(tabBar->palette().color(QPalette::Window), QColor(0x10, 0x20, 0x30));
+  QCOMPARE(tabBar->palette().color(QPalette::WindowText),
+           QColor(0xf0, 0xe0, 0xd0));
+  QCOMPARE(tabBar->font().family(), QStringLiteral("Some Font"));
+
+  apply("window-theme = ghostty\nbackground = #102030\n"
+        "window-titlebar-background = #405060\n");
+  QCOMPARE(tabBar->palette().color(QPalette::Window), QColor(0x40, 0x50, 0x60));
+
+  apply("background = #102030\n");
+  QCOMPARE(tabBar->palette().color(QPalette::Window),
+           window.palette().color(QPalette::Window));
+  QCOMPARE(tabBar->font().family(), window.font().family());
 }
 
 int main(int argc, char** argv) {
