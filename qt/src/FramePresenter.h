@@ -30,7 +30,8 @@ class FramePresenter final {
   // that the context cannot show.
   [[nodiscard]] bool update(ghostty_frame_s& frame);
 
-  // Copies the latest frame to the top-left corner of the framebuffer.
+  // Copies the latest frame to the top-left corner of the framebuffer. The
+  // last column of the frame fills the space to its right, for the scrollbar.
   void paint(unsigned int framebuffer, QSize size);
 
  private:

@@ -22,6 +22,7 @@
 #include <QWheelEvent>
 #include <QtTest>
 
+#include <csignal>
 #include <cstring>
 
 namespace {
@@ -91,6 +92,24 @@ void TerminalTest::routesTerminalStateActions() {
   QVERIFY(scrollbar != nullptr);
   QVERIFY(!scrollbar->isHidden());
   QCOMPARE(scrollbar->value(), 20);
+
+  // The terminal and the scrollbar do not overlap.
+  QCOMPARE(scrollbar->geometry().left(), terminal->contentsRect().right() + 1);
+  const QRect withScrollbar = terminal->contentsRect();
+  QVERIFY(withScrollbar.width() < terminal->width());
+  action.action.scrollbar = {10, 0, 10};
+  QVERIFY(terminal->handleAction(action).value_or(false));
+  QVERIFY(scrollbar->isHidden());
+  QCOMPARE(terminal->contentsRect(), withScrollbar);
+
+  ghostty_config_t noScrollbar = configFromText("scrollbar = never\n");
+  action = {};
+  action.tag = GHOSTTY_ACTION_CONFIG_CHANGE;
+  action.action.config_change.config = noScrollbar;
+  QVERIFY(terminal->handleAction(action).value_or(false));
+  ghostty_config_free(noScrollbar);
+  QVERIFY(scrollbar->isHidden());
+  QCOMPARE(terminal->contentsRect(), terminal->rect());
 
   action = {};
   action.tag = GHOSTTY_ACTION_KEY_SEQUENCE;
@@ -253,9 +272,9 @@ void TerminalTest::keepsSearchKeysFromTerminal() {
             unused.append(QKeySequence(event->keyCombination()).toString());
           });
   QTest::keyClick(edit, Qt::Key_X);
-  QTest::keyClick(edit, Qt::Key_D, Qt::ControlModifier);
+  QTest::keyClick(edit, Qt::Key_F5);
   QTest::keyClick(edit, Qt::Key_Up);
-  QVERIFY(unused.contains(QStringLiteral("Ctrl+D")));
+  QVERIFY(unused.contains(QStringLiteral("F5")));
   QVERIFY(unused.contains(QStringLiteral("Up")));
   QVERIFY(!unused.contains(QStringLiteral("X")));
 
@@ -267,6 +286,9 @@ void TerminalTest::keepsSearchKeysFromTerminal() {
 }
 
 void TerminalTest::startsSearch() {
+  // Qt Test handles this signal, but Ghostty has to ignore it when a program
+  // ends.
+  std::signal(SIGPIPE, SIG_IGN);
   GhosttyApp ghostty;
   QVERIFY(ghostty.initialize());
   ghostty_surface_config_s config = ghostty_surface_config_new();

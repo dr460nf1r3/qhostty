@@ -47,7 +47,10 @@ class TerminalOverlays final : public QObject {
   void setProgress(const ghostty_action_progress_report_s& progress);
   void clearProgress();
   void setScrollbar(const ghostty_action_scrollbar_s& scrollbar);
-  void hideScrollbar();
+  // The scrollbar has its own space, which is the right contents margin of the
+  // terminal. The space stays empty without a scrollback, so that full-screen
+  // programs do not change the size of the terminal.
+  void setScrollbarEnabled(bool enabled);
 
  signals:
   // The user moved the drag handle.
@@ -80,5 +83,6 @@ class TerminalOverlays final : public QObject {
   QScrollBar* m_scrollBar;
   bool m_rendererFailed = false;
   std::optional<uint32_t> m_exitCode = std::nullopt;
+  bool m_scrollbarEnabled = false;
   uint64_t m_lastRow = 0;
 };
