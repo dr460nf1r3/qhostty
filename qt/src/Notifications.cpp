@@ -1,5 +1,6 @@
 #include "Notifications.h"
 
+#include "ActivationToken.h"
 #include "TerminalWidget.h"
 
 #include <chrono>
@@ -14,9 +15,7 @@ constexpr qsizetype maximumBodyLength = 8192;
 
 void NotificationBackend::present(TerminalWidget* source,
                                   const QString& activationToken) {
-  if (!activationToken.isEmpty()) {
-    qputenv("XDG_ACTIVATION_TOKEN", activationToken.toUtf8());
-  }
+  qhostty::setActivationToken(activationToken);
   source->present();
 }
 

@@ -6,8 +6,9 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
-#include <QLockFile>
 #include <QUuid>
+
+#include <optional>
 
 #if defined(Q_OS_LINUX)
 #include <sys/socket.h>
@@ -15,18 +16,93 @@
 #endif
 
 namespace {
-constexpr int kProtocolVersion = 1;
-constexpr qsizetype kMaximumPayloadSize = 1024 * 1024;
+
+constexpr int protocolVersion = 1;
+constexpr qsizetype maximumPayloadSize = 1024 * 1024;
+constexpr qsizetype maximumArguments = 4096;
+
+const QString versionKey = QStringLiteral("version");
+const QString requestIdKey = QStringLiteral("requestId");
+const QString argumentsKey = QStringLiteral("arguments");
+const QString workingDirectoryKey = QStringLiteral("workingDirectory");
+const QString statusKey = QStringLiteral("status");
+const QString acceptedStatus = QStringLiteral("accepted");
+const QString rejectedStatus = QStringLiteral("rejected");
+
+struct Request {
+  QString id;
+  QStringList arguments;
+  QString workingDirectory;
+};
+
+QByteArray toLine(const QJsonObject& message) {
+  return QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n';
+}
+
+// Nothing if the line is not a message of this protocol version.
+std::optional<QJsonObject> fromLine(const QByteArray& line) {
+  QJsonParseError error;
+  const QJsonDocument document = QJsonDocument::fromJson(line, &error);
+  const QJsonObject message = document.object();
+  if (error.error != QJsonParseError::NoError ||
+      message.value(versionKey).toInt() != protocolVersion) {
+    return std::nullopt;
+  }
+  return message;
+}
+
+std::optional<Request> parseRequest(const QByteArray& line) {
+  const std::optional<QJsonObject> message = fromLine(line);
+  if (!message) {
+    return std::nullopt;
+  }
+  const QJsonArray arguments = message->value(argumentsKey).toArray();
+  Request request;
+  request.id = message->value(requestIdKey).toString();
+  request.workingDirectory = message->value(workingDirectoryKey).toString();
+  if (request.id.isEmpty() || request.workingDirectory.isEmpty() ||
+      arguments.size() > maximumArguments) {
+    return std::nullopt;
+  }
+  for (const QJsonValue& argument : arguments) {
+    if (!argument.isString()) {
+      return std::nullopt;
+    }
+    request.arguments.append(argument.toString());
+  }
+  return request;
+}
+
+bool isAccepted(const QByteArray& line, const QString& requestId) {
+  const std::optional<QJsonObject> reply = fromLine(line);
+  return reply && reply->value(requestIdKey).toString() == requestId &&
+         reply->value(statusKey).toString() == acceptedStatus;
+}
+
+// True if the other process runs as the same user.
+bool isTrusted(const QLocalSocket& socket) {
+#if defined(Q_OS_LINUX)
+  ucred credentials = {};
+  socklen_t length = sizeof(credentials);
+  const int descriptor = static_cast<int>(socket.socketDescriptor());
+  return descriptor >= 0 &&
+         getsockopt(descriptor, SOL_SOCKET, SO_PEERCRED, &credentials,
+                    &length) == 0 &&
+         credentials.uid == geteuid();
+#else
+  Q_UNUSED(socket);
+  return true;
+#endif
+}
+
 }  // namespace
 
-SingleInstance::SingleInstance(QString serverName, QObject* parent)
+SingleInstance::SingleInstance(const QString& serverName, QObject* parent)
     : QObject(parent),
-      m_serverName(QDir::isAbsolutePath(serverName)
-                       ? std::move(serverName)
-                       : QDir::temp().absoluteFilePath(serverName)),
+      m_serverName(QDir::temp().absoluteFilePath(serverName)),
       m_server(new QLocalServer(this)),
-      m_lock(new QLockFile(m_serverName + QStringLiteral(".lock"))) {
-  m_lock->setStaleLockTime(0);
+      m_lock(m_serverName + QStringLiteral(".lock")) {
+  m_lock.setStaleLockTime(0);
   m_server->setSocketOptions(QLocalServer::UserAccessOption);
   connect(m_server, &QLocalServer::newConnection, this,
           &SingleInstance::acceptConnections);
@@ -36,198 +112,131 @@ SingleInstance::~SingleInstance() {
   if (m_primary) {
     m_server->close();
     QLocalServer::removeServer(m_serverName);
-    m_lock->unlock();
   }
-  delete m_lock;
 }
 
 SingleInstance::StartResult SingleInstance::start(
     const QStringList& arguments,
     const QString& workingDirectory,
-    int timeoutMs) {
-  // Probe before listening because QLocalServer may unlink an existing Unix
-  // socket path when it binds.
-  const ForwardResult initial = forward(arguments, workingDirectory, timeoutMs);
-  if (initial == ForwardResult::Accepted) {
-    return StartResult::Forwarded;
-  }
-  if (initial == ForwardResult::Failed) {
-    return StartResult::Failed;
-  }
-
-  if (!m_lock->tryLock(timeoutMs)) {
-    // Another process may still be between taking the lock and listening.
-    const ForwardResult retry = forward(arguments, workingDirectory, timeoutMs);
-    if (retry == ForwardResult::Accepted) {
+    std::chrono::milliseconds timeout) {
+  // Try the running instance first: listening can remove its socket.
+  switch (forward(arguments, workingDirectory, timeout)) {
+    case ForwardResult::Accepted:
       return StartResult::Forwarded;
+    case ForwardResult::Failed:
+      return StartResult::Failed;
+    case ForwardResult::NoServer:
+      break;
+  }
+
+  if (!m_lock.tryLock(static_cast<int>(timeout.count()))) {
+    // Another process has the lock, and possibly listens only now.
+    switch (forward(arguments, workingDirectory, timeout)) {
+      case ForwardResult::Accepted:
+        return StartResult::Forwarded;
+      case ForwardResult::NoServer:
+        m_error = QStringLiteral("Another Qhostty instance is starting");
+        return StartResult::Failed;
+      case ForwardResult::Failed:
+        return StartResult::Failed;
     }
-    m_error = retry == ForwardResult::Failed
-                  ? m_error
-                  : QStringLiteral("Another Qhostty instance is starting");
-    return StartResult::Failed;
   }
 
-  // The election lock proves no live primary owns this endpoint. Remove any
-  // filesystem socket left by a crashed process, then bind as the primary.
+  // With the lock, no other instance uses the socket. A process that crashed
+  // can leave the file.
   QLocalServer::removeServer(m_serverName);
-  if (listen()) {
-    return StartResult::Primary;
-  }
-
-  m_lock->unlock();
-  m_error = m_server->errorString();
-  return StartResult::Failed;
-}
-
-bool SingleInstance::listen() {
   if (!m_server->listen(m_serverName)) {
     m_error = m_server->errorString();
-    return false;
+    m_lock.unlock();
+    return StartResult::Failed;
   }
   m_primary = true;
   m_error.clear();
-  return true;
+  return StartResult::Primary;
+}
+
+SingleInstance::ForwardResult SingleInstance::fail(const QString& error) {
+  m_error = error;
+  return ForwardResult::Failed;
 }
 
 SingleInstance::ForwardResult SingleInstance::forward(
     const QStringList& arguments,
     const QString& workingDirectory,
-    int timeoutMs) {
+    std::chrono::milliseconds timeout) {
+  const int wait = static_cast<int>(timeout.count());
   QLocalSocket socket;
   socket.connectToServer(m_serverName, QIODevice::ReadWrite);
-  if (!socket.waitForConnected(timeoutMs)) {
-    m_error = socket.errorString();
-    return socket.error() == QLocalSocket::ServerNotFoundError ||
-                   socket.error() == QLocalSocket::ConnectionRefusedError
-               ? ForwardResult::NoServer
-               : ForwardResult::Failed;
+  if (!socket.waitForConnected(wait)) {
+    const bool noServer =
+        socket.error() == QLocalSocket::ServerNotFoundError ||
+        socket.error() == QLocalSocket::ConnectionRefusedError;
+    return noServer ? ForwardResult::NoServer : fail(socket.errorString());
   }
 
   const QString requestId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-  QJsonObject payload;
-  payload.insert(QStringLiteral("version"), kProtocolVersion);
-  payload.insert(QStringLiteral("requestId"), requestId);
-  payload.insert(QStringLiteral("arguments"),
-                 QJsonArray::fromStringList(arguments));
-  payload.insert(QStringLiteral("workingDirectory"),
-                 QDir(workingDirectory).absolutePath());
-  QByteArray data = QJsonDocument(payload).toJson(QJsonDocument::Compact);
-  data.append('\n');
-
-  if (data.size() > kMaximumPayloadSize || socket.write(data) != data.size()) {
-    m_error = data.size() > kMaximumPayloadSize
-                  ? QStringLiteral("Activation request is too large")
-                  : socket.errorString();
-    return ForwardResult::Failed;
+  const QByteArray request = toLine({
+      {versionKey, protocolVersion},
+      {requestIdKey, requestId},
+      {argumentsKey, QJsonArray::fromStringList(arguments)},
+      {workingDirectoryKey, QDir(workingDirectory).absolutePath()},
+  });
+  if (request.size() > maximumPayloadSize) {
+    return fail(QStringLiteral("The arguments are too long"));
   }
-  socket.flush();
-  if (socket.bytesToWrite() > 0 && !socket.waitForBytesWritten(timeoutMs)) {
-    m_error = socket.errorString();
-    return ForwardResult::Failed;
+  if (socket.write(request) != request.size()) {
+    return fail(socket.errorString());
   }
-  if (!socket.waitForReadyRead(timeoutMs) && socket.bytesAvailable() == 0) {
-    m_error = QStringLiteral("The primary Qhostty instance did not reply");
-    return ForwardResult::Failed;
+  while (socket.bytesToWrite() > 0) {
+    if (!socket.waitForBytesWritten(wait)) {
+      return fail(socket.errorString());
+    }
   }
-
-  const QByteArray replyData = socket.readLine().trimmed();
-  QJsonParseError parseError{};
-  const QJsonDocument reply = QJsonDocument::fromJson(replyData, &parseError);
-  if (parseError.error != QJsonParseError::NoError || !reply.isObject() ||
-      reply.object().value(QStringLiteral("version")).toInt() !=
-          kProtocolVersion ||
-      reply.object().value(QStringLiteral("requestId")).toString() !=
-          requestId ||
-      reply.object().value(QStringLiteral("status")).toString() !=
-          QStringLiteral("accepted")) {
-    m_error =
-        QStringLiteral("The primary Qhostty instance rejected activation");
-    return ForwardResult::Failed;
+  while (!socket.canReadLine()) {
+    if (!socket.waitForReadyRead(wait)) {
+      return fail(QStringLiteral("The running Qhostty does not reply"));
+    }
   }
-
-  socket.disconnectFromServer();
+  if (!isAccepted(socket.readLine(), requestId)) {
+    return fail(QStringLiteral("The running Qhostty rejected the request"));
+  }
   m_error.clear();
   return ForwardResult::Accepted;
 }
 
 void SingleInstance::acceptConnections() {
   while (QLocalSocket* socket = m_server->nextPendingConnection()) {
-#if defined(Q_OS_LINUX)
-    ucred credentials{};
-    socklen_t length = sizeof(credentials);
-    const int descriptor = static_cast<int>(socket->socketDescriptor());
-    if (descriptor < 0 ||
-        getsockopt(descriptor, SOL_SOCKET, SO_PEERCRED, &credentials,
-                   &length) != 0 ||
-        credentials.uid != geteuid()) {
+    connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+    if (!isTrusted(*socket)) {
       socket->abort();
       socket->deleteLater();
       continue;
     }
-#endif
     connect(socket, &QLocalSocket::readyRead, this,
-            [this, socket]() { readSocket(socket); });
-    connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+            [this, socket] { readSocket(socket); });
     readSocket(socket);
   }
 }
 
 void SingleInstance::readSocket(QLocalSocket* socket) {
-  if (socket == nullptr) {
-    return;
-  }
-  if (socket->bytesAvailable() > kMaximumPayloadSize) {
+  if (socket->bytesAvailable() > maximumPayloadSize) {
     socket->abort();
     return;
   }
-
-  while (socket->canReadLine()) {
-    const QByteArray line = socket->readLine().trimmed();
-    QJsonParseError error{};
-    const QJsonDocument document = QJsonDocument::fromJson(line, &error);
-    const QJsonObject payload =
-        document.isObject() ? document.object() : QJsonObject();
-    const QString requestId =
-        payload.value(QStringLiteral("requestId")).toString();
-    const QJsonArray argumentValues =
-        payload.value(QStringLiteral("arguments")).toArray();
-    const bool valid =
-        line.size() <= kMaximumPayloadSize &&
-        error.error == QJsonParseError::NoError && document.isObject() &&
-        !requestId.isEmpty() &&
-        payload.value(QStringLiteral("version")).toInt() == kProtocolVersion &&
-        argumentValues.size() <= 4096;
-
-    QStringList arguments;
-    if (valid) {
-      arguments.reserve(argumentValues.size());
-      for (const QJsonValue& value : argumentValues) {
-        if (!value.isString()) {
-          arguments.clear();
-          break;
-        }
-        arguments.append(value.toString());
-      }
-    }
-    const QString workingDirectory =
-        payload.value(QStringLiteral("workingDirectory")).toString();
-    const bool accepted = valid && arguments.size() == argumentValues.size() &&
-                          !workingDirectory.isEmpty();
-    if (accepted) {
-      emit activationRequested(arguments, workingDirectory);
-    }
-
-    QJsonObject reply;
-    reply.insert(QStringLiteral("version"), kProtocolVersion);
-    reply.insert(QStringLiteral("requestId"), requestId);
-    reply.insert(QStringLiteral("status"), accepted
-                                               ? QStringLiteral("accepted")
-                                               : QStringLiteral("rejected"));
-    QByteArray response = QJsonDocument(reply).toJson(QJsonDocument::Compact);
-    response.append('\n');
-    socket->write(response);
-    socket->flush();
-    socket->disconnectFromServer();
+  if (!socket->canReadLine()) {
     return;
+  }
+  const std::optional<Request> request = parseRequest(socket->readLine());
+  // Reply before the activation: it opens a window, and can take longer than
+  // the other process waits.
+  socket->write(toLine({
+      {versionKey, protocolVersion},
+      {requestIdKey, request ? request->id : QString()},
+      {statusKey, request ? acceptedStatus : rejectedStatus},
+  }));
+  socket->flush();
+  socket->disconnectFromServer();
+  if (request) {
+    emit activationRequested(request->arguments, request->workingDirectory);
   }
 }

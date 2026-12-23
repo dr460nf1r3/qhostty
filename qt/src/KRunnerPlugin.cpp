@@ -1,5 +1,6 @@
 #include "KRunnerPlugin.h"
 
+#include "ActivationToken.h"
 #include "GhosttyApp.h"
 #include "MainWindow.h"
 #include "Presets.h"
@@ -56,8 +57,7 @@ const QDBusArgument& operator>>(const QDBusArgument& argument,
   return argument;
 }
 
-QDBusArgument& operator<<(QDBusArgument& argument,
-                          const RunnerAction& action) {
+QDBusArgument& operator<<(QDBusArgument& argument, const RunnerAction& action) {
   argument.beginStructure();
   argument << action.id << action.text << action.iconName;
   argument.endStructure();
@@ -134,8 +134,7 @@ QList<RunnerMatch> KRunnerPlugin::Match(const QString& query) {
 }
 
 void KRunnerPlugin::SetActivationToken(const QString& token) {
-  // Qt uses the token when it activates the next window.
-  qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
+  setActivationToken(token);
 }
 
 void KRunnerPlugin::Run(const QString& matchId, const QString&) {

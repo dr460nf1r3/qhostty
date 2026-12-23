@@ -5,7 +5,6 @@
 #include "EmbeddedTabs.h"
 #include "FileDrop.h"
 #include "GhosttyApp.h"
-#include "GlobalShortcuts.h"
 #include "InputCoordinates.h"
 #include "InspectorWindow.h"
 #include "LauncherProgress.h"
@@ -14,6 +13,7 @@
 #include "PresetDialog.h"
 #include "QuickTerminal.h"
 #include "SearchBar.h"
+#include "ShortcutTranslation.h"
 #include "TabColors.h"
 #include "TabOverview.h"
 #include "TerminalOverlays.h"
@@ -608,7 +608,7 @@ void WindowActionsTest::enumeratesGlobalBindings() {
   QCOMPARE(binding.trigger.key.unicode, static_cast<uint32_t>('g'));
   QVERIFY(binding.trigger.mods & GHOSTTY_MODS_CTRL);
   QVERIFY(binding.trigger.mods & GHOSTTY_MODS_SHIFT);
-  QCOMPARE(GlobalShortcuts::sequenceForTrigger(binding.trigger),
+  QCOMPARE(qhostty::shortcutForTrigger(binding.trigger),
            QKeySequence(QKeyCombination(Qt::ControlModifier | Qt::ShiftModifier,
                                         Qt::Key_G)));
   ghostty_config_free(config);

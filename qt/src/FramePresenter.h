@@ -16,28 +16,28 @@ class FramePresenter final {
  public:
   FramePresenter() = default;
   ~FramePresenter() = default;
-  FramePresenter(const FramePresenter&) = delete;
-  FramePresenter& operator=(const FramePresenter&) = delete;
+  Q_DISABLE_COPY(FramePresenter)
 
   // Returns the EGL display of the context, or nullptr if the context
   // does not use EGL.
   [[nodiscard]] static void* eglDisplay(QOpenGLContext* context);
 
   // Returns true if the context can import DMABUF frames.
-  bool initialize(QOpenGLContext* context);
+  [[nodiscard]] bool initialize(QOpenGLContext* context);
   void release();
 
   // Takes ownership of the frame. Returns false if the frame is a DMABUF
-  // that the context cannot import.
-  bool update(ghostty_frame_s& frame);
+  // that the context cannot show.
+  [[nodiscard]] bool update(ghostty_frame_s& frame);
 
   // Copies the latest frame to the top-left corner of the framebuffer.
   void paint(unsigned int framebuffer, QSize size);
 
  private:
-  bool importDmabuf(const ghostty_frame_s& frame);
+  [[nodiscard]] bool importDmabuf(const ghostty_frame_s& frame);
   void uploadMemory(const ghostty_frame_s& frame);
-  void attachTexture(QSize size);
+  // Returns false if the framebuffer cannot use the texture.
+  [[nodiscard]] bool attachTexture(QSize size);
   void destroyImage();
 
   QOpenGLContext* m_context = nullptr;

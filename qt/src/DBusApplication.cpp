@@ -1,5 +1,6 @@
 #include "DBusApplication.h"
 
+#include "ActivationToken.h"
 #include "GhosttyApp.h"
 #include "LaunchRequest.h"
 #include "MainWindow.h"
@@ -32,13 +33,8 @@ bool DBusApplication::registerOnSessionBus(const QString& appId) {
 }
 
 void DBusApplication::useActivationToken(const QVariantMap& platformData) {
-  // Qt reads these when it activates the next window, so the compositor
-  // gives the new window focus.
-  const QString token =
-      platformData.value(QStringLiteral("activation-token")).toString();
-  if (!token.isEmpty()) {
-    qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
-  }
+  qhostty::setActivationToken(
+      platformData.value(QStringLiteral("activation-token")).toString());
   const QString startupId =
       platformData.value(QStringLiteral("desktop-startup-id")).toString();
   if (!startupId.isEmpty()) {
@@ -68,8 +64,7 @@ void DBusApplication::Open(const QStringList& uris,
     // Open a window in the directory, or in the directory of the file.
     const QFileInfo info(url.toLocalFile());
     const QByteArray directory =
-        (info.isDir() ? info.absoluteFilePath() : info.absolutePath())
-            .toUtf8();
+        (info.isDir() ? info.absoluteFilePath() : info.absolutePath()).toUtf8();
     ghostty_surface_config_s config = ghostty_surface_config_new();
     config.context = GHOSTTY_SURFACE_CONTEXT_WINDOW;
     config.working_directory = directory.constData();
@@ -86,7 +81,8 @@ void DBusApplication::ActivateAction(const QString& name,
     Activate(platformData);
   } else if (name == QStringLiteral("new-tab")) {
     useActivationToken(platformData);
-    m_app->activate({QStringLiteral("qhostty"), LaunchRequest::argumentFor(LaunchRequest::Action::NewTab)},
+    m_app->activate({QStringLiteral("qhostty"),
+                     LaunchRequest::argumentFor(LaunchRequest::Action::NewTab)},
                     QDir::homePath());
   } else if (name == QStringLiteral("toggle-quick-terminal")) {
     m_app->toggleQuickTerminal();
