@@ -64,6 +64,10 @@ qt_add_library(qhostty_frontend STATIC
   src/MainWindow.h
   src/OpenWith.cpp
   src/OpenWith.h
+  src/PresetDialog.cpp
+  src/PresetDialog.h
+  src/Presets.cpp
+  src/Presets.h
   src/QuickTerminal.cpp
   src/QuickTerminal.h
   src/SessionStore.cpp
