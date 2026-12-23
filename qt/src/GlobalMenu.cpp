@@ -2,6 +2,7 @@
 
 #include "GhosttyApp.h"
 #include "MainWindow.h"
+#include "Presets.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 
@@ -41,6 +42,7 @@ void addGlobalMenu(MainWindow* window, GhosttyApp* app) {
   QMenu* file = bar->addMenu(label(QT_TRANSLATE_NOOP("GlobalMenu", "File")));
   add(file, QT_TRANSLATE_NOOP("GlobalMenu", "New Window"), "new_window");
   add(file, QT_TRANSLATE_NOOP("GlobalMenu", "New Tab"), "new_tab");
+  addPresetMenu(file, window);
   file->addSeparator();
   add(file, QT_TRANSLATE_NOOP("GlobalMenu", "Close Tab"), "close_tab");
   add(file, QT_TRANSLATE_NOOP("GlobalMenu", "Close Window"), "close_window");

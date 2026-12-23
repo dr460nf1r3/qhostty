@@ -9,6 +9,7 @@
 #include "MainWindow.h"
 #include "OpenWith.h"
 #include "QuickTerminal.h"
+#include "PresetDialog.h"
 #include "TabColors.h"
 #include "TabOverview.h"
 #include "TerminalTab.h"
@@ -28,6 +29,7 @@
 #include <QDir>
 #include <QPointer>
 #include <QProgressBar>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QSettings>
 #include <QSplitter>
@@ -101,6 +103,7 @@ class WindowActionsTest final : public QObject {
   void keepsZoomOnNavigationWhenConfigured();
   void colorsTabs();
   void showsTabOverview();
+  void opensPresets();
   void restoresWindows();
   void movesSplitToNewTab();
   void sumsLauncherProgress();
@@ -1126,6 +1129,50 @@ void WindowActionsTest::showsTabOverview() {
   toggle();
   QTRY_VERIFY(overview == nullptr);
   QCOMPARE(tabBar->currentIndex(), 1);
+}
+
+void WindowActionsTest::opensPresets() {
+  QTemporaryDir directory;
+  const QList<qhostty::Preset> presets{
+      {QStringLiteral("server"), QStringLiteral("sleep 60"),
+       directory.path(), QStringLiteral("link")},
+      {QStringLiteral("a & b"), {}, {}, {}}};
+  qhostty::savePresets({presets.first(), presets.first(), presets.first()});
+  qhostty::savePresets(presets);
+  QCOMPARE(qhostty::loadPresets(), presets);
+
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  auto* menu = window.currentTab()->activeTerminal()->findChild<QMenu*>(
+      QStringLiteral("qhostty-preset-menu"));
+  QVERIFY(menu != nullptr);
+  emit menu->aboutToShow();
+  QCOMPARE(menu->actions().size(), 4);
+  QCOMPARE(menu->actions().at(1)->text(), QStringLiteral("a && b"));
+  menu->actions().first()->trigger();
+  QCOMPARE(window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"))->count(),
+           2);
+  QCOMPARE(window.currentTab()->colorRole(), QStringLiteral("link"));
+
+  // The editor adds, moves and removes presets.
+  qhostty::PresetDialog dialog(presets);
+  dialog.findChild<QPushButton*>(QStringLiteral("qhostty-preset-add"))->click();
+  auto* name =
+      dialog.findChild<QLineEdit*>(QStringLiteral("qhostty-preset-name"));
+  name->setText(QStringLiteral("third"));
+  QCOMPARE(dialog.presets().size(), 3);
+  QCOMPARE(dialog.presets().at(2).name, QStringLiteral("third"));
+  name->setText(QStringLiteral(" "));
+  QCOMPARE(dialog.presets(), presets);
+  dialog.findChild<QPushButton*>(QStringLiteral("qhostty-preset-up"))->click();
+  name->setText(QStringLiteral("third"));
+  QCOMPARE(dialog.presets().at(1).name, QStringLiteral("third"));
+  QCOMPARE(dialog.presets().at(2), presets.at(1));
+  dialog.findChild<QPushButton*>(QStringLiteral("qhostty-preset-remove"))
+      ->click();
+  QCOMPARE(dialog.presets(), presets);
+  qhostty::savePresets({});
 }
 
 int main(int argc, char** argv) {
