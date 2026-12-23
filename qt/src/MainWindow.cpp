@@ -17,11 +17,13 @@
 #include <QDrag>
 #include <QDropEvent>
 #include <QEvent>
+#include <QFont>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QPainter>
+#include <QPalette>
 #include <QPixmap>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -185,6 +187,8 @@ void MainWindow::applyConfig(ghostty_config_t config) {
       closeTabFocus != nullptr && std::strcmp(closeTabFocus, "left") == 0;
   applyCloseTabFocus();
 
+  applyTabBarStyle(config);
+
   int16_t blur = 0;
   m_backgroundBlur = config != nullptr &&
                      ghostty_config_get(config, &blur, "background-blur",
@@ -192,6 +196,43 @@ void MainWindow::applyConfig(ghostty_config_t config) {
                      blur != 0;
   applyBackgroundBlur();
   updateWindowTitle();
+}
+
+void MainWindow::applyTabBarStyle(ghostty_config_t config) {
+  const char* family = nullptr;
+  QFont font;
+  if (config != nullptr &&
+      ghostty_config_get(config, static_cast<void*>(&family),
+                         "window-title-font-family",
+                         std::strlen("window-title-font-family")) &&
+      family != nullptr && family[0] != '\0') {
+    font.setFamily(QString::fromUtf8(family));
+  }
+  m_tabBar->setFont(font);
+
+  // window-theme = ghostty: the colors of the terminal. The theme of the
+  // set_window_theme action has priority.
+  const char* theme = nullptr;
+  QPalette palette;
+  if (config != nullptr && !m_app->overridesWindowTheme() &&
+      ghostty_config_get(config, static_cast<void*>(&theme), "window-theme",
+                         std::strlen("window-theme")) &&
+      theme != nullptr && std::strcmp(theme, "ghostty") == 0) {
+    const auto color = [config](const char* titlebar, const char* terminal) {
+      ghostty_config_color_s value{};
+      if (!ghostty_config_get(config, &value, titlebar,
+                              std::strlen(titlebar))) {
+        ghostty_config_get(config, &value, terminal, std::strlen(terminal));
+      }
+      return QColor(value.r, value.g, value.b);
+    };
+    const QColor background = color("window-titlebar-background", "background");
+    const QColor foreground = color("window-titlebar-foreground", "foreground");
+    palette = QPalette(foreground, background, background.lighter(150),
+                       background.darker(150), background.darker(120),
+                       foreground, background);
+  }
+  m_tabBar->setPalette(palette);
 }
 
 void MainWindow::applyBackgroundBlur() {
