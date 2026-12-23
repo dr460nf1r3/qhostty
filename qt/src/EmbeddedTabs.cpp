@@ -180,9 +180,17 @@ std::optional<bool> EmbeddedTabs::handleAction(TerminalWidget* source,
       }
       const int first =
           mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_RIGHT ? index + 1 : 0;
+      // More tabs can close during each question.
+      QList<QPointer<TerminalTab>> others;
       for (int other = count() - 1; other >= first; --other) {
         if (widget(other) != tab) {
-          closeTerminalTab(qobject_cast<TerminalTab*>(widget(other)));
+          others.append(qobject_cast<TerminalTab*>(widget(other)));
+        }
+      }
+      const QPointer<EmbeddedTabs> self = this;
+      for (const QPointer<TerminalTab>& other : others) {
+        if (self != nullptr && other != nullptr) {
+          closeTerminalTab(other);
         }
       }
       return true;
@@ -201,9 +209,10 @@ std::optional<bool> EmbeddedTabs::handleAction(TerminalWidget* source,
       if (count() < 2) {
         return false;
       }
-      const int target =
-          (index + static_cast<int>(action.action.move_tab.amount)) % count();
-      tabBar()->moveTab(index, target < 0 ? target + count() : target);
+      tabBar()->moveTab(
+          index, TerminalTab::movedIndex(
+                     index, static_cast<int>(action.action.move_tab.amount),
+                     count()));
       return true;
     }
     case GHOSTTY_ACTION_PRESENT_TERMINAL:
@@ -241,7 +250,8 @@ void EmbeddedTabs::addTerminalTab(TerminalTab* tab) {
   connect(tab, &TerminalTab::titleChanged, this,
           [this, tab](const QString& title) { setTitle(tab, title); });
   connect(tab, &TerminalTab::closeRequested, this,
-          &EmbeddedTabs::closeTerminalTab);
+          &EmbeddedTabs::removeTerminalTab);
+  connect(tab, &TerminalTab::configChanged, tab, &TerminalTab::applyConfig);
   connect(tab, &TerminalTab::newTabRequested, this,
           [this](TerminalWidget* terminal) {
             if (TerminalTab* moved = TerminalTab::moveToNewTab(
@@ -251,9 +261,7 @@ void EmbeddedTabs::addTerminalTab(TerminalTab* tab) {
           });
   // The last split moved to another tab.
   connect(tab, &TerminalTab::emptied, this, [this](TerminalTab* page) {
-    removeTab(indexOf(page));
-    page->deleteLater();
-    closeIfEmpty();
+    removeTerminalTab(page);
   });
   connect(tab, &TerminalTab::workingDirectoryChanged, this,
           [this, tab](const QString& directory) {
@@ -272,7 +280,15 @@ void EmbeddedTabs::addTerminalTab(TerminalTab* tab) {
 }
 
 void EmbeddedTabs::closeTerminalTab(TerminalTab* tab) {
-  if (indexOf(tab) < 0 || !tab->canClose()) {
+  const QPointer<EmbeddedTabs> self = this;
+  // During the question, the host can delete the tabs.
+  if (indexOf(tab) >= 0 && tab->canClose() && self != nullptr) {
+    removeTerminalTab(tab);
+  }
+}
+
+void EmbeddedTabs::removeTerminalTab(TerminalTab* tab) {
+  if (indexOf(tab) < 0) {
     return;
   }
   const bool focused = hasFocusInside();

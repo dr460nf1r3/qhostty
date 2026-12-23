@@ -1,0 +1,36 @@
+#pragma once
+
+#include <QByteArray>
+#include <QStringList>
+
+#include <ghostty_ext.h>
+
+#include <memory>
+#include <type_traits>
+
+// Owns a Ghostty configuration. See ConfigReader.h for the values.
+class GhosttyConfig final {
+ public:
+  GhosttyConfig() = default;
+
+  // The files of the user and the command line. The overrides are options
+  // that win over them. Null on failure.
+  [[nodiscard]] static GhosttyConfig load(const QByteArray& overrides = {});
+  [[nodiscard]] static GhosttyConfig clone(ghostty_config_t config);
+
+  explicit operator bool() const { return m_handle != nullptr; }
+  [[nodiscard]] ghostty_config_t handle() const { return m_handle.get(); }
+  // The errors in the configuration.
+  [[nodiscard]] QStringList diagnostics() const;
+
+ private:
+  struct Free {
+    void operator()(ghostty_config_t config) const {
+      ghostty_config_free(config);
+    }
+  };
+
+  explicit GhosttyConfig(ghostty_config_t config) : m_handle(config) {}
+
+  std::unique_ptr<std::remove_pointer_t<ghostty_config_t>, Free> m_handle;
+};

@@ -53,7 +53,12 @@ void fillPresetMenu(QMenu* menu, const QWidget* owner) {
         auto* dialog = new PresetDialog(loadPresets(), window);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         QObject::connect(dialog, &QDialog::accepted, dialog,
-                         [dialog]() { savePresets(dialog->presets()); });
+                         [dialog, window] {
+                           if (!savePresets(dialog->presets())) {
+                             window->showToast(label(QT_TRANSLATE_NOOP(
+                                 "Presets", "Cannot save the presets")));
+                           }
+                         });
         dialog->open();
       });
 }
@@ -69,13 +74,13 @@ QList<Preset> loadPresets() {
     presets.append({settings.value(nameKey).toString(),
                     settings.value(commandKey).toString(),
                     settings.value(directoryKey).toString(),
-                    settings.value(colorKey).toString()});
+                    tabColorRoleFromId(settings.value(colorKey).toString())});
   }
   settings.endArray();
   return presets;
 }
 
-void savePresets(const QList<Preset>& presets) {
+bool savePresets(const QList<Preset>& presets) {
   QSettings settings;
   // A shorter array leaves old entries behind.
   settings.remove(arrayKey);
@@ -86,9 +91,11 @@ void savePresets(const QList<Preset>& presets) {
     settings.setValue(nameKey, preset.name);
     settings.setValue(commandKey, preset.command);
     settings.setValue(directoryKey, preset.directory);
-    settings.setValue(colorKey, preset.colorRole);
+    settings.setValue(colorKey, tabColorId(preset.colorRole));
   }
   settings.endArray();
+  settings.sync();
+  return settings.status() == QSettings::NoError;
 }
 
 void openPreset(MainWindow* window, const Preset& preset) {

@@ -1,6 +1,8 @@
 #pragma once
 
+#include "GhosttyConfig.h"
 #include "Notifications.h"
+#include "SessionManager.h"
 
 #include <QByteArray>
 #include <QList>
@@ -10,10 +12,12 @@
 #include <QSettings>
 #include <QStringList>
 
-#include <atomic>
-
 #include <ghostty_ext.h>
 
+#include <atomic>
+#include <cstdint>
+
+class ConfigErrorDialog;
 class GlobalShortcuts;
 class LauncherProgress;
 class MainWindow;
@@ -21,6 +25,7 @@ class QDialog;
 class QMediaPlayer;
 class QMessageBox;
 class QTimer;
+class QuitTimer;
 class SleepInhibitor;
 class TerminalWidget;
 namespace qhostty {
@@ -31,7 +36,7 @@ class GhosttyApp final : public QObject {
   Q_OBJECT
 
  public:
-  enum class Mode {
+  enum class Mode : std::uint8_t {
     Standalone,
     // The terminals are in a window of another application, which keeps its
     // own color scheme, shortcuts and lifetime.
@@ -43,28 +48,23 @@ class GhosttyApp final : public QObject {
 
   [[nodiscard]] bool isEmbedded() const { return m_mode == Mode::Embedded; }
   bool initialize();
-  bool reloadConfig(bool soft = false);
-  bool reloadConfig(TerminalWidget* widget, bool soft = false);
+  bool reloadConfig();
 
   [[nodiscard]] ghostty_app_t handle() const { return m_app; }
-  [[nodiscard]] ghostty_config_t config() const { return m_config; }
+  [[nodiscard]] ghostty_config_t config() const { return m_config.handle(); }
 
-  void openConfigInWindow(const QString& path);
   void playSound(const QString& path, double volume);
-  void showConfigErrors(ghostty_config_t config);
-  void showConfigErrorDialog(const QStringList& messages);
-  void showReloadNotification(ghostty_config_t config);
-  bool toggleBackgroundOpacity();
+  // For new surfaces, while toggle_background_opacity is active.
   void applyBackgroundOpacity(TerminalWidget* widget);
   MainWindow* createWindow(
       const ghostty_surface_config_s* baseConfig = nullptr);
+  // See LaunchRequest. Returns the window with the new terminal, if any.
   MainWindow* activate(const QStringList& arguments,
                        const QString& workingDirectory);
   // The first window of the process: the windows of the last session, or a
   // new window.
   MainWindow* openFirstWindow();
-  // Saves the windows if window-save-state wants it. Call it before a
-  // window closes.
+  // Call before a window closes.
   void saveSession(const MainWindow* closing);
   void toggleQuickTerminal();
   // Ghostty has no option for this, so it is not in the Ghostty config.
@@ -140,16 +140,29 @@ class GhosttyApp final : public QObject {
 
   bool handleAction(ghostty_target_s target, ghostty_action_s action);
   void scheduleTick();
-  void scheduleQuitTimer();
   void tick();
   void syncColorScheme();
   void applyWindowTheme();
-  // The set_window_theme override for this session. "config" means no
-  // override: window-theme applies.
-  ghostty_action_window_theme_e m_windowTheme =
-      GHOSTTY_ACTION_WINDOW_THEME_CONFIG;
-  void syncBackgroundOpacity();
+  bool toggleBackgroundOpacity();
+  void updateSurfaceConfigs();
+  // The configuration for the surfaces: opaque if the user toggled it.
+  [[nodiscard]] ghostty_config_t surfaceConfig() const;
+  // Soft reloads only update the conditional options, such as light and dark
+  // themes. A null widget means all.
+  bool handleReload(TerminalWidget* widget, bool soft);
+  // Loads the files again. Null on failure.
+  [[nodiscard]] GhosttyConfig loadConfig();
   bool applyConfigFiles();
+  void configChanged(ghostty_config_t config);
+  void showConfigErrors(const QStringList& messages);
+  void showReloadNotification(ghostty_config_t config);
+  bool openConfig(ghostty_action_open_config_e mode);
+  void openConfigInWindow(const QString& path);
+  bool closeAllWindows();
+  bool goToWindow(MainWindow* current, ghostty_action_goto_window_e direction);
+  void toggleVisibility();
+  void startQuitTimer();
+  void saveAllWindows();
   void updateDesktopColors();
   [[nodiscard]] QSettings openSettings() const;
   static void runStandalone(const QStringList& arguments,
@@ -158,30 +171,29 @@ class GhosttyApp final : public QObject {
   static TerminalWidget* widgetForTarget(ghostty_target_s target);
 
   const Mode m_mode;
-  ghostty_config_t m_config = nullptr;
+  GhosttyConfig m_config;
+  // Only while the user toggled the background to opaque.
+  GhosttyConfig m_opaqueConfig;
   ghostty_app_t m_app = nullptr;
-  GlobalShortcuts* m_globalShortcuts = nullptr;
-  QTimer* m_quitTimer = nullptr;
-  QTimer* m_paletteTimer = nullptr;
-  uint64_t m_quitDelayRemainingNs = 0;
-  uint64_t m_quitTimerChunkNs = 0;
-  void saveAllWindows();
-  bool m_firstWindowOpened = false;
-  // The number of saved windows, while they close one by one.
-  qsizetype m_savedWindows = 0;
-  bool m_quitting = false;
+  // The set_window_theme override for this session. "config" means no
+  // override: window-theme applies.
+  ghostty_action_window_theme_e m_windowTheme =
+      GHOSTTY_ACTION_WINDOW_THEME_CONFIG;
+  // The options that follow the desktop. Empty if they are off.
+  QByteArray m_desktopColors;
+  SessionManager m_session;
   QList<MainWindow*> m_windows;
-  QPointer<MainWindow> m_quickTerminal;
   QSet<TerminalWidget*> m_surfaces;
+  std::atomic_bool m_tickQueued = false;
+  QuitTimer* m_quitTimer;
+  QTimer* m_paletteTimer;
   Notifications* m_notifications;
   LauncherProgress* m_launcherProgress;
   SleepInhibitor* m_sleepInhibitor;
-  QByteArray m_desktopColors;
-  QPointer<QMessageBox> m_sshQuestion;
-  QPointer<qhostty::SettingsWindow> m_settings;
-  std::atomic_bool m_tickQueued = false;
-  bool m_backgroundOpaque = false;
+  GlobalShortcuts* m_globalShortcuts = nullptr;
   QMediaPlayer* m_soundPlayer = nullptr;
-  QPointer<QMessageBox> m_configErrors;
-  ghostty_config_t m_opaqueConfig = nullptr;
+  QPointer<MainWindow> m_quickTerminal;
+  QPointer<qhostty::SettingsWindow> m_settings;
+  QPointer<ConfigErrorDialog> m_configErrors;
+  QPointer<QMessageBox> m_sshQuestion;
 };

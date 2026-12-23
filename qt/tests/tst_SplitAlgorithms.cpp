@@ -32,23 +32,23 @@ void SplitAlgorithmsTest::rejectsMissingDirection() {
 
 void SplitAlgorithmsTest::resizesFromEitherEdge() {
   QList<int> left{50, 50};
-  QVERIFY(qhostty::resizeAdjacent(left, 0, true, 10));
+  QVERIFY(qhostty::resizeAdjacent(left, 0, GHOSTTY_RESIZE_SPLIT_RIGHT, 10));
   QCOMPARE(left, QList<int>({60, 40}));
-  QVERIFY(qhostty::resizeAdjacent(left, 0, false, 5));
+  QVERIFY(qhostty::resizeAdjacent(left, 0, GHOSTTY_RESIZE_SPLIT_LEFT, 5));
   QCOMPARE(left, QList<int>({55, 45}));
 
   QList<int> right{50, 50};
-  QVERIFY(qhostty::resizeAdjacent(right, 1, false, 10));
+  QVERIFY(qhostty::resizeAdjacent(right, 1, GHOSTTY_RESIZE_SPLIT_LEFT, 10));
   QCOMPARE(right, QList<int>({40, 60}));
-  QVERIFY(qhostty::resizeAdjacent(right, 1, true, 5));
+  QVERIFY(qhostty::resizeAdjacent(right, 1, GHOSTTY_RESIZE_SPLIT_RIGHT, 5));
   QCOMPARE(right, QList<int>({45, 55}));
 }
 
 void SplitAlgorithmsTest::clampsAtMinimumSize() {
   QList<int> sizes{2, 10};
-  QVERIFY(qhostty::resizeAdjacent(sizes, 0, false, 50));
+  QVERIFY(qhostty::resizeAdjacent(sizes, 0, GHOSTTY_RESIZE_SPLIT_LEFT, 50));
   QCOMPARE(sizes, QList<int>({1, 11}));
-  QVERIFY(!qhostty::resizeAdjacent(sizes, 0, false, 1));
+  QVERIFY(!qhostty::resizeAdjacent(sizes, 0, GHOSTTY_RESIZE_SPLIT_LEFT, 1));
 }
 
 QTEST_APPLESS_MAIN(SplitAlgorithmsTest)

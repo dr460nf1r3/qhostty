@@ -1,24 +1,26 @@
 #include "GhosttyApp.h"
 
 #include "CgroupScope.h"
+#include "ConfigErrorDialog.h"
+#include "ConfigReader.h"
+#include "DesktopColors.h"
 #include "DropText.h"
 #include "EmbeddedTabs.h"
-#include "DesktopColors.h"
 #include "GlobalShortcuts.h"
+#include "LaunchRequest.h"
 #include "LauncherProgress.h"
 #include "MainWindow.h"
 #include "Notifications.h"
-#include "settings/SettingsWindow.h"
 #include "QuickTerminal.h"
-#include "SessionStore.h"
+#include "QuitTimer.h"
 #include "SleepInhibitor.h"
 #include "SshLink.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
+#include "settings/SettingsWindow.h"
 
 #include <QApplication>
 #include <QMessageBox>
-#include <QPushButton>
 #ifdef QHOSTTY_HAS_MULTIMEDIA
 #include <QAudioOutput>
 #include <QMediaPlayer>
@@ -37,143 +39,38 @@
 #include <QProcess>
 #include <QSettings>
 #include <QStyleHints>
-#include <QTemporaryFile>
 #include <QTimer>
 #include <QUrl>
 
 #include <algorithm>
-#include <limits>
-#include <utility>
+#include <chrono>
 #include <optional>
+#include <utility>
 
 namespace {
-// Ghostty reads configuration only from files.
-void loadConfigText(ghostty_config_t config, const QByteArray& text) {
-  QTemporaryFile file;
-  if (!file.open() || file.write(text) != text.size() || !file.flush()) {
-    qWarning() << "Cannot write a temporary configuration file:"
-               << file.errorString();
-    return;
-  }
-  ghostty_config_load_file(config, file.fileName().toUtf8().constData());
-}
+const QString lastUsedTabOrderKey = QStringLiteral("LastUsedTabOrder");
+const QString desktopColorsKey = QStringLiteral("ColorsFromDesktop");
 
-// The overrides win over the files of the user.
-ghostty_config_t loadConfig(const QByteArray& overrides) {
-  ghostty_config_t config = ghostty_config_new();
-  if (config == nullptr) {
-    return nullptr;
-  }
+// The bits of app-notifications.
+constexpr unsigned configReloadNotification = 1U << 1U;
 
-  ghostty_config_load_default_files(config);
-  ghostty_config_load_cli_args(config);
-  ghostty_config_load_recursive_files(config);
-  if (!overrides.isEmpty()) {
-    loadConfigText(config, overrides);
-  }
-  ghostty_config_finalize(config);
-  return config;
-}
-
-void logDiagnostics(ghostty_config_t config) {
-  const uint32_t count = ghostty_config_diagnostics_count(config);
-  for (uint32_t index = 0; index < count; ++index) {
-    const ghostty_diagnostic_s diagnostic =
-        ghostty_config_get_diagnostic(config, index);
-    qWarning().noquote() << "Ghostty config:" << diagnostic.message;
+void logDiagnostics(const QStringList& messages) {
+  for (const QString& message : messages) {
+    qWarning().noquote() << "Ghostty config:" << message;
   }
 }
 
-struct ActivationOptions {
-  QString workingDirectory;
-  QString command;
-  QString initialInput;
-  QString title;
-  float fontSize = 0;
-  bool waitAfterCommand = false;
-  bool newTab = false;
-};
-
-ActivationOptions parseActivation(const QStringList& arguments,
-                                  const QString& senderDirectory) {
-  ActivationOptions result;
-  result.workingDirectory = QDir(senderDirectory).absolutePath();
-  QStringList commandArguments;
-
-  qsizetype first = 1;
-  if (arguments.size() > 1 &&
-      (arguments.at(1) == QStringLiteral("+new-tab") ||
-       arguments.at(1) == QStringLiteral("+new-window"))) {
-    result.newTab = arguments.at(1) == QStringLiteral("+new-tab");
-    first = 2;
-  }
-
-  for (qsizetype index = first; index < arguments.size(); ++index) {
-    const QString& argument = arguments.at(index);
-    if (argument == QStringLiteral("-e") || argument == QStringLiteral("--")) {
-      commandArguments = arguments.mid(index + 1);
-      break;
-    }
-
-    auto takeValue = [&](const QString& name) -> QString {
-      const QString prefix = name + QLatin1Char('=');
-      if (argument.startsWith(prefix)) {
-        return argument.mid(prefix.size());
-      }
-      if (argument == name && index + 1 < arguments.size()) {
-        return arguments.at(++index);
-      }
-      return {};
-    };
-
-    if (const QString value = takeValue(QStringLiteral("--working-directory"));
-        !value.isEmpty()) {
-      if (value == QStringLiteral("home")) {
-        result.workingDirectory = QDir::homePath();
-      } else if (value == QStringLiteral("inherit")) {
-        result.workingDirectory = QDir(senderDirectory).absolutePath();
-      } else {
-        result.workingDirectory = QDir(senderDirectory).absoluteFilePath(value);
-      }
-    } else if (const QString value = takeValue(QStringLiteral("--title"));
-               !value.isEmpty()) {
-      result.title = value;
-    } else if (const QString value = takeValue(QStringLiteral("--font-size"));
-               !value.isEmpty()) {
-      bool valid = false;
-      const float fontSize = value.toFloat(&valid);
-      if (valid && fontSize > 0) {
-        result.fontSize = fontSize;
-      }
-    } else if (const QString value = takeValue(QStringLiteral("--command"));
-               !value.isEmpty()) {
-      result.command = value;
-    } else if (const QString value =
-                   takeValue(QStringLiteral("--initial-input"));
-               !value.isEmpty()) {
-      result.initialInput = value;
-    } else if (argument == QStringLiteral("--wait-after-command")) {
-      result.waitAfterCommand = true;
-    }
-  }
-
-  if (!commandArguments.isEmpty()) {
-    QStringList quoted;
-    quoted.reserve(commandArguments.size());
-    for (const QString& argument : commandArguments) {
-      quoted.append(ghosttyShellQuote(argument));
-    }
-    result.command = quoted.join(QLatin1Char(' '));
-    result.waitAfterCommand = true;
-  }
-  return result;
+void showWindow(QWidget* window) {
+  window->show();
+  window->raise();
+  window->activateWindow();
 }
 }  // namespace
 
 GhosttyApp::GhosttyApp(QObject* parent, Mode mode)
     : QObject(parent),
       m_mode(mode),
-      m_quitTimer(new QTimer(this)),
+      m_quitTimer(new QuitTimer(this)),
       m_paletteTimer(new QTimer(this)),
       m_notifications(new Notifications(this)),
       m_launcherProgress(new LauncherProgress(mode == Mode::Standalone, this)),
@@ -181,16 +78,7 @@ GhosttyApp::GhosttyApp(QObject* parent, Mode mode)
   m_paletteTimer->setSingleShot(true);
   connect(m_paletteTimer, &QTimer::timeout, this,
           &GhosttyApp::updateDesktopColors);
-  m_quitTimer->setSingleShot(true);
-  connect(m_quitTimer, &QTimer::timeout, this, [this]() {
-    if (m_quitDelayRemainingNs > m_quitTimerChunkNs) {
-      m_quitDelayRemainingNs -= m_quitTimerChunkNs;
-      scheduleQuitTimer();
-      return;
-    }
-    m_quitDelayRemainingNs = 0;
-    QCoreApplication::quit();
-  });
+  connect(m_quitTimer, &QuitTimer::expired, qApp, &QCoreApplication::quit);
   if (qApp != nullptr && !isEmbedded()) {
     qApp->setQuitOnLastWindowClosed(false);
   }
@@ -209,28 +97,18 @@ GhosttyApp::~GhosttyApp() {
     ghostty_app_free(m_app);
     m_app = nullptr;
   }
-  if (m_config != nullptr) {
-    ghostty_config_free(m_config);
-    m_config = nullptr;
-  }
-  if (m_opaqueConfig != nullptr) {
-    ghostty_config_free(m_opaqueConfig);
-    m_opaqueConfig = nullptr;
-  }
 }
 
 bool GhosttyApp::initialize() {
   m_desktopColors = usesDesktopColors() ? qhostty::desktopColorConfig()
                                        : QByteArray();
-  m_config = loadConfig(m_desktopColors);
-  if (m_config == nullptr) {
+  m_config = loadConfig();
+  if (!m_config) {
     qCritical() << "Failed to create Ghostty configuration";
     return false;
   }
-  logDiagnostics(m_config);
-  showConfigErrors(m_config);
 
-  ghostty_runtime_config_s runtime{};
+  ghostty_runtime_config_s runtime = {};
   runtime.userdata = this;
   runtime.supports_selection_clipboard =
       QGuiApplication::clipboard()->supportsSelection();
@@ -241,7 +119,7 @@ bool GhosttyApp::initialize() {
   runtime.write_clipboard_cb = &GhosttyApp::writeClipboardCallback;
   runtime.close_surface_cb = &GhosttyApp::closeSurfaceCallback;
 
-  m_app = ghostty_app_new(&runtime, m_config);
+  m_app = ghostty_app_new(&runtime, config());
   if (m_app == nullptr) {
     qCritical() << "Failed to create Ghostty application";
     return false;
@@ -250,7 +128,7 @@ bool GhosttyApp::initialize() {
 
   if (!isEmbedded()) {
     m_globalShortcuts = new GlobalShortcuts(this, this);
-    m_globalShortcuts->refresh(m_config);
+    m_globalShortcuts->refresh(config());
   }
 
   connect(qGuiApp, &QGuiApplication::applicationStateChanged, this,
@@ -262,7 +140,7 @@ bool GhosttyApp::initialize() {
   connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this,
           [this](Qt::ColorScheme) { syncColorScheme(); });
   connect(QGuiApplication::inputMethod(), &QInputMethod::localeChanged, this,
-          [this]() {
+          [this] {
             if (m_app != nullptr) {
               ghostty_app_keyboard_changed(m_app);
             }
@@ -281,154 +159,134 @@ bool GhosttyApp::initialize() {
   return true;
 }
 
-bool GhosttyApp::reloadConfig(bool soft) {
-  if (m_app == nullptr || m_config == nullptr) {
+GhosttyConfig GhosttyApp::loadConfig() {
+  GhosttyConfig loaded = GhosttyConfig::load(m_desktopColors);
+  if (loaded) {
+    const QStringList messages = loaded.diagnostics();
+    logDiagnostics(messages);
+    showConfigErrors(messages);
+  }
+  return loaded;
+}
+
+bool GhosttyApp::reloadConfig() {
+  return handleReload(nullptr, false);
+}
+
+bool GhosttyApp::handleReload(TerminalWidget* widget, bool soft) {
+  if (m_app == nullptr || !m_config) {
     return false;
   }
-
-  if (soft) {
-    ghostty_app_update_config(m_app, m_config);
+  if (widget == nullptr) {
+    if (soft) {
+      ghostty_app_update_config(m_app, config());
+      updateSurfaceConfigs();
+      return true;
+    }
+    if (!applyConfigFiles()) {
+      return false;
+    }
+    showReloadNotification(config());
     return true;
   }
 
-  if (!applyConfigFiles()) {
+  if (widget->surface() == nullptr) {
     return false;
   }
-  showReloadNotification(m_config);
+  if (soft) {
+    ghostty_surface_update_config(widget->surface(), surfaceConfig());
+    return true;
+  }
+  const GhosttyConfig replacement = loadConfig();
+  if (!replacement) {
+    return false;
+  }
+  showReloadNotification(replacement.handle());
+  ghostty_surface_update_config(widget->surface(), replacement.handle());
+  updateSurfaceConfigs();
   return true;
 }
 
 bool GhosttyApp::applyConfigFiles() {
-  ghostty_config_t replacement = loadConfig(m_desktopColors);
-  if (replacement == nullptr) {
+  const GhosttyConfig replacement = loadConfig();
+  if (!replacement) {
     return false;
   }
-  logDiagnostics(replacement);
-  showConfigErrors(replacement);
-
-  ghostty_app_update_config(m_app, replacement);
-  ghostty_config_free(replacement);
-  if (m_backgroundOpaque) {
-    syncBackgroundOpacity();
-  }
-  return true;
-}
-
-bool GhosttyApp::reloadConfig(TerminalWidget* widget, bool soft) {
-  if (widget == nullptr || widget->surface() == nullptr ||
-      m_config == nullptr) {
-    return false;
-  }
-
-  if (soft) {
-    ghostty_surface_update_config(widget->surface(), m_config);
-    return true;
-  }
-
-  ghostty_config_t replacement = loadConfig(m_desktopColors);
-  if (replacement == nullptr) {
-    return false;
-  }
-  logDiagnostics(replacement);
-  showConfigErrors(replacement);
-  showReloadNotification(replacement);
-  ghostty_surface_update_config(widget->surface(), replacement);
-  ghostty_config_free(replacement);
-  if (m_backgroundOpaque) {
-    syncBackgroundOpacity();
-  }
+  ghostty_app_update_config(m_app, replacement.handle());
+  updateSurfaceConfigs();
   return true;
 }
 
 bool GhosttyApp::toggleBackgroundOpacity() {
-  double opacity = 1;
-  ghostty_config_get(m_config, &opacity, "background-opacity",
-                     std::strlen("background-opacity"));
-  if (opacity >= 1 && !m_backgroundOpaque) {
+  const double opacity =
+      qhostty::configValue<double>(config(), "background-opacity")
+          .value_or(1);
+  if (opacity >= 1 && !m_opaqueConfig) {
     return false;
   }
-
-  m_backgroundOpaque = !m_backgroundOpaque;
-  syncBackgroundOpacity();
+  m_opaqueConfig = m_opaqueConfig
+                       ? GhosttyConfig()
+                       : GhosttyConfig::load(m_desktopColors +
+                                             "background-opacity = 1\n");
+  for (const TerminalWidget* widget : m_surfaces) {
+    if (widget->surface() != nullptr) {
+      ghostty_surface_update_config(widget->surface(), surfaceConfig());
+    }
+  }
   return true;
 }
 
-void GhosttyApp::syncBackgroundOpacity() {
-  if (m_opaqueConfig != nullptr) {
-    ghostty_config_free(m_opaqueConfig);
-    m_opaqueConfig = nullptr;
-  }
-  if (m_backgroundOpaque) {
-    // For toggle_background_opacity.
-    m_opaqueConfig =
-        loadConfig(m_desktopColors + "background-opacity = 1\n");
-  }
+ghostty_config_t GhosttyApp::surfaceConfig() const {
+  return m_opaqueConfig ? m_opaqueConfig.handle() : config();
+}
 
+void GhosttyApp::updateSurfaceConfigs() {
+  // A new configuration of the app replaced the one of the surfaces.
+  if (!m_opaqueConfig) {
+    return;
+  }
+  m_opaqueConfig =
+      GhosttyConfig::load(m_desktopColors + "background-opacity = 1\n");
   for (TerminalWidget* widget : m_surfaces) {
-    if (widget != nullptr && widget->surface() != nullptr) {
-      ghostty_surface_update_config(
-          widget->surface(),
-          m_opaqueConfig != nullptr ? m_opaqueConfig : m_config);
-    }
+    applyBackgroundOpacity(widget);
   }
 }
 
 void GhosttyApp::applyBackgroundOpacity(TerminalWidget* widget) {
-  if (m_opaqueConfig != nullptr && widget->surface() != nullptr) {
-    ghostty_surface_update_config(widget->surface(), m_opaqueConfig);
+  if (m_opaqueConfig && widget->surface() != nullptr) {
+    ghostty_surface_update_config(widget->surface(), m_opaqueConfig.handle());
   }
 }
 
-void GhosttyApp::showConfigErrors(ghostty_config_t config) {
-  const uint32_t count = ghostty_config_diagnostics_count(config);
-  if (count == 0) {
+void GhosttyApp::showConfigErrors(const QStringList& messages) {
+  if (messages.isEmpty()) {
     if (m_configErrors != nullptr) {
       m_configErrors->close();
     }
     return;
   }
-
-  QStringList messages;
-  for (uint32_t index = 0; index < count; ++index) {
-    messages.append(QString::fromUtf8(
-        ghostty_config_get_diagnostic(config, index).message));
-  }
-
   // Show the dialog after the windows that open now, so it stays on top.
-  QTimer::singleShot(0, this, [this, messages]() {
-    showConfigErrorDialog(messages);
+  QTimer::singleShot(0, this, [this, messages] {
+    if (m_configErrors == nullptr) {
+      m_configErrors = new ConfigErrorDialog();
+      connect(m_configErrors, &ConfigErrorDialog::reloadRequested, this,
+              &GhosttyApp::reloadConfig);
+    }
+    m_configErrors->setMessages(messages);
+    m_configErrors->show();
+    m_configErrors->raise();
   });
 }
 
-void GhosttyApp::showConfigErrorDialog(const QStringList& messages) {
-  if (m_configErrors == nullptr) {
-    m_configErrors = new QMessageBox(QMessageBox::Warning,
-                                     tr("Configuration Errors"), QString());
-    m_configErrors->setAttribute(Qt::WA_DeleteOnClose, true);
-    m_configErrors->setWindowModality(Qt::NonModal);
-    m_configErrors->addButton(tr("Ignore"), QMessageBox::RejectRole);
-    QPushButton* reload = m_configErrors->addButton(
-        tr("Reload Configuration"), QMessageBox::AcceptRole);
-    connect(reload, &QPushButton::clicked, this, [this]() { reloadConfig(); });
-  }
-  m_configErrors->setText(
-      tr("One or more configuration errors were found. Fix the errors and "
-         "reload the configuration, or ignore them."));
-  m_configErrors->setInformativeText(messages.join(QLatin1Char('\n')));
-  m_configErrors->show();
-  m_configErrors->raise();
-}
-
 void GhosttyApp::showReloadNotification(ghostty_config_t config) {
-  // app-notifications: bit 0 is clipboard-copy, bit 1 is config-reload.
-  uint32_t notifications = 0b11;
-  ghostty_config_get(config, &notifications, "app-notifications",
-                     std::strlen("app-notifications"));
-  if ((notifications & 0b10) == 0) {
+  const unsigned enabled =
+      qhostty::configValue<unsigned>(config, "app-notifications")
+          .value_or(configReloadNotification);
+  if ((enabled & configReloadNotification) == 0) {
     return;
   }
   for (MainWindow* window : m_windows) {
-    if (window != nullptr && window->isVisible()) {
+    if (window->isVisible()) {
       window->showToast(tr("Reloaded the configuration"));
     }
   }
@@ -459,10 +317,8 @@ void GhosttyApp::openConfigInWindow(const QString& path) {
     editor = QStringLiteral("vi");
   }
 
-  QString quoted = path;
-  quoted.replace(QLatin1Char('\''), QStringLiteral("'\\''"));
   const QByteArray command =
-      (editor + QStringLiteral(" '") + quoted + QLatin1Char('\'')).toUtf8();
+      (editor + u' ' + ghosttyShellQuote(path)).toUtf8();
 
   ghostty_surface_config_s config = ghostty_surface_config_new();
   config.command = command.constData();
@@ -479,67 +335,26 @@ MainWindow* GhosttyApp::createWindow(
 
 MainWindow* GhosttyApp::openFirstWindow() {
   MainWindow* first = nullptr;
-  if (!std::exchange(m_firstWindowOpened, true)) {
-    QJsonArray saved =
-        qhostty::SessionStore(QGuiApplication::desktopFileName()).take();
-    if (qhostty::SessionStore::mode(m_config) ==
-        qhostty::SessionStore::Mode::Never) {
-      saved = {};
+  const QJsonArray saved = m_session.takeSavedWindows(config());
+  for (const QJsonValue& value : saved) {
+    const QJsonObject state = value.toObject();
+    if (!MainWindow::hasTabs(state)) {
+      continue;
     }
-    for (const QJsonValue& value : std::as_const(saved)) {
-      const QJsonObject state = value.toObject();
-      if (!MainWindow::hasTabs(state)) {
-        continue;
-      }
-      auto* window = new MainWindow(this, nullptr, nullptr, false);
-      window->restoreState(state);
-      window->show();
-      first = first == nullptr ? window : first;
-    }
+    auto* window = new MainWindow(this, nullptr, nullptr, false);
+    window->restoreState(state);
+    window->show();
+    first = first == nullptr ? window : first;
   }
   return first != nullptr ? first : createWindow();
 }
 
 void GhosttyApp::saveAllWindows() {
-  if (qhostty::SessionStore::mode(m_config) ==
-      qhostty::SessionStore::Mode::Never) {
-    return;
-  }
-  QJsonArray windows;
-  for (const MainWindow* window : m_windows) {
-    if (window != nullptr && !window->isQuickTerminal()) {
-      windows.append(window->saveState());
-    }
-  }
-  // The other windows are already closed.
-  if (windows.size() < m_savedWindows) {
-    return;
-  }
-  qhostty::SessionStore(QGuiApplication::desktopFileName()).save(windows);
-  m_savedWindows = windows.size();
+  m_session.save(config(), m_windows);
 }
 
 void GhosttyApp::saveSession(const MainWindow* closing) {
-  using qhostty::SessionStore;
-  if (SessionStore::desktopSessionEnds()) {
-    saveAllWindows();
-    return;
-  }
-  if (m_quitting) {
-    return;
-  }
-  // The logout was canceled, or there was none.
-  m_savedWindows = 0;
-  const bool last = std::none_of(
-      m_windows.cbegin(), m_windows.cend(), [closing](MainWindow* window) {
-        return window != nullptr && window != closing &&
-               !window->isQuickTerminal();
-      });
-  if (last && SessionStore::mode(m_config) == SessionStore::Mode::Always) {
-    saveAllWindows();
-  } else if (last) {
-    SessionStore(QGuiApplication::desktopFileName()).remove();
-  }
+  m_session.windowClosing(config(), m_windows, closing);
 }
 
 void GhosttyApp::toggleQuickTerminal() {
@@ -553,13 +368,8 @@ void GhosttyApp::toggleQuickTerminal() {
                                      MainWindow::Role::QuickTerminal);
   }
   showQuickTerminal(m_quickTerminal,
-                    QuickTerminalSettings::fromConfig(m_config));
+                    QuickTerminalSettings::fromConfig(config()));
 }
-
-namespace {
-const QString lastUsedTabOrderKey = QStringLiteral("LastUsedTabOrder");
-const QString desktopColorsKey = QStringLiteral("ColorsFromDesktop");
-}  // namespace
 
 bool GhosttyApp::lastUsedTabOrder() {
   return QSettings().value(lastUsedTabOrderKey, false).toBool();
@@ -578,7 +388,7 @@ bool GhosttyApp::performBindingAction(const QString& action) {
   auto* window = qobject_cast<MainWindow*>(QApplication::activeWindow());
   if (window == nullptr) {
     for (MainWindow* candidate : m_windows) {
-      if (candidate != nullptr && candidate->isVisible()) {
+      if (candidate->isVisible()) {
         window = candidate;
         break;
       }
@@ -626,34 +436,33 @@ QSettings GhosttyApp::openSettings() const {
 
 void GhosttyApp::showSettings() {
   if (isEmbedded()) {
-    runStandalone({QStringLiteral("+settings")});
+    runStandalone({LaunchRequest::argumentFor(LaunchRequest::Action::Settings)});
     return;
   }
   if (m_settings == nullptr) {
-    m_settings = new qhostty::SettingsWindow([this]() { reloadConfig(); });
+    m_settings = new qhostty::SettingsWindow([this] { reloadConfig(); });
   }
-  m_settings->show();
-  m_settings->raise();
-  m_settings->activateWindow();
+  showWindow(m_settings);
 }
 
 MainWindow* GhosttyApp::activate(const QStringList& arguments,
                                  const QString& workingDirectory) {
-  if (arguments.size() > 1 && arguments.at(1) == QStringLiteral("+settings")) {
-    showSettings();
-    return nullptr;
+  const LaunchRequest options =
+      LaunchRequest::parse(arguments, workingDirectory);
+  switch (options.action) {
+    case LaunchRequest::Action::Settings:
+      showSettings();
+      return nullptr;
+    case LaunchRequest::Action::ToggleQuickTerminal:
+      toggleQuickTerminal();
+      return nullptr;
+    case LaunchRequest::Action::OpenSsh:
+      openSshLink(options.sshLink);
+      return nullptr;
+    case LaunchRequest::Action::NewWindow:
+    case LaunchRequest::Action::NewTab:
+      break;
   }
-  if (arguments.size() > 1 &&
-      arguments.at(1) == QStringLiteral("+toggle-quick-terminal")) {
-    toggleQuickTerminal();
-    return nullptr;
-  }
-  if (arguments.size() > 2 && arguments.at(1) == QStringLiteral("+open-ssh")) {
-    openSshLink(arguments.at(2));
-    return nullptr;
-  }
-  const ActivationOptions options =
-      parseActivation(arguments, workingDirectory);
   const QByteArray directory = options.workingDirectory.toUtf8();
   const QByteArray command = options.command.toUtf8();
   const QByteArray input = options.initialInput.toUtf8();
@@ -667,19 +476,16 @@ MainWindow* GhosttyApp::activate(const QStringList& arguments,
   config.font_size = options.fontSize;
   config.wait_after_command = options.waitAfterCommand;
 
-  if (options.newTab) {
-    MainWindow* window = openTab(config);
-    if (!options.title.isEmpty()) {
-      window->currentTab()->setTitleOverride(options.title);
-    }
-    return window;
+  MainWindow* window = nullptr;
+  if (options.action == LaunchRequest::Action::NewTab) {
+    window = openTab(config);
+  } else {
+    window = createWindow(&config);
+    showWindow(window);
   }
-  MainWindow* window = createWindow(&config);
   if (!options.title.isEmpty()) {
-    window->setWindowTitle(options.title);
+    window->currentTab()->setTitleOverride(options.title);
   }
-  window->raise();
-  window->activateWindow();
   return window;
 }
 
@@ -720,9 +526,7 @@ QDialog* GhosttyApp::openSshLink(const QString& link) {
             config.wait_after_command = true;
             openTab(config);
           });
-  m_sshQuestion->show();
-  m_sshQuestion->raise();
-  m_sshQuestion->activateWindow();
+  showWindow(m_sshQuestion);
   return m_sshQuestion;
 }
 
@@ -734,17 +538,15 @@ MainWindow* GhosttyApp::openTab(ghostty_surface_config_s config) {
   } else {
     config.context = GHOSTTY_SURFACE_CONTEXT_TAB;
     window->addTab(&config);
-    window->show();
   }
-  window->raise();
-  window->activateWindow();
+  showWindow(window);
   return window;
 }
 
 void GhosttyApp::registerWindow(MainWindow* window) {
   if (!m_windows.contains(window)) {
     m_windows.append(window);
-    m_savedWindows = 0;
+    m_session.windowOpened();
   }
 }
 
@@ -851,7 +653,8 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
     }
     switch (action.tag) {
       case GHOSTTY_ACTION_NEW_WINDOW:
-        runStandalone({QStringLiteral("+new-window")},
+        runStandalone({LaunchRequest::argumentFor(
+                          LaunchRequest::Action::NewWindow)},
                       widget != nullptr ? widget->workingDirectory()
                                         : QString());
         return true;
@@ -870,31 +673,8 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
 
   switch (action.tag) {
     case GHOSTTY_ACTION_QUIT:
-    case GHOSTTY_ACTION_CLOSE_ALL_WINDOWS: {
-      const QList<MainWindow*> windows = m_windows;
-      for (MainWindow* candidate : windows) {
-        if (candidate != nullptr && !candidate->canClose()) {
-          return false;
-        }
-      }
-      if (action.tag == GHOSTTY_ACTION_QUIT) {
-        m_quitting = true;
-        if (qhostty::SessionStore::mode(m_config) ==
-            qhostty::SessionStore::Mode::Always) {
-          m_savedWindows = 0;
-          saveAllWindows();
-        } else if (!qhostty::SessionStore::desktopSessionEnds()) {
-          qhostty::SessionStore(QGuiApplication::desktopFileName()).remove();
-        }
-      }
-      for (MainWindow* candidate : windows) {
-        if (candidate != nullptr) {
-          candidate->closeConfirmed();
-        }
-      }
-      QTimer::singleShot(0, qApp, &QCoreApplication::quit);
-      return true;
-    }
+    case GHOSTTY_ACTION_CLOSE_ALL_WINDOWS:
+      return closeAllWindows();
     case GHOSTTY_ACTION_NEW_TAB:
       createWindow();
       return true;
@@ -909,53 +689,17 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
       }
       return true;
     }
-    case GHOSTTY_ACTION_GOTO_WINDOW: {
-      QList<MainWindow*> windows;
-      for (MainWindow* candidate : m_windows) {
-        if (candidate != nullptr && !candidate->isQuickTerminal()) {
-          windows.append(candidate);
-        }
-      }
-      if (windows.size() < 2 || window == nullptr ||
-          window->isQuickTerminal()) {
-        return false;
-      }
-      qsizetype index = windows.indexOf(window);
-      const qsizetype delta =
-          action.action.goto_window == GHOSTTY_GOTO_WINDOW_PREVIOUS ? -1 : 1;
-      index = (index + delta + windows.size()) % windows.size();
-      windows.at(index)->show();
-      windows.at(index)->raise();
-      windows.at(index)->activateWindow();
-      return true;
-    }
+    case GHOSTTY_ACTION_GOTO_WINDOW:
+      return goToWindow(window, action.action.goto_window);
     case GHOSTTY_ACTION_TOGGLE_QUICK_TERMINAL:
       toggleQuickTerminal();
       return true;
-    case GHOSTTY_ACTION_TOGGLE_VISIBILITY: {
-      const bool anyVisible = std::any_of(
-          m_windows.cbegin(), m_windows.cend(), [](MainWindow* candidate) {
-            return candidate != nullptr && !candidate->isQuickTerminal() &&
-                   candidate->isVisible();
-          });
-      for (MainWindow* candidate : m_windows) {
-        if (candidate == nullptr || candidate->isQuickTerminal()) {
-          continue;
-        }
-        if (anyVisible) {
-          candidate->hide();
-        } else {
-          candidate->show();
-          candidate->raise();
-        }
-      }
+    case GHOSTTY_ACTION_TOGGLE_VISIBILITY:
+      toggleVisibility();
       return true;
-    }
     case GHOSTTY_ACTION_RENDER:
       for (TerminalWidget* surface : m_surfaces) {
-        if (surface != nullptr) {
-          (void)surface->handleAction(action);
-        }
+        (void)surface->handleAction(action);
       }
       return true;
     case GHOSTTY_ACTION_DESKTOP_NOTIFICATION: {
@@ -972,74 +716,25 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
       m_windowTheme = action.action.set_window_theme;
       applyWindowTheme();
       for (MainWindow* candidate : m_windows) {
-        candidate->applyConfig(m_config);
+        candidate->applyConfig(config());
       }
       return true;
-    case GHOSTTY_ACTION_OPEN_CONFIG: {
-      const ghostty_string_s path = ghostty_config_open_path();
-      const QString value =
-          path.ptr == nullptr
-              ? QString()
-              : QString::fromUtf8(path.ptr, static_cast<qsizetype>(path.len));
-      ghostty_string_free(path);
-      if (value.isEmpty()) {
-        return false;
-      }
-      if (action.action.open_config == GHOSTTY_ACTION_OPEN_CONFIG_OS_OPEN ||
-          isEmbedded()) {
-        return QDesktopServices::openUrl(QUrl::fromLocalFile(value));
-      }
-      openConfigInWindow(value);
-      return true;
-    }
+    case GHOSTTY_ACTION_OPEN_CONFIG:
+      return openConfig(action.action.open_config);
     case GHOSTTY_ACTION_RELOAD_CONFIG:
-      return widget != nullptr
-                 ? reloadConfig(widget, action.action.reload_config.soft)
-                 : reloadConfig(action.action.reload_config.soft);
-    case GHOSTTY_ACTION_CONFIG_CHANGE: {
-      if (target.tag != GHOSTTY_TARGET_APP ||
-          action.action.config_change.config == nullptr) {
+      return handleReload(widget, action.action.reload_config.soft);
+    case GHOSTTY_ACTION_CONFIG_CHANGE:
+      if (target.tag != GHOSTTY_TARGET_APP) {
         return false;
       }
-      ghostty_config_t applied =
-          ghostty_config_clone(action.action.config_change.config);
-      if (applied == nullptr) {
-        return false;
-      }
-      ghostty_config_free(m_config);
-      m_config = applied;
-      applyWindowTheme();
-      if (m_globalShortcuts != nullptr) {
-        m_globalShortcuts->refresh(m_config);
-      }
-      for (MainWindow* candidate : m_windows) {
-        if (candidate != nullptr) {
-          candidate->applyConfig(m_config);
-        }
-      }
-      if (m_quickTerminal != nullptr && m_quickTerminal->isVisible()) {
-        showQuickTerminal(m_quickTerminal,
-                          QuickTerminalSettings::fromConfig(m_config));
-      }
+      configChanged(action.action.config_change.config);
       return true;
-    }
     case GHOSTTY_ACTION_QUIT_TIMER:
       if (action.action.quit_timer == GHOSTTY_QUIT_TIMER_STOP) {
         m_quitTimer->stop();
-        m_quitDelayRemainingNs = 0;
-        return true;
+      } else {
+        startQuitTimer();
       }
-      if (bool quit = true;
-          ghostty_config_get(m_config, &quit, "quit-after-last-window-closed",
-                             std::strlen("quit-after-last-window-closed")) &&
-          !quit) {
-        return true;
-      }
-      m_quitDelayRemainingNs = 0;
-      ghostty_config_get(m_config, &m_quitDelayRemainingNs,
-                         "quit-after-last-window-closed-delay",
-                         std::strlen("quit-after-last-window-closed-delay"));
-      scheduleQuitTimer();
       return true;
     case GHOSTTY_ACTION_CHECK_FOR_UPDATES:
       qWarning() << "Built-in update checks are unavailable on Linux";
@@ -1072,18 +767,97 @@ void GhosttyApp::sendNotification(Notifications::Event event,
   m_notifications->send(event, source, title, body);
 }
 
-void GhosttyApp::scheduleQuitTimer() {
-  constexpr uint64_t nanosecondsPerMillisecond = 1000000;
-  constexpr uint64_t maximumMilliseconds =
-      static_cast<uint64_t>(std::numeric_limits<int>::max());
-  const uint64_t roundedMilliseconds =
-      m_quitDelayRemainingNs / nanosecondsPerMillisecond +
-      (m_quitDelayRemainingNs % nanosecondsPerMillisecond == 0 ? 0 : 1);
-  const uint64_t chunkMilliseconds =
-      std::min(roundedMilliseconds, maximumMilliseconds);
-  m_quitTimerChunkNs = std::min(m_quitDelayRemainingNs,
-                                chunkMilliseconds * nanosecondsPerMillisecond);
-  m_quitTimer->start(static_cast<int>(chunkMilliseconds));
+bool GhosttyApp::closeAllWindows() {
+  // Windows can close during each question.
+  const QList<QPointer<MainWindow>> windows = {m_windows.cbegin(),
+                                               m_windows.cend()};
+  for (const QPointer<MainWindow>& window : windows) {
+    if (window != nullptr && !window->canClose() && window != nullptr) {
+      return false;
+    }
+  }
+  m_session.allWindowsClosing(config(), m_windows);
+  for (const QPointer<MainWindow>& window : windows) {
+    if (window != nullptr) {
+      window->closeConfirmed();
+    }
+  }
+  QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+  return true;
+}
+
+bool GhosttyApp::goToWindow(MainWindow* current,
+                            ghostty_action_goto_window_e direction) {
+  QList<MainWindow*> windows = m_windows;
+  windows.removeIf(
+      [](const MainWindow* window) { return window->isQuickTerminal(); });
+  const qsizetype index = windows.indexOf(current);
+  if (index < 0 || windows.size() < 2) {
+    return false;
+  }
+  const qsizetype step = direction == GHOSTTY_GOTO_WINDOW_PREVIOUS ? -1 : 1;
+  showWindow(windows.at((index + step + windows.size()) % windows.size()));
+  return true;
+}
+
+void GhosttyApp::toggleVisibility() {
+  QList<MainWindow*> windows = m_windows;
+  windows.removeIf(
+      [](const MainWindow* window) { return window->isQuickTerminal(); });
+  const bool anyVisible =
+      std::any_of(windows.cbegin(), windows.cend(),
+                  [](const MainWindow* window) { return window->isVisible(); });
+  for (MainWindow* window : windows) {
+    window->setVisible(!anyVisible);
+    if (!anyVisible) {
+      window->raise();
+    }
+  }
+}
+
+bool GhosttyApp::openConfig(ghostty_action_open_config_e mode) {
+  const ghostty_string_s value = ghostty_config_open_path();
+  const QString path =
+      QString::fromUtf8(value.ptr, static_cast<qsizetype>(value.len));
+  ghostty_string_free(value);
+  if (path.isEmpty()) {
+    return false;
+  }
+  if (mode == GHOSTTY_ACTION_OPEN_CONFIG_OS_OPEN || isEmbedded()) {
+    return QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+  }
+  openConfigInWindow(path);
+  return true;
+}
+
+void GhosttyApp::configChanged(ghostty_config_t config) {
+  GhosttyConfig applied = GhosttyConfig::clone(config);
+  if (!applied) {
+    return;
+  }
+  m_config = std::move(applied);
+  applyWindowTheme();
+  if (m_globalShortcuts != nullptr) {
+    m_globalShortcuts->refresh(this->config());
+  }
+  for (MainWindow* window : m_windows) {
+    window->applyConfig(this->config());
+  }
+  if (m_quickTerminal != nullptr && m_quickTerminal->isVisible()) {
+    showQuickTerminal(m_quickTerminal,
+                      QuickTerminalSettings::fromConfig(this->config()));
+  }
+}
+
+void GhosttyApp::startQuitTimer() {
+  if (!qhostty::configValue<bool>(config(), "quit-after-last-window-closed")
+           .value_or(true)) {
+    return;
+  }
+  m_quitTimer->start(std::chrono::nanoseconds(
+      qhostty::configValue<uint64_t>(config(),
+                                     "quit-after-last-window-closed-delay")
+          .value_or(0)));
 }
 
 void GhosttyApp::scheduleTick() {
@@ -1091,7 +865,7 @@ void GhosttyApp::scheduleTick() {
     return;
   }
 
-  QMetaObject::invokeMethod(this, [this]() { tick(); }, Qt::QueuedConnection);
+  QMetaObject::invokeMethod(this, [this] { tick(); }, Qt::QueuedConnection);
 }
 
 void GhosttyApp::tick() {
@@ -1119,12 +893,11 @@ void GhosttyApp::applyWindowTheme() {
     case GHOSTTY_ACTION_WINDOW_THEME_SYSTEM:
       break;
     default: {
-      const char* theme = nullptr;
-      ghostty_config_get(m_config, static_cast<void*>(&theme), "window-theme",
-                         std::strlen("window-theme"));
-      if (theme != nullptr && std::strcmp(theme, "light") == 0) {
+      const QByteArrayView theme =
+          qhostty::configText(config(), "window-theme");
+      if (theme == "light") {
         scheme = Qt::ColorScheme::Light;
-      } else if (theme != nullptr && std::strcmp(theme, "dark") == 0) {
+      } else if (theme == "dark") {
         scheme = Qt::ColorScheme::Dark;
       }
       break;
