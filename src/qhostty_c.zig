@@ -228,6 +228,11 @@ const Embedded = struct {
         return surface.core_surface.keyboard.last_trigger != null;
     }
 
+    /// The value of GHOSTTY_SURFACE_ID in the terminal. It is never zero.
+    export fn ghostty_surface_id(surface: *const Surface) u64 {
+        return surface.core_surface.id;
+    }
+
     /// Set whether the surface drops everything that would go to the program.
     /// Returns the previous value. Unlike the toggle_readonly action, this
     /// does not notify the host.
