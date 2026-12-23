@@ -43,6 +43,7 @@ void addGlobalMenu(MainWindow* window, GhosttyApp* app) {
   add(file, QT_TRANSLATE_NOOP("GlobalMenu", "New Window"), "new_window");
   add(file, QT_TRANSLATE_NOOP("GlobalMenu", "New Tab"), "new_tab");
   addPresetMenu(file, window);
+  addSshMenu(file, window);
   file->addSeparator();
   add(file, QT_TRANSLATE_NOOP("GlobalMenu", "Close Tab"), "close_tab");
   add(file, QT_TRANSLATE_NOOP("GlobalMenu", "Close Window"), "close_window");

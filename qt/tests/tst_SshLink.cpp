@@ -1,5 +1,9 @@
+#include "SshHosts.h"
 #include "SshLink.h"
 
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
 #include <QTest>
 
 using qhostty::SshLink;
@@ -12,6 +16,7 @@ class tst_SshLink final : public QObject {
   void makesCommand();
   void rejectsLink_data();
   void rejectsLink();
+  void listsHosts();
 };
 
 void tst_SshLink::makesCommand_data() {
@@ -54,6 +59,34 @@ void tst_SshLink::rejectsLink() {
   QFETCH(const QString, link);
 
   QVERIFY(!SshLink::parse(link).has_value());
+}
+
+void tst_SshLink::listsHosts() {
+  const QTemporaryDir directory;
+  QVERIFY(directory.isValid());
+  const auto write = [&directory](const QString& name,
+                                  const QByteArray& contents) {
+    QFile file(directory.filePath(name));
+    return file.open(QIODevice::WriteOnly) &&
+           file.write(contents) == contents.size();
+  };
+  QVERIFY(QDir(directory.path()).mkdir(QStringLiteral("config.d")));
+  QVERIFY(write(QStringLiteral("config.d/work"), "Host work\n"));
+  QVERIFY(write(QStringLiteral("config"),
+                "# Host comment\n"
+                "Include config.d/*\n"
+                "Include config\n"
+                "Host home  *.example.org !bad\n"
+                "  HostName 192.0.2.1\n"
+                "host = \"server-1\" home\n"
+                "Host $(id) -oProxyCommand=id\n"
+                "Host *\n"));
+
+  QCOMPARE(qhostty::sshHosts(directory.filePath(QStringLiteral("config"))),
+           (QStringList{QStringLiteral("work"), QStringLiteral("home"),
+                        QStringLiteral("server-1")}));
+  QVERIFY(qhostty::sshHosts(directory.filePath(QStringLiteral("none")))
+              .isEmpty());
 }
 
 QTEST_APPLESS_MAIN(tst_SshLink)

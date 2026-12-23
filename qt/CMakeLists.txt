@@ -65,6 +65,8 @@ qt_add_library(qhostty_frontend STATIC
   src/DBusApplication.h
   src/DesktopColors.cpp
   src/DesktopColors.h
+  src/DesktopConfig.cpp
+  src/DesktopConfig.h
   src/DragMime.h
   src/DropText.cpp
   src/DropText.h
@@ -72,6 +74,8 @@ qt_add_library(qhostty_frontend STATIC
   src/EmbeddedTabs.h
   src/FileDrop.cpp
   src/FileDrop.h
+  src/FileLocation.cpp
+  src/FileLocation.h
   src/FramePresenter.cpp
   src/FramePresenter.h
   src/GhosttyApp.cpp
@@ -135,6 +139,8 @@ qt_add_library(qhostty_frontend STATIC
   src/SleepInhibitor.h
   src/SplitAlgorithms.cpp
   src/SplitAlgorithms.h
+  src/SshHosts.cpp
+  src/SshHosts.h
   src/SshLink.cpp
   src/SshLink.h
   src/SystemdIntegration.cpp
@@ -408,6 +414,8 @@ if(BUILD_TESTING)
     FILES "${GHOSTTY_CONFIG_SCHEMA}")
   qhostty_add_test(ssh_link SOURCES
     tests/tst_SshLink.cpp
+    src/SshHosts.cpp
+    src/SshHosts.h
     src/SshLink.cpp
     src/SshLink.h
   )
