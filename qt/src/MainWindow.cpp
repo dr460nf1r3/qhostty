@@ -6,6 +6,7 @@
 #include "GhosttyApp.h"
 #include "GlobalMenu.h"
 #include "TabColors.h"
+#include "TabOverview.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 
@@ -429,15 +430,7 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
       return true;
     }
     case GHOSTTY_ACTION_TOGGLE_TAB_OVERVIEW: {
-      QMenu menu(this);
-      for (int index = 0; index < m_tabBar->count(); ++index) {
-        QAction* item = menu.addAction(m_tabBar->tabText(index));
-        item->setCheckable(true);
-        item->setChecked(index == m_tabBar->currentIndex());
-        connect(item, &QAction::triggered, this,
-                [this, index]() { m_tabBar->setCurrentIndex(index); });
-      }
-      menu.exec(m_tabBar->mapToGlobal(QPoint(0, m_tabBar->height())));
+      toggleTabOverview();
       return true;
     }
     case GHOSTTY_ACTION_PRESENT_TERMINAL:
@@ -670,6 +663,10 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
         (event->type() == QEvent::WindowDeactivate && watched == this)) {
       finishRecentTabs();
     }
+  }
+  if (watched == centralWidget() && event->type() == QEvent::Resize &&
+      m_tabOverview != nullptr) {
+    m_tabOverview->setGeometry(centralWidget()->rect());
   }
   if (watched != m_tabBar) {
     return QMainWindow::eventFilter(watched, event);
@@ -1002,6 +999,45 @@ void MainWindow::updateTabBarVisibility() {
       m_tabBarVisibility == TabBarVisibility::Always ||
       (m_tabBarVisibility == TabBarVisibility::Auto && m_tabBar->count() > 1);
   m_tabBar->setVisible(visible);
+}
+
+void MainWindow::toggleTabOverview() {
+  if (m_tabOverview != nullptr) {
+    m_tabOverview->close();
+    return;
+  }
+
+  QList<TabOverview::Tab> tabs;
+  for (int index = 0; index < m_stack->count(); ++index) {
+    tabs.append({m_tabBar->tabText(index), m_stack->widget(index)->grab()});
+  }
+  m_tabOverview =
+      new TabOverview(tabs, m_tabBar->currentIndex(), centralWidget());
+  m_tabOverview->setGeometry(centralWidget()->rect());
+  centralWidget()->installEventFilter(this);
+
+  // A tab can close or move while the overview is open.
+  QList<QPointer<QWidget>> pages;
+  for (int index = 0; index < m_stack->count(); ++index) {
+    pages.append(m_stack->widget(index));
+  }
+  connect(m_tabOverview, &TabOverview::tabSelected, this,
+          [this, pages](int index) {
+            if (const int current = m_stack->indexOf(pages.at(index));
+                current >= 0) {
+              m_tabBar->setCurrentIndex(current);
+            }
+          });
+  connect(m_tabOverview, &TabOverview::closed, this, [this]() {
+    centralWidget()->removeEventFilter(this);
+    if (TerminalTab* tab = currentTab();
+        tab != nullptr && tab->activeTerminal() != nullptr) {
+      tab->activeTerminal()->setFocus(Qt::OtherFocusReason);
+    }
+  });
+  m_tabOverview->show();
+  m_tabOverview->raise();
+  m_tabOverview->setFocus(Qt::OtherFocusReason);
 }
 
 void MainWindow::toggleCommandPalette(TerminalWidget* source) {
