@@ -782,4 +782,82 @@
         <translation>Tabs suchen</translation>
     </message>
 </context>
+<context>
+    <name>Presets</name>
+    <message>
+        <source>New Tab from Preset</source>
+        <translation>Neuer Tab aus Vorlage</translation>
+    </message>
+    <message>
+        <source>Edit Presets…</source>
+        <translation>Vorlagen bearbeiten…</translation>
+    </message>
+</context>
+<context>
+    <name>qhostty::PresetDialog</name>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>Nach oben</translation>
+    </message>
+    <message>
+        <source>Down</source>
+        <translation>Nach unten</translation>
+    </message>
+    <message>
+        <source>Presets</source>
+        <translation>Vorlagen</translation>
+    </message>
+    <message>
+        <source>Shell</source>
+        <translation>Shell</translation>
+    </message>
+    <message>
+        <source>With a command, the tab stays open after the command ends.</source>
+        <translation>Mit einem Befehl bleibt der Tab nach dessen Ende offen.</translation>
+    </message>
+    <message>
+        <source>Folder of the current tab</source>
+        <translation>Ordner des aktuellen Tabs</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Keine</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Durchsuchen…</translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation>Name:</translation>
+    </message>
+    <message>
+        <source>Command:</source>
+        <translation>Befehl:</translation>
+    </message>
+    <message>
+        <source>Folder:</source>
+        <translation>Ordner:</translation>
+    </message>
+    <message>
+        <source>Tab color:</source>
+        <translation>Tab-Farbe:</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Hinzufügen</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Ordner</translation>
+    </message>
+    <message>
+        <source>New Preset</source>
+        <translation>Neue Vorlage</translation>
+    </message>
+</context>
 </TS>

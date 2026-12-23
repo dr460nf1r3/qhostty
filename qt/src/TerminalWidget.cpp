@@ -12,6 +12,7 @@
 #include "Notifications.h"
 #include "OpenWith.h"
 #include "OutputMonitor.h"
+#include "Presets.h"
 #include "TerminalText.h"
 #include "WebShortcuts.h"
 #include "TerminalTab.h"
@@ -310,6 +311,7 @@ void TerminalWidget::setupContextMenu() {
   addBindingAction(tabMenu, tr("Change Tab Title…"),
                    QStringLiteral("prompt_tab_title"));
   addBindingAction(tabMenu, tr("New Tab"), QStringLiteral("new_tab"));
+  qhostty::addPresetMenu(tabMenu, this);
   addBindingAction(tabMenu, tr("Close Tab"), QStringLiteral("close_tab"));
   addBindingAction(tabMenu, tr("Tab Overview"),
                    QStringLiteral("toggle_tab_overview"));

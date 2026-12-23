@@ -1,0 +1,127 @@
+#include "Presets.h"
+
+#include "MainWindow.h"
+#include "PresetDialog.h"
+#include "TerminalTab.h"
+#include "TerminalWidget.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QMenu>
+#include <QSettings>
+
+namespace qhostty {
+namespace {
+
+const QString arrayKey = QStringLiteral("Presets");
+const QString nameKey = QStringLiteral("Name");
+const QString commandKey = QStringLiteral("Command");
+const QString directoryKey = QStringLiteral("Directory");
+const QString colorKey = QStringLiteral("TabColor");
+
+QString label(const char* text) {
+  return QCoreApplication::translate("Presets", text);
+}
+
+QString expandHome(const QString& path) {
+  return path == u'~' || path.startsWith(QStringLiteral("~/"))
+             ? QDir::homePath() + path.mid(1)
+             : path;
+}
+
+void fillPresetMenu(QMenu* menu, const QWidget* owner) {
+  menu->clear();
+  // A terminal can move to another window.
+  auto* window = qobject_cast<MainWindow*>(owner->window());
+  if (window == nullptr) {
+    return;
+  }
+  const QList<Preset> presets = loadPresets();
+  for (const Preset& preset : presets) {
+    QString text = preset.name;
+    text.replace(u'&', QStringLiteral("&&"));
+    QObject::connect(menu->addAction(text), &QAction::triggered, window,
+                     [window, preset]() { openPreset(window, preset); });
+  }
+  if (!presets.isEmpty()) {
+    menu->addSeparator();
+  }
+  QObject::connect(
+      menu->addAction(label(QT_TRANSLATE_NOOP("Presets", "Edit Presets…"))),
+      &QAction::triggered, window, [window]() {
+        auto* dialog = new PresetDialog(loadPresets(), window);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        QObject::connect(dialog, &QDialog::accepted, dialog,
+                         [dialog]() { savePresets(dialog->presets()); });
+        dialog->open();
+      });
+}
+
+}  // namespace
+
+QList<Preset> loadPresets() {
+  QList<Preset> presets;
+  QSettings settings;
+  const int count = settings.beginReadArray(arrayKey);
+  for (int index = 0; index < count; ++index) {
+    settings.setArrayIndex(index);
+    presets.append({settings.value(nameKey).toString(),
+                    settings.value(commandKey).toString(),
+                    settings.value(directoryKey).toString(),
+                    settings.value(colorKey).toString()});
+  }
+  settings.endArray();
+  return presets;
+}
+
+void savePresets(const QList<Preset>& presets) {
+  QSettings settings;
+  // A shorter array leaves old entries behind.
+  settings.remove(arrayKey);
+  settings.beginWriteArray(arrayKey, int(presets.size()));
+  for (int index = 0; index < presets.size(); ++index) {
+    const Preset& preset = presets.at(index);
+    settings.setArrayIndex(index);
+    settings.setValue(nameKey, preset.name);
+    settings.setValue(commandKey, preset.command);
+    settings.setValue(directoryKey, preset.directory);
+    settings.setValue(colorKey, preset.colorRole);
+  }
+  settings.endArray();
+}
+
+void openPreset(MainWindow* window, const Preset& preset) {
+  const QByteArray command = preset.command.toUtf8();
+  const QByteArray directory = expandHome(preset.directory).toUtf8();
+  TerminalTab* tab = window->currentTab();
+  TerminalWidget* source = tab != nullptr ? tab->activeTerminal() : nullptr;
+  const ghostty_surface_config_s inherited =
+      source != nullptr ? source->inheritedConfig(GHOSTTY_SURFACE_CONTEXT_TAB)
+                        : ghostty_surface_config_new();
+
+  ghostty_surface_config_s config = inherited;
+  if (!command.isEmpty()) {
+    config.command = command.constData();
+  }
+  if (!directory.isEmpty()) {
+    config.working_directory = directory.constData();
+  }
+  window->addTab(&config);
+  if (source != nullptr) {
+    ghostty_surface_config_s owned = inherited;
+    source->freeInheritedConfig(owned);
+  }
+  window->currentTab()->setColorRole(preset.colorRole);
+}
+
+void addPresetMenu(QMenu* menu, const QWidget* owner) {
+  QMenu* presets = menu->addMenu(
+      label(QT_TRANSLATE_NOOP("Presets", "New Tab from Preset")));
+  presets->setObjectName(QStringLiteral("qhostty-preset-menu"));
+  // Without an entry, the global menu of Plasma does not open it.
+  fillPresetMenu(presets, owner);
+  QObject::connect(presets, &QMenu::aboutToShow, presets,
+                   [presets, owner]() { fillPresetMenu(presets, owner); });
+}
+
+}  // namespace qhostty
