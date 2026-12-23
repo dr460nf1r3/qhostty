@@ -163,6 +163,8 @@ class TerminalWidget final : public QOpenGLWidget {
   void syncSurfaceMetrics();
   void requestFrame();
   bool sendKey(QKeyEvent* event, ghostty_input_action_e action);
+  // Runs the keybind of the key, if any. The key never goes to the program.
+  void runKeybind(QKeyEvent* event);
   void sendMousePosition(const QPointF& position,
                          Qt::KeyboardModifiers modifiers);
   void setMouseShape(ghostty_action_mouse_shape_e shape);

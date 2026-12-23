@@ -11,6 +11,8 @@ SearchBar::SearchBar(QWidget* parent)
     : QFrame(parent), m_edit(new QLineEdit(this)), m_count(new QLabel(this)) {
   setObjectName(QStringLiteral("qhostty-search"));
   setFrameShape(QFrame::StyledPanel);
+  // The match count is not readable on the terminal.
+  setAutoFillBackground(true);
   m_edit->setPlaceholderText(tr("Search"));
   auto* previous = new QPushButton(tr("Previous"), this);
   auto* next = new QPushButton(tr("Next"), this);
@@ -32,17 +34,25 @@ SearchBar::SearchBar(QWidget* parent)
 }
 
 void SearchBar::open(const QString& needle) {
+  // Ghostty reports the matches only once for the same text.
+  const bool starts =
+      isHidden() || (!needle.isEmpty() && needle != m_edit->text());
   if (!needle.isEmpty()) {
     const QSignalBlocker blocker(m_edit);
     m_edit->setText(needle);
   }
-  m_total.reset();
-  m_selected.reset();
-  updateCount();
+  if (starts) {
+    m_total.reset();
+    m_selected.reset();
+    updateCount();
+  }
   show();
   raise();
   m_edit->setFocus(Qt::ShortcutFocusReason);
   m_edit->selectAll();
+  if (starts && !m_edit->text().isEmpty()) {
+    emit needleChanged(m_edit->text());
+  }
 }
 
 void SearchBar::setTotal(std::optional<qsizetype> total) {
@@ -56,7 +66,9 @@ void SearchBar::setSelected(std::optional<qsizetype> index) {
 }
 
 void SearchBar::keyPressEvent(QKeyEvent* event) {
-  // The field does not use these keys.
+  // The field does not use these keys. The parent is the terminal, so it must
+  // not get them.
+  event->accept();
   if (event->key() == Qt::Key_Escape) {
     emit closeRequested();
   } else if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
@@ -65,10 +77,17 @@ void SearchBar::keyPressEvent(QKeyEvent* event) {
     } else {
       emit nextRequested();
     }
+  } else if (event->key() == Qt::Key_V &&
+             event->modifiers() == (Qt::ControlModifier | Qt::ShiftModifier)) {
+    // The terminal pastes with this key, and QLineEdit does not know it.
+    m_edit->paste();
   } else {
-    // Keybindings of the terminal still work.
-    QFrame::keyPressEvent(event);
+    emit unusedKeyPressed(event);
   }
+}
+
+void SearchBar::keyReleaseEvent(QKeyEvent* event) {
+  event->accept();
 }
 
 void SearchBar::updateCount() {

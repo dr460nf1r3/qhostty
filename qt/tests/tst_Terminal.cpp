@@ -13,6 +13,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QClipboard>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -46,6 +47,8 @@ class TerminalTest final : public QObject {
  private slots:
   void routesTerminalStateActions();
   void searches();
+  void keepsSearchKeysFromTerminal();
+  void startsSearch();
   void keepsExitStatus();
   void scalesScrolling();
   void zoomsWithCtrlWheel();
@@ -209,8 +212,9 @@ void TerminalTest::searches() {
   QSignalSpy closed(&search, &SearchBar::closeRequested);
   QSignalSpy changed(&search, &SearchBar::needleChanged);
   search.open(QStringLiteral("needle"));
-  // Ghostty already knows this text.
-  QCOMPARE(changed.size(), 0);
+  // Ghostty only passes the text on, so the field starts the search.
+  QCOMPARE(changed.size(), 1);
+  QCOMPARE(changed.takeFirst().at(0).toString(), QStringLiteral("needle"));
   auto* edit = search.findChild<QLineEdit*>();
   auto* count = search.findChild<QLabel*>();
   QCOMPARE(edit->text(), QStringLiteral("needle"));
@@ -220,9 +224,16 @@ void TerminalTest::searches() {
   // Ghostty counts from 0.
   search.setSelected(0);
   QCOMPARE(count->text(), QStringLiteral("1/3"));
+  // The search still runs.
+  search.open({});
+  search.open(QStringLiteral("needle"));
+  QCOMPARE(changed.size(), 0);
+  QCOMPARE(count->text(), QStringLiteral("1/3"));
+  search.hide();
   search.open({});
   QCOMPARE(edit->text(), QStringLiteral("needle"));
   QVERIFY(count->text().isEmpty());
+  QCOMPARE(changed.size(), 1);
 
   QTest::keyClick(edit, Qt::Key_Return);
   QTest::keyClick(edit, Qt::Key_Return, Qt::ShiftModifier);
@@ -230,6 +241,72 @@ void TerminalTest::searches() {
   QCOMPARE(next.size(), 1);
   QCOMPARE(previous.size(), 1);
   QCOMPARE(closed.size(), 1);
+}
+
+void TerminalTest::keepsSearchKeysFromTerminal() {
+  QLineEdit terminal;
+  SearchBar search(&terminal);
+  auto* edit = search.findChild<QLineEdit*>();
+  QStringList unused;
+  connect(&search, &SearchBar::unusedKeyPressed, this,
+          [&unused](const QKeyEvent* event) {
+            unused.append(QKeySequence(event->keyCombination()).toString());
+          });
+  QTest::keyClick(edit, Qt::Key_X);
+  QTest::keyClick(edit, Qt::Key_D, Qt::ControlModifier);
+  QTest::keyClick(edit, Qt::Key_Up);
+  QVERIFY(unused.contains(QStringLiteral("Ctrl+D")));
+  QVERIFY(unused.contains(QStringLiteral("Up")));
+  QVERIFY(!unused.contains(QStringLiteral("X")));
+
+  QGuiApplication::clipboard()->setText(QStringLiteral("yz"));
+  QTest::keyClick(edit, Qt::Key_V, Qt::ControlModifier | Qt::ShiftModifier);
+  QCOMPARE(edit->text(), QStringLiteral("xyz"));
+  // The parent types every key that it gets.
+  QVERIFY(terminal.text().isEmpty());
+}
+
+void TerminalTest::startsSearch() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  ghostty_surface_config_s config = ghostty_surface_config_new();
+  config.command = "sh -c 'echo haystack needle; cat'";
+  config.wait_after_command = true;
+  MainWindow window(&ghostty, nullptr, &config);
+  window.show();
+  QVERIFY(QTest::qWaitForWindowExposed(&window));
+  TerminalWidget* terminal = window.currentTab()->activeTerminal();
+  if (terminal->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  QTRY_VERIFY(qhostty::viewportText(terminal->surface())
+                  .contains(QStringLiteral("needle")));
+
+  ghostty_action_s action = {};
+  action.tag = GHOSTTY_ACTION_START_SEARCH;
+  action.action.start_search.needle = "needle";
+  QVERIFY(terminal->handleAction(action).value_or(false));
+  const auto* search = terminal->findChild<SearchBar*>();
+  const auto* count = search->findChild<QLabel*>();
+  QTRY_VERIFY(count->text().endsWith(QStringLiteral("/1")));
+
+  // Unused keys do not reach the program.
+  auto* edit = search->findChild<QLineEdit*>();
+  QKeyEvent press(QEvent::KeyPress, Qt::Key_Up, Qt::ShiftModifier, 111, 0, 0);
+  QCoreApplication::sendEvent(edit, &press);
+  QKeyEvent end(QEvent::KeyPress, Qt::Key_D, Qt::ControlModifier, 40, 0, 0,
+                QStringLiteral("\x04"));
+  QCoreApplication::sendEvent(edit, &end);
+  QTest::qWait(300);
+  QVERIFY(terminal->surface() != nullptr);
+  QVERIFY(!ghostty_surface_process_exited(terminal->surface()));
+  QVERIFY(!qhostty::viewportText(terminal->surface()).contains(u'^'));
+
+  action = {};
+  action.tag = GHOSTTY_ACTION_END_SEARCH;
+  QVERIFY(terminal->handleAction(action).value_or(false));
+  QCoreApplication::sendEvent(terminal, &end);
+  QTRY_VERIFY(ghostty_surface_process_exited(terminal->surface()));
 }
 
 void TerminalTest::keepsExitStatus() {
