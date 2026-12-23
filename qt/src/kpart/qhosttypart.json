@@ -1,0 +1,13 @@
+{
+    "KPlugin": {
+        "Name": "Qhostty Terminal",
+        "Name[de]": "Qhostty-Terminal",
+        "Description": "Embedded Ghostty terminal for KDE applications",
+        "Description[de]": "Eingebettetes Ghostty-Terminal für KDE-Programme",
+        "Icon": "io.github.dr460nf1r3.qhostty",
+        "License": "MIT"
+    },
+    "KParts": {
+        "Capabilities": ["ReadOnly"]
+    }
+}

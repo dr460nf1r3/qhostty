@@ -4,6 +4,11 @@ project(qhostty VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
+# The KPart shares the process with a host application, which can have
+# classes with the same names.
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core DBus Gui Network Widgets OpenGL OpenGLWidgets)
 find_package(Qt6 6.5 REQUIRED COMPONENTS LinguistTools)
@@ -22,6 +27,7 @@ find_package(KF6GlobalAccel QUIET)
 find_package(KF6KIO QUIET)
 find_package(KF6Config QUIET)
 find_package(KF6ColorScheme QUIET)
+find_package(KF6Parts QUIET)
 
 include(cmake/Ghostty.cmake)
 
@@ -38,6 +44,8 @@ qt_add_library(qhostty_frontend STATIC
   src/DropText.cpp
   src/DragMime.h
   src/DropText.h
+  src/EmbeddedTabs.cpp
+  src/EmbeddedTabs.h
   src/FramePresenter.cpp
   src/FramePresenter.h
   src/GhosttyApp.cpp
@@ -234,7 +242,7 @@ qt_add_executable(qhostty
 )
 target_compile_options(qhostty PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(qhostty PRIVATE qhostty_frontend)
-qt_add_translations(qhostty
+qt_add_translations(qhostty_frontend
   TS_FILES translations/qhostty_de.ts
   RESOURCE_PREFIX /i18n
   LUPDATE_OPTIONS -no-obsolete -locations none
@@ -244,6 +252,44 @@ set_target_properties(qhostty PROPERTIES
   BUILD_RPATH "${GHOSTTY_PREFIX}/lib"
   INSTALL_RPATH "$ORIGIN/../lib/qhostty"
 )
+
+# The terminal for the panels of Dolphin and Kate. These load only the part
+# of Konsole, so the folder QHOSTTY_PART_OVERRIDE_DIR has the part under that
+# name. It is used only with QT_PLUGIN_PATH. See README.md.
+if(TARGET KF6::Parts)
+  set(QHOSTTY_QT_PLUGIN_DIR "${QT6_INSTALL_PLUGINS}" CACHE STRING
+    "The folder of the Qt plugins, relative to the install prefix")
+  set(QHOSTTY_PART_DIR "${QHOSTTY_QT_PLUGIN_DIR}/kf6/parts")
+  # Nix passes an absolute CMAKE_INSTALL_LIBDIR.
+  file(RELATIVE_PATH QHOSTTY_LIBDIR
+    "${CMAKE_INSTALL_PREFIX}" "${CMAKE_INSTALL_FULL_LIBDIR}")
+  set(QHOSTTY_PART_OVERRIDE_DIR
+    "${QHOSTTY_LIBDIR}/qhostty/plugins/kf6/parts")
+  file(RELATIVE_PATH QHOSTTY_PART_RPATH
+    "/${QHOSTTY_PART_DIR}" "/${QHOSTTY_LIBDIR}/qhostty")
+  file(RELATIVE_PATH QHOSTTY_PART_LINK
+    "/${QHOSTTY_PART_OVERRIDE_DIR}" "/${QHOSTTY_PART_DIR}/qhosttypart.so")
+
+  add_library(qhosttypart MODULE
+    src/kpart/Part.cpp
+    src/kpart/Part.h)
+  target_compile_options(qhosttypart PRIVATE -Wall -Wextra -Wpedantic)
+  target_compile_definitions(qhosttypart PRIVATE
+    QHOSTTY_RESOURCES_DIR="${CMAKE_INSTALL_FULL_DATADIR}/ghostty")
+  target_link_libraries(qhosttypart PRIVATE qhostty_frontend KF6::Parts)
+  # The loader can see the part under both paths.
+  set_target_properties(qhosttypart PROPERTIES
+    PREFIX ""
+    BUILD_RPATH "${GHOSTTY_PREFIX}/lib"
+    INSTALL_RPATH "$ORIGIN/${QHOSTTY_PART_RPATH};$ORIGIN/../../.."
+  )
+  install(TARGETS qhosttypart LIBRARY DESTINATION "${QHOSTTY_PART_DIR}")
+  install(CODE "
+    set(directory \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${QHOSTTY_PART_OVERRIDE_DIR}\")
+    file(MAKE_DIRECTORY \"\${directory}\")
+    file(CREATE_LINK \"${QHOSTTY_PART_LINK}\" \"\${directory}/konsolepart.so\" SYMBOLIC)
+  ")
+endif()
 
 include(CTest)
 if(BUILD_TESTING)
