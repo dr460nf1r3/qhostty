@@ -2,6 +2,7 @@
 #include "CommandPalette.h"
 #include "DropText.h"
 #include "EmbeddedTabs.h"
+#include "FileDrop.h"
 #include "GhosttyApp.h"
 #include "GlobalShortcuts.h"
 #include "InputCoordinates.h"
@@ -126,6 +127,7 @@ class WindowActionsTest final : public QObject {
   void routesWindowActions();
   void splitsSpaceEvenly();
   void buildsDropText();
+  void changesToDroppedFolder();
   void findsLocalPaths();
   void previewsClipboardText();
   void opensForwardedTabsAndWindows();
@@ -437,6 +439,21 @@ void WindowActionsTest::previewsClipboardText() {
   QVERIFY(cut.startsWith(QString(500, u'x') + u'\n'));
   QVERIFY(cut.contains(u'3'));
   QVERIFY(clipboardPreview(QString(100, u'\n')).count(u'\n') < 20);
+}
+
+void WindowActionsTest::changesToDroppedFolder() {
+  QCOMPARE(qhostty::changeDirectoryInput(QStringLiteral("/a b/it's")),
+           QStringLiteral("\x05\x15 cd '/a b/it'\\''s'\r"));
+  QVERIFY(qhostty::changeDirectoryInput(QStringLiteral("/a\rb")).isEmpty());
+  QVERIFY(qhostty::changeDirectoryInput(QStringLiteral("/a\x1b")).isEmpty());
+
+  QMimeData mime;
+  QVERIFY(!qhostty::hasOnlyLocalFiles(mime));
+  mime.setUrls({QUrl::fromLocalFile(QStringLiteral("/tmp"))});
+  QVERIFY(qhostty::hasOnlyLocalFiles(mime));
+  mime.setUrls({QUrl::fromLocalFile(QStringLiteral("/tmp")),
+                QUrl(QStringLiteral("https://example.com"))});
+  QVERIFY(!qhostty::hasOnlyLocalFiles(mime));
 }
 
 void WindowActionsTest::findsLocalPaths() {

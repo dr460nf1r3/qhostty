@@ -58,6 +58,10 @@ class TerminalWidget final : public QOpenGLWidget {
   [[nodiscard]] const QString& workingDirectory() const {
     return m_workingDirectory;
   }
+  // The folder of the shell now, also without the shell integration.
+  [[nodiscard]] QString currentDirectory() const;
+  // Paste protection asks for confirmation for unsafe text.
+  void pasteText(const QString& text);
   // Changes what the terminal starts. Returns false after the start.
   bool setStart(const QString& directory, const QString& command);
   // Writes to the program as typed, also before it starts.
@@ -246,6 +250,7 @@ class TerminalWidget final : public QOpenGLWidget {
   QScrollBar* m_scrollBar;
   QMenu* m_contextMenu = nullptr;
   QAction* m_notifyNextCommandAction = nullptr;
+  QAction* m_showInFileManagerAction = nullptr;
   QPointer<InspectorWindow> m_inspectorWindow;
   QPointer<QMenu> m_webShortcutsMenu;
   QPointer<QObject> m_openWith;

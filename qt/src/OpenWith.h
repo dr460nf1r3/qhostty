@@ -22,4 +22,8 @@ namespace qhostty {
 // and return null.
 QObject* addOpenWith(QMenu* menu, const QString& path);
 
+// Opens a folder, or the folder of a file with the file selected. Builds
+// without KIO do not select the file.
+void showInFileManager(const QString& path);
+
 }  // namespace qhostty

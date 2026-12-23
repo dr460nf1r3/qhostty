@@ -17,6 +17,11 @@ QString ghosttyShellEscape(const QString& value) {
   return result;
 }
 
+QString ghosttyShellQuote(QString value) {
+  value.replace(u'\'', QStringLiteral("'\\''"));
+  return u'\'' + value + u'\'';
+}
+
 QString ghosttyDropText(const QMimeData& mime) {
   if (mime.hasUrls()) {
     QStringList parts;

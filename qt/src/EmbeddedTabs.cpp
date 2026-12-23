@@ -1,38 +1,16 @@
 #include "EmbeddedTabs.h"
 
+#include "DropText.h"
 #include "GhosttyApp.h"
+#include "TerminalProcess.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 
 #include <QApplication>
-#include <QFile>
-#include <QFileInfo>
 #include <QTabBar>
 
 #include <algorithm>
 #include <utility>
-
-#include <unistd.h>
-
-namespace {
-
-QString shellQuote(QString value) {
-  value.replace(u'\'', QStringLiteral("'\\''"));
-  return u'\'' + value + u'\'';
-}
-
-QByteArray readProcess(int pid, const char* name) {
-  QFile file(QStringLiteral("/proc/%1/%2").arg(pid).arg(QLatin1String(name)));
-  return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
-}
-
-int parentPid(int pid) {
-  // "pid (name) state ppid …", and the name can contain anything.
-  const QByteArray stat = readProcess(pid, "stat");
-  return stat.mid(stat.lastIndexOf(')') + 2).split(' ').value(1).toInt();
-}
-
-}  // namespace
 
 EmbeddedTabs::EmbeddedTabs(std::shared_ptr<GhosttyApp> app, QWidget* parent)
     : QTabWidget(parent), m_app(std::move(app)) {
@@ -102,10 +80,10 @@ void EmbeddedTabs::showShell(const QString& directory) {
 
 void EmbeddedTabs::startProgram(const QString& program,
                                 const QStringList& arguments) {
-  QString command = shellQuote(program);
+  QString command = ghosttyShellQuote(program);
   // As in execv, the first argument is the name of the program.
   for (const QString& argument : arguments.mid(1)) {
-    command += u' ' + shellQuote(argument);
+    command += u' ' + ghosttyShellQuote(argument);
   }
   if (TerminalWidget* terminal = currentTerminal()) {
     terminal->setStart({}, command);
@@ -147,59 +125,22 @@ void EmbeddedTabs::sendInput(const QString& text) {
 
 int EmbeddedTabs::shellPid() const {
   const TerminalWidget* terminal = currentTerminal();
-  if (terminal == nullptr || terminal->surface() == nullptr) {
-    return 0;
-  }
-  const auto foreground =
-      static_cast<pid_t>(ghostty_surface_foreground_pid(terminal->surface()));
-  if (foreground <= 0) {
-    return 0;
-  }
-  // The shell leads the session of the terminal, or is a child of the
-  // "sh -c" with which Ghostty starts it.
-  const int leader = std::max(getsid(foreground), 0);
-  if (readProcess(leader, "cmdline").split('\0').value(1) != "-c") {
-    return leader;
-  }
-  for (int pid = foreground; pid > 1 && pid != leader;) {
-    const int parent = parentPid(pid);
-    if (parent == leader) {
-      return pid;
-    }
-    pid = parent;
-  }
-  return leader;
+  return terminal == nullptr ? 0 : qhostty::shellPid(terminal->surface());
 }
 
 int EmbeddedTabs::foregroundPid() const {
-  const int shell = shellPid();
-  if (shell == 0) {
-    return -1;
-  }
-  const auto foreground = static_cast<int>(
-      ghostty_surface_foreground_pid(currentTerminal()->surface()));
-  return foreground <= 0 || foreground == shell ? -1 : foreground;
+  const TerminalWidget* terminal = currentTerminal();
+  return terminal == nullptr ? -1 : qhostty::commandPid(terminal->surface());
 }
 
 QString EmbeddedTabs::foregroundName() const {
   const int pid = foregroundPid();
-  if (pid < 0) {
-    return {};
-  }
-  return QString::fromLocal8Bit(readProcess(pid, "comm")).trimmed();
+  return pid < 0 ? QString() : qhostty::processName(pid);
 }
 
 QString EmbeddedTabs::workingDirectory() const {
-  // Also right without the shell integration.
-  if (const int pid = shellPid(); pid > 0) {
-    const QString directory =
-        QFileInfo(QStringLiteral("/proc/%1/cwd").arg(pid)).symLinkTarget();
-    if (!directory.isEmpty()) {
-      return directory;
-    }
-  }
   const TerminalWidget* terminal = currentTerminal();
-  return terminal == nullptr ? QString() : terminal->workingDirectory();
+  return terminal == nullptr ? QString() : terminal->currentDirectory();
 }
 
 void EmbeddedTabs::setHostActions(const QList<QAction*>& actions) {
