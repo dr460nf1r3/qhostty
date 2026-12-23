@@ -43,7 +43,7 @@ QString wordAt(const QString& line, qsizetype offset) {
 }
 
 // The text in quotes around the offset.
-QString quotedAt(const QString& line, qsizetype offset, QChar quote) {
+QString quotedAt(const QString& line, qsizetype offset, char16_t quote) {
   if (QStringView(line).first(offset).count(quote) % 2 == 0) {
     return {};
   }
@@ -83,11 +83,12 @@ QString localPathAt(const QString& text,
   const qsizetype start =
       offset == 0 ? 0 : text.lastIndexOf(u'\n', offset - 1) + 1;
   const qsizetype end = text.indexOf(u'\n', offset);
-  const QString line = text.sliced(start, (end < 0 ? text.size() : end) - start);
+  const QString line =
+      text.sliced(start, (end < 0 ? text.size() : end) - start);
   const qsizetype column = offset - start;
 
   QStringList candidates;
-  for (const QChar quote : {u'\'', u'"', u'`'}) {
+  for (const char16_t quote : {u'\'', u'"', u'`'}) {
     candidates += quotedAt(line, column, quote);
   }
   const QString word = wordAt(line, column);
@@ -95,8 +96,7 @@ QString localPathAt(const QString& text,
 
   static const QRegularExpression around(
       QStringLiteral(R"(^[(\[{<'"`]+|[)\]}>'"`,;:.!?]+$)"));
-  static const QRegularExpression lineNumber(
-      QStringLiteral(R"(:\d+(:\d+)?$)"));
+  static const QRegularExpression lineNumber(QStringLiteral(R"(:\d+(:\d+)?$)"));
   static const QRegularExpression escape(QStringLiteral(R"(\\(.))"));
   QString trimmed = word;
   trimmed.remove(around);

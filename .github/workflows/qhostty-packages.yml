@@ -1,0 +1,76 @@
+name: Qhostty packages
+
+# Separate from qhostty.yml, so that a change in Arch or Nixpkgs does not
+# hide the result of the main build.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - '.github/workflows/qhostty-packages.yml'
+      - 'nix/qhostty.nix'
+      - 'packaging/arch/**'
+      - 'qt/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The only build with all KDE Frameworks. The check step of the package runs
+  # the tests.
+  arch:
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    steps:
+      - name: Install Git
+        run: pacman -Syu --noconfirm git
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build and test the package
+        run: |
+          useradd --create-home builder
+          echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
+          # makepkg refuses to run as root, and must build this commit.
+          su builder -c 'git config --global --add safe.directory "*"'
+          git config --global --add safe.directory "*"
+          git branch --force package-source HEAD
+          install -d -o builder /home/builder/package
+          sed "s|git+https://github.com/dr460nf1r3/qhostty.git|git+file://$PWD#branch=package-source|" \
+            packaging/arch/PKGBUILD > /home/builder/package/PKGBUILD
+          grep -q 'git+file://' /home/builder/package/PKGBUILD
+          su builder -c 'cd ~/package && makepkg --syncdeps --noconfirm'
+
+      - name: Install the package
+        run: |
+          pacman -U --noconfirm /home/builder/package/qhostty-git-[0-9]*.pkg.tar.zst
+          qhostty +version
+          test -e /usr/lib/qt6/plugins/kf6/parts/qhosttypart.so
+          test -e /usr/lib/qhostty/plugins/kf6/parts/konsolepart.so
+          ! ldd /usr/lib/qt6/plugins/kf6/parts/qhosttypart.so | grep 'not found'
+
+  nix:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+
+      - name: Build the package
+        run: nix build .#qhostty --print-build-logs
+
+      - name: Check the package
+        run: |
+          result/bin/qhostty +version
+          part=$(find -L result/lib -path '*/plugins/kf6/parts/qhosttypart.so' | head -n 1)
+          test -n "$part"
+          test -e result/lib/qhostty/plugins/kf6/parts/konsolepart.so
+          ! ldd "$part" | grep 'not found'
