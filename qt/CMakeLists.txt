@@ -76,6 +76,8 @@ qt_add_library(qhostty_frontend STATIC
   src/SystemdIntegration.h
   src/TabColors.cpp
   src/TabColors.h
+  src/TabOverview.cpp
+  src/TabOverview.h
   src/TerminalTab.cpp
   src/TerminalTab.h
   src/TerminalAccessible.cpp
