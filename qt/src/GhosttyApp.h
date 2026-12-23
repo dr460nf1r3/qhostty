@@ -47,6 +47,9 @@ class GhosttyApp final : public QObject {
   MainWindow* activate(const QStringList& arguments,
                        const QString& workingDirectory);
   void toggleQuickTerminal();
+  // Ghostty has no option for this, so it is not in the Ghostty config.
+  [[nodiscard]] static bool lastUsedTabOrder();
+  static void setLastUsedTabOrder(bool enabled);
   void showSettings();
   bool performBindingAction(const QString& action);
   void sendNotification(TerminalWidget* source,
