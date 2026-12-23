@@ -1,0 +1,39 @@
+[Global]
+IconName=io.github.dr460nf1r3.qhostty
+Comment=Qhostty
+DesktopEntry=io.github.dr460nf1r3.qhostty
+
+[Event/program]
+Name=Message from a Program
+Name[de]=Meldung eines Programms
+Comment=A program in the terminal sent a notification
+Comment[de]=Ein Programm im Terminal hat eine Benachrichtigung gesendet
+Action=Popup
+
+[Event/commandFinished]
+Name=Command Finished
+Name[de]=Befehl beendet
+Comment=A command in the terminal is finished
+Comment[de]=Ein Befehl im Terminal ist beendet
+Action=Popup
+
+[Event/activity]
+Name=Activity
+Name[de]=Aktivität
+Comment=A monitored terminal has new output
+Comment[de]=Ein überwachtes Terminal hat neue Ausgaben
+Action=Popup
+
+[Event/silence]
+Name=Silence
+Name[de]=Stille
+Comment=A monitored terminal has no more output
+Comment[de]=Ein überwachtes Terminal hat keine Ausgaben mehr
+Action=Popup
+
+[Event/bell]
+Name=Bell
+Name[de]=Signalton
+Comment=The bell rang in a terminal
+Comment[de]=In einem Terminal ertönte der Signalton
+Action=

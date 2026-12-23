@@ -50,6 +50,22 @@
         <source>Reloaded the configuration</source>
         <translation>Konfiguration wurde neu geladen</translation>
     </message>
+    <message>
+        <source>Open SSH Connection</source>
+        <translation>SSH-Verbindung öffnen</translation>
+    </message>
+    <message>
+        <source>Connect to %1?</source>
+        <translation>Mit %1 verbinden?</translation>
+    </message>
+    <message>
+        <source>Another application or a web page opened this link.</source>
+        <translation>Ein anderes Programm oder eine Webseite hat diese Verknüpfung geöffnet.</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Verbinden</translation>
+    </message>
 </context>
 <context>
     <name>InspectorWindow</name>
@@ -491,6 +507,18 @@
         <source>Show in File Manager</source>
         <translation>In Dateiverwaltung anzeigen</translation>
     </message>
+    <message>
+        <source>Keep Computer Awake During Commands</source>
+        <translation>Ruhezustand während Befehlen verhindern</translation>
+    </message>
+    <message>
+        <source>Colors from Desktop</source>
+        <translation>Farben der Arbeitsfläche</translation>
+    </message>
+    <message>
+        <source>Bell</source>
+        <translation>Signalton</translation>
+    </message>
 </context>
 <context>
     <name>WebShortcuts</name>
@@ -888,6 +916,24 @@
     <message>
         <source>Change to This Folder</source>
         <translation>In diesen Ordner wechseln</translation>
+    </message>
+</context>
+<context>
+    <name>SleepInhibitor</name>
+    <message>
+        <source>A command is running</source>
+        <translation>Ein Befehl wird ausgeführt</translation>
+    </message>
+</context>
+<context>
+    <name>qhostty::KRunnerPlugin</name>
+    <message>
+        <source>Terminal Tabs</source>
+        <translation>Terminal-Tabs</translation>
+    </message>
+    <message>
+        <source>Terminal Presets</source>
+        <translation>Terminal-Vorlagen</translation>
     </message>
 </context>
 </TS>

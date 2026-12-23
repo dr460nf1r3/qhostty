@@ -1,5 +1,6 @@
 #include "Presets.h"
 
+#include "GhosttyApp.h"
 #include "MainWindow.h"
 #include "PresetDialog.h"
 #include "TerminalTab.h"
@@ -112,6 +113,23 @@ void openPreset(MainWindow* window, const Preset& preset) {
     source->freeInheritedConfig(owned);
   }
   window->currentTab()->setColorRole(preset.colorRole);
+}
+
+void openPreset(GhosttyApp* app, const Preset& preset) {
+  if (MainWindow* window = app->windowForNewTab()) {
+    openPreset(window, preset);
+    window->show();
+    window->raise();
+    window->activateWindow();
+    return;
+  }
+  const QByteArray command = preset.command.toUtf8();
+  const QByteArray directory = expandHome(preset.directory).toUtf8();
+  ghostty_surface_config_s config = ghostty_surface_config_new();
+  config.command = command.isEmpty() ? nullptr : command.constData();
+  config.working_directory =
+      directory.isEmpty() ? nullptr : directory.constData();
+  app->openTab(config)->currentTab()->setColorRole(preset.colorRole);
 }
 
 void addPresetMenu(QMenu* menu, const QWidget* owner) {

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Qhostty (SSH)
+Comment=Opens ssh:// links in Qhostty
+Comment[de]=Öffnet ssh://-Verknüpfungen in Qhostty
+TryExec=qhostty
+Exec=qhostty +open-ssh %u
+Icon=io.github.dr460nf1r3.qhostty
+NoDisplay=true
+StartupNotify=true
+Terminal=false
+MimeType=x-scheme-handler/ssh;
