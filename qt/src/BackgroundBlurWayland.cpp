@@ -31,9 +31,10 @@ class WaylandBlur final : public QObject {
 
   ~WaylandBlur() override = default;
 
-  void set(QWindow* window, bool enabled) {
+  void set(QWindow* window, bool enabled, const QRegion& region) {
     State& state = m_windows[window];
     state.enabled = enabled;
+    state.region = region;
     track(window, state);
     install(window);
   }
@@ -79,6 +80,7 @@ class WaylandBlur final : public QObject {
  private:
   struct State {
     bool enabled = false;
+    QRegion region;
     ext_background_effect_surface_v1* effect = nullptr;
     QMetaObject::Connection windowDestroyed;
     QMetaObject::Connection surfaceDestroyed;
@@ -207,9 +209,14 @@ class WaylandBlur final : public QObject {
     auto* wayland =
         qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
     wl_region* region = wl_compositor_create_region(wayland->compositor());
-    // The compositor clips the region to the surface size.
-    wl_region_add(region, 0, 0, (std::numeric_limits<int32_t>::max)(),
-                  (std::numeric_limits<int32_t>::max)());
+    for (const QRect& rect : it->region) {
+      wl_region_add(region, rect.x(), rect.y(), rect.width(), rect.height());
+    }
+    if (it->region.isEmpty()) {
+      // The compositor clips the region to the surface size.
+      wl_region_add(region, 0, 0, (std::numeric_limits<int32_t>::max)(),
+                    (std::numeric_limits<int32_t>::max)());
+    }
     ext_background_effect_surface_v1_set_blur_region(it->effect, region);
     wl_region_destroy(region);
     wl_display_flush(m_display);
@@ -224,14 +231,14 @@ class WaylandBlur final : public QObject {
 
 }  // namespace
 
-void setBackgroundBlur(QWindow* window, bool enabled) {
+void setBackgroundBlur(QWindow* window, bool enabled, const QRegion& region) {
   if (window == nullptr || window->handle() == nullptr) {
     return;
   }
   if (WaylandBlur* blur = WaylandBlur::instance(); blur != nullptr) {
-    blur->set(window, enabled);
+    blur->set(window, enabled, region);
   } else {
-    detail::setX11Blur(window, enabled);
+    detail::setX11Blur(window, enabled, region);
   }
 }
 
