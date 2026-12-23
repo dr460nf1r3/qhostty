@@ -4,13 +4,13 @@
 #include <QSocketNotifier>
 #include <QtGlobal>
 
-#include <csignal>
-#include <cstring>
-#include <ctime>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
+#include <csignal>
+#include <cstring>
+#include <ctime>
 
 namespace {
 QByteArray& notifySocket() {
@@ -31,7 +31,7 @@ void notify(const QByteArray& message) {
     return;
   }
 
-  sockaddr_un address{};
+  sockaddr_un address = {};
   address.sun_family = AF_UNIX;
   if (static_cast<size_t>(path.size()) >= sizeof(address.sun_path)) {
     qWarning("NOTIFY_SOCKET path is too long");
@@ -48,8 +48,8 @@ void notify(const QByteArray& message) {
   if (fd < 0) {
     return;
   }
-  const auto length = static_cast<socklen_t>(
-      offsetof(sockaddr_un, sun_path) + static_cast<size_t>(path.size()));
+  const auto length = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) +
+                                             static_cast<size_t>(path.size()));
   sendto(fd, message.constData(), static_cast<size_t>(message.size()),
          MSG_NOSIGNAL, reinterpret_cast<const sockaddr*>(&address), length);
   close(fd);
@@ -73,7 +73,7 @@ SystemdIntegration::SystemdIntegration(QObject* parent) : QObject(parent) {
     emit reloadRequested();
   });
 
-  struct sigaction action{};
+  struct sigaction action {};
   action.sa_handler = &onSignal;
   sigemptyset(&action.sa_mask);
   action.sa_flags = SA_RESTART;
@@ -94,7 +94,7 @@ void SystemdIntegration::notifyReady() {
 }
 
 void SystemdIntegration::notifyReloading() {
-  timespec now{};
+  timespec now = {};
   clock_gettime(CLOCK_MONOTONIC, &now);
   const qint64 microseconds =
       static_cast<qint64>(now.tv_sec) * 1000000 + now.tv_nsec / 1000;
