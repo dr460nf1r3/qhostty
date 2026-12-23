@@ -2,28 +2,51 @@
 
 namespace qhostty {
 
-QString viewportText(ghostty_surface_t surface) {
+namespace {
+
+constexpr ghostty_point_s topLeft{.tag = GHOSTTY_POINT_VIEWPORT,
+                                  .coord = GHOSTTY_POINT_COORD_TOP_LEFT,
+                                  .x = 0,
+                                  .y = 0};
+constexpr ghostty_point_s bottomRight{.tag = GHOSTTY_POINT_VIEWPORT,
+                                      .coord = GHOSTTY_POINT_COORD_BOTTOM_RIGHT,
+                                      .x = 0,
+                                      .y = 0};
+
+QString readText(ghostty_surface_t surface,
+                 const ghostty_point_s& from,
+                 const ghostty_point_s& to) {
   if (surface == nullptr) {
     return {};
   }
-  const ghostty_selection_s viewport{
-      .top_left = {.tag = GHOSTTY_POINT_VIEWPORT,
-                   .coord = GHOSTTY_POINT_COORD_TOP_LEFT,
-                   .x = 0,
-                   .y = 0},
-      .bottom_right = {.tag = GHOSTTY_POINT_VIEWPORT,
-                       .coord = GHOSTTY_POINT_COORD_BOTTOM_RIGHT,
-                       .x = 0,
-                       .y = 0},
-      .rectangle = false,
-  };
+  const ghostty_selection_s range{
+      .top_left = from, .bottom_right = to, .rectangle = false};
   ghostty_text_s text{};
-  if (!ghostty_surface_read_text(surface, viewport, &text)) {
+  if (!ghostty_surface_read_text(surface, range, &text)) {
     return {};
   }
   QString result = QString::fromUtf8(text.text, qsizetype(text.text_len));
   ghostty_surface_free_text(surface, &text);
   return result;
+}
+
+}  // namespace
+
+QString viewportText(ghostty_surface_t surface) {
+  return readText(surface, topLeft, bottomRight);
+}
+
+qsizetype viewportOffset(ghostty_surface_t surface,
+                         uint32_t column,
+                         uint32_t row) {
+  const ghostty_point_s cell{.tag = GHOSTTY_POINT_VIEWPORT,
+                             .coord = GHOSTTY_POINT_COORD_EXACT,
+                             .x = column,
+                             .y = row};
+  if (readText(surface, cell, cell).trimmed().isEmpty()) {
+    return -1;
+  }
+  return readText(surface, topLeft, cell).size() - 1;
 }
 
 QString selectionText(ghostty_surface_t surface) {
