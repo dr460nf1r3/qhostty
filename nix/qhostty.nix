@@ -52,12 +52,12 @@ in
           ../vendor
           ../build.zig
           ../build.zig.zon
-          ../deps/packages.nix
+          ../build.zig.zon.nix
         ]
       );
     };
 
-    deps = callPackage ../deps/packages.nix {name = "qhostty-cache-${finalAttrs.version}";};
+    deps = callPackage ../build.zig.zon.nix {name = "qhostty-cache-${finalAttrs.version}";};
 
     nativeBuildInputs = [
       ncurses
