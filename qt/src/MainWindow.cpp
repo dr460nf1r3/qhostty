@@ -8,6 +8,7 @@
 #include "DragMime.h"
 #include "GhosttyApp.h"
 #include "GlobalMenu.h"
+#include "Presets.h"
 #include "QuickTerminalDialogs.h"
 #include "RecentTabSwitcher.h"
 #include "TabBar.h"
@@ -110,6 +111,7 @@ MainWindow::MainWindow(GhosttyApp* app,
           &MainWindow::showTabMenu);
 
   m_app->registerWindow(this);
+  qhostty::updatePresetShortcuts(this);
   if (m_role == Role::Normal) {
     applyStartupState(m_app->config());
     qhostty::addGlobalMenu(this, m_app);

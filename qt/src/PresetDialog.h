@@ -5,6 +5,7 @@
 #include <QDialog>
 
 class QComboBox;
+class QKeySequenceEdit;
 class QLineEdit;
 class QListWidget;
 class QPushButton;
@@ -27,6 +28,7 @@ class PresetDialog final : public QDialog {
   void move(int offset);
   void showCurrent();
   void storeCurrent();
+  void storeShortcut();
 
   QList<Preset> m_presets;
   QListWidget* m_list;
@@ -35,6 +37,7 @@ class PresetDialog final : public QDialog {
   QLineEdit* m_command;
   QLineEdit* m_directory;
   QComboBox* m_color;
+  QKeySequenceEdit* m_shortcut;
   QPushButton* m_remove;
   QPushButton* m_up;
   QPushButton* m_down;
