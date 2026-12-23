@@ -50,6 +50,8 @@ qt_add_library(qhostty_frontend STATIC
   src/KeyEventTranslation.h
   src/KeyboardLayout.cpp
   src/KeyboardLayout.h
+  src/LauncherProgress.cpp
+  src/LauncherProgress.h
   src/Notifications.cpp
   src/Notifications.h
   src/OutputMonitor.cpp
