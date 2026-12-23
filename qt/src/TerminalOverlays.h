@@ -37,6 +37,8 @@ class TerminalOverlays final : public QObject {
   void hideDropZone();
   void setDragHandleVisible(bool visible);
   void setReadOnly(bool readOnly);
+  // Says where the input goes. An empty text removes the mark.
+  void setInputMark(const QString& text);
   void setRendererFailed(bool failed);
   void setExitCode(uint32_t code);
   void setKeyState(const QStringList& tables, const QStringList& sequence);
@@ -72,6 +74,7 @@ class TerminalOverlays final : public QObject {
   QPoint m_dragStart;
   QLabel* m_status;
   QLabel* m_readOnlyBadge;
+  QLabel* m_inputBadge;
   QLabel* m_keyStateBadge;
   QProgressBar* m_progressBar;
   QTimer* m_progressTimer;

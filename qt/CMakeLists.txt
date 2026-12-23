@@ -39,6 +39,7 @@ find_package(KF6Config QUIET)
 find_package(KF6ColorScheme QUIET)
 find_package(KF6Notifications QUIET)
 find_package(KF6Parts QUIET)
+find_package(KF6Purpose QUIET)
 
 include(cmake/Ghostty.cmake)
 
@@ -88,6 +89,8 @@ qt_add_library(qhostty_frontend STATIC
   src/ActivationToken.h
   src/GlobalShortcuts.cpp
   src/GlobalShortcuts.h
+  src/ImagePreview.cpp
+  src/ImagePreview.h
   src/PortalShortcuts.cpp
   src/PortalShortcuts.h
   src/ShortcutTranslation.cpp
@@ -104,6 +107,10 @@ qt_add_library(qhostty_frontend STATIC
   src/KRunnerPlugin.h
   src/LaunchRequest.cpp
   src/LaunchRequest.h
+  src/LayoutDialog.cpp
+  src/LayoutDialog.h
+  src/Layouts.cpp
+  src/Layouts.h
   src/LauncherProgress.cpp
   src/LauncherProgress.h
   src/MainWindow.cpp
@@ -133,6 +140,8 @@ qt_add_library(qhostty_frontend STATIC
   src/SessionManager.h
   src/SessionStore.cpp
   src/SessionStore.h
+  src/ShareMenu.cpp
+  src/ShareMenu.h
   src/SingleInstance.cpp
   src/SingleInstance.h
   src/SleepInhibitor.cpp
@@ -303,6 +312,10 @@ if(TARGET KF6::KIOWidgets AND TARGET KF6::ConfigCore)
     KF6::KIOWidgets
     KF6::ConfigCore)
   target_compile_definitions(qhostty_frontend PRIVATE QHOSTTY_HAS_KIO=1)
+endif()
+if(TARGET KF6::PurposeWidgets)
+  target_link_libraries(qhostty_frontend PRIVATE KF6::PurposeWidgets)
+  target_compile_definitions(qhostty_frontend PRIVATE QHOSTTY_HAS_PURPOSE=1)
 endif()
 if(TARGET KF6::Notifications)
   target_sources(qhostty_frontend PRIVATE src/NotificationBackendKde.cpp)

@@ -61,6 +61,7 @@ TerminalOverlays::TerminalOverlays(QWidget* terminal)
       m_status(new QLabel(terminal)),
       m_readOnlyBadge(
           createBadge(QStringLiteral("qhostty-readonly"), terminal)),
+      m_inputBadge(createBadge(QStringLiteral("qhostty-input"), terminal)),
       m_keyStateBadge(
           createBadge(QStringLiteral("qhostty-key-state"), terminal)),
       m_progressBar(new QProgressBar(terminal)),
@@ -110,6 +111,9 @@ TerminalOverlays::TerminalOverlays(QWidget* terminal)
   m_status->hide();
 
   m_readOnlyBadge->setText(tr("Read-only"));
+  m_inputBadge->setBackgroundRole(QPalette::Highlight);
+  m_inputBadge->setForegroundRole(QPalette::HighlightedText);
+  m_inputBadge->setAutoFillBackground(true);
 
   m_progressBar->setObjectName(QStringLiteral("qhostty-progress"));
   m_progressBar->setTextVisible(false);
@@ -160,6 +164,8 @@ void TerminalOverlays::layout() {
   const QSize readOnlySize = m_readOnlyBadge->sizeHint();
   m_readOnlyBadge->setGeometry({{margin, bottom(readOnlySize)}, readOnlySize});
   m_readOnlyBadge->raise();
+  m_inputBadge->setGeometry({{margin, margin}, m_inputBadge->sizeHint()});
+  m_inputBadge->raise();
   const QSize keySize = m_keyStateBadge->sizeHint();
   m_keyStateBadge->setGeometry(
       {{(std::max)(margin, width - keySize.width() - margin), bottom(keySize)},
@@ -212,6 +218,12 @@ void TerminalOverlays::setDragHandleVisible(bool visible) {
 
 void TerminalOverlays::setReadOnly(bool readOnly) {
   m_readOnlyBadge->setVisible(readOnly);
+  layout();
+}
+
+void TerminalOverlays::setInputMark(const QString& text) {
+  m_inputBadge->setText(text);
+  m_inputBadge->setVisible(!text.isEmpty());
   layout();
 }
 

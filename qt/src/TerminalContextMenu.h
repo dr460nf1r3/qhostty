@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FileLocation.h"
+#include "TerminalTab.h"
 
 #include <QMenu>
 #include <QPoint>
@@ -29,6 +30,8 @@ class TerminalContextMenu final : public QMenu {
   void addSplitMenu();
   void addTabMenu();
   void addWindowMenu();
+  void addInputMenu();
+  void setInputScope(TerminalTab::InputScope scope);
   void addConfigMenu();
   // Runs a Ghostty action such as "new_tab".
   void addBindingAction(QMenu* menu,
@@ -45,6 +48,7 @@ class TerminalContextMenu final : public QMenu {
   QAction* m_keepAwakeAction = nullptr;
   QPointer<QMenu> m_webShortcutsMenu;
   QPointer<QObject> m_openWith;
+  QPointer<QMenu> m_shareMenu;
   QPoint m_position;
   // Under the pointer.
   qhostty::FileLocation m_file;

@@ -11,6 +11,7 @@
 #include "FileDrop.h"
 #include "GhosttyApp.h"
 #include "InputCoordinates.h"
+#include "ImagePreview.h"
 #include "InspectorWindow.h"
 #include "KeyEventTranslation.h"
 #include "LauncherProgress.h"
@@ -28,6 +29,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QCursor>
 #include <QDesktopServices>
 #include <QDragEnterEvent>
 #include <QDragLeaveEvent>
@@ -60,6 +62,8 @@
 namespace {
 using namespace std::chrono_literals;
 
+constexpr auto imagePreviewDelay = 250ms;
+
 // Ghostty sends -1 for "none".
 std::optional<qsizetype> matchNumber(qsizetype number) {
   return number < 0 ? std::nullopt : std::optional(number);
@@ -76,7 +80,9 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
       m_clipboard(new ClipboardBridge(this)),
       m_accessibleText(new TerminalAccessibleText(this)),
       m_outputMonitor(new OutputMonitor(this)),
-      m_contextMenu(new TerminalContextMenu(app, this, m_outputMonitor)) {
+      m_contextMenu(new TerminalContextMenu(app, this, m_outputMonitor)),
+      m_imagePreview(new ImagePreview(this)),
+      m_imagePreviewTimer(new QTimer(this)) {
   if (app->isEmbedded()) {
     setFormat(surfaceFormat());
   }
@@ -103,6 +109,13 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
   }
 
   m_focusFollowsMouse = configuredFocusFollowsMouse();
+
+  m_imagePreviewTimer->setSingleShot(true);
+  m_imagePreviewTimer->setInterval(imagePreviewDelay);
+  connect(m_imagePreviewTimer, &QTimer::timeout, this, [this] {
+    const QPoint position = QCursor::pos();
+    m_imagePreview->show(fileUnder(mapFromGlobal(position)).path, position);
+  });
 
   connectSearchBar();
   connect(m_overlays, &TerminalOverlays::dragStarted, this,
@@ -515,6 +528,9 @@ void TerminalWidget::showResizeOverlay() {
 
 void TerminalWidget::keyPressEvent(QKeyEvent* event) {
   clearBell();
+  updateImagePreview(event->key() == Qt::Key_Control && underMouse()
+                         ? Qt::ControlModifier
+                         : Qt::NoModifier);
   const ghostty_input_action_e action =
       event->isAutoRepeat() ? GHOSTTY_ACTION_REPEAT : GHOSTTY_ACTION_PRESS;
   const bool handled = sendKey(event, action);
@@ -527,6 +543,7 @@ void TerminalWidget::keyPressEvent(QKeyEvent* event) {
 }
 
 void TerminalWidget::keyReleaseEvent(QKeyEvent* event) {
+  hideImagePreview();
   if (!ghosttyShouldSendKeyRelease(*event)) {
     event->accept();
     return;
@@ -552,6 +569,7 @@ void TerminalWidget::inputMethodEvent(QInputMethodEvent* event) {
   if (!commit.isEmpty()) {
     ghostty_surface_text(m_surface, commit.constData(),
                          static_cast<uintptr_t>(commit.size()));
+    shareText(event->commitString());
   }
   event->accept();
 }
@@ -576,10 +594,12 @@ void TerminalWidget::mouseMoveEvent(QMouseEvent* event) {
     setFocus(Qt::MouseFocusReason);
   }
   sendMousePosition(event->position(), event->modifiers());
+  updateImagePreview(event->modifiers());
   event->accept();
 }
 
 void TerminalWidget::mousePressEvent(QMouseEvent* event) {
+  hideImagePreview();
   const bool hadFocus = containsFocus();
   if (event->button() == Qt::LeftButton) {
     m_suppressLeftMouseRelease = !hadFocus;
@@ -652,6 +672,7 @@ void TerminalWidget::scrollTabs(QPoint delta) {
 }
 
 void TerminalWidget::wheelEvent(QWheelEvent* event) {
+  hideImagePreview();
   if (m_surface == nullptr) {
     return;
   }
@@ -811,6 +832,7 @@ void TerminalWidget::changeEvent(QEvent* event) {
 }
 
 void TerminalWidget::leaveEvent(QEvent* event) {
+  hideImagePreview();
   if (m_surface != nullptr && QGuiApplication::mouseButtons() == Qt::NoButton) {
     ghostty_surface_mouse_pos(
         m_surface, -1, -1,
@@ -829,6 +851,7 @@ void TerminalWidget::focusInEvent(QFocusEvent* event) {
 }
 
 void TerminalWidget::focusOutEvent(QFocusEvent* event) {
+  hideImagePreview();
   scheduleSurfaceFocus(false);
   QOpenGLWidget::focusOutEvent(event);
 }
@@ -1003,16 +1026,86 @@ bool TerminalWidget::sendKey(QKeyEvent* event, ghostty_input_action_e action) {
   key.composing = m_composing;
   key.logical_key = ghosttyLogicalKey(*event);
 
+  const QList<QPointer<TerminalWidget>> peers = inputPeers();
+  ghostty_binding_flags_e flags = {};
+  const bool isShortcut =
+      ghostty_surface_key_is_binding(m_surface, key, &flags);
+  const bool isConditional = (flags & GHOSTTY_BINDING_FLAGS_PERFORMABLE) != 0;
+
   // The key can close this terminal.
   const QPointer<TerminalWidget> self = this;
   m_handlesCtrlTab =
       event->modifiers().testFlag(Qt::ControlModifier) &&
       (event->key() == Qt::Key_Tab || event->key() == Qt::Key_Backtab);
+  m_runsUserInput = true;
   const bool handled = ghostty_surface_key(m_surface, key);
   if (self != nullptr) {
     m_handlesCtrlTab = false;
+    m_runsUserInput = false;
+  }
+
+  // The shortcuts, and the release of their keys, are only for this terminal.
+  const bool ranShortcut =
+      isShortcut && (!isConditional || self == nullptr ||
+                     ghostty_surface_ran_keybind(m_surface));
+  if (self != nullptr && action != GHOSTTY_ACTION_RELEASE) {
+    m_shortcutScanCode = ranShortcut ? key.keycode : 0;
+  }
+  if (ranShortcut || (self != nullptr && action == GHOSTTY_ACTION_RELEASE &&
+                      m_shortcutScanCode == key.keycode)) {
+    return handled;
+  }
+  for (const QPointer<TerminalWidget>& peer : peers) {
+    if (peer != nullptr && peer->m_surface != nullptr) {
+      ghostty_surface_key(peer->m_surface, key);
+    }
   }
   return handled;
+}
+
+QList<QPointer<TerminalWidget>> TerminalWidget::inputPeers() const {
+  QList<QPointer<TerminalWidget>> peers;
+  if (const TerminalTab* tab = TerminalTab::tabOf(this)) {
+    for (TerminalWidget* peer : tab->inputPeers(this)) {
+      peers.append(peer);
+    }
+  }
+  return peers;
+}
+
+void TerminalWidget::shareText(const QString& text) {
+  const QByteArray bytes = text.toUtf8();
+  if (bytes.isEmpty()) {
+    return;
+  }
+  for (const QPointer<TerminalWidget>& peer : inputPeers()) {
+    if (peer != nullptr && peer->m_surface != nullptr) {
+      ghostty_surface_text(peer->m_surface, bytes.constData(),
+                           static_cast<uintptr_t>(bytes.size()));
+    }
+  }
+}
+
+void TerminalWidget::sharePaste(const QString& text) {
+  for (const QPointer<TerminalWidget>& peer : inputPeers()) {
+    if (peer != nullptr) {
+      peer->pasteText(text);
+    }
+  }
+}
+
+void TerminalWidget::setInputScope(TerminalTab::InputScope scope) {
+  switch (scope) {
+    case TerminalTab::InputScope::Terminal:
+      m_overlays->setInputMark({});
+      break;
+    case TerminalTab::InputScope::Tab:
+      m_overlays->setInputMark(tr("Typing in all splits"));
+      break;
+    case TerminalTab::InputScope::Window:
+      m_overlays->setInputMark(tr("Typing in all tabs"));
+      break;
+  }
 }
 
 void TerminalWidget::sendMousePosition(
@@ -1080,8 +1173,15 @@ bool TerminalWidget::runBindingAction(const QString& action) {
     return false;
   }
   const QByteArray bytes = action.toUtf8();
-  return ghostty_surface_binding_action(m_surface, bytes.constData(),
-                                        static_cast<uintptr_t>(bytes.size()));
+  // The action can close this terminal.
+  const QPointer<TerminalWidget> self = this;
+  m_runsUserInput = true;
+  const bool performed = ghostty_surface_binding_action(
+      m_surface, bytes.constData(), static_cast<uintptr_t>(bytes.size()));
+  if (self != nullptr) {
+    m_runsUserInput = false;
+  }
+  return performed;
 }
 
 void TerminalWidget::commandFinished(
@@ -1200,7 +1300,7 @@ void TerminalWidget::alertOutput(Notifications::Event event,
   emit outputAlerted();
 }
 
-qhostty::FileLocation TerminalWidget::fileAt(const QPoint& position) const {
+qhostty::FileLocation TerminalWidget::fileUnder(const QPoint& position) const {
   const std::optional<qhostty::CellGrid> cells =
       qhostty::CellGrid::of(m_surface, devicePixelRatioF());
   if (!cells || !rect().contains(position)) {
@@ -1209,17 +1309,35 @@ qhostty::FileLocation TerminalWidget::fileAt(const QPoint& position) const {
   const double column = (position.x() - cells->left) / cells->cellWidth;
   const double row = (position.y() - cells->top) / cells->cellHeight;
   if (column >= 0 && column < cells->columns && row >= 0) {
-    const qhostty::FileLocation file = qhostty::localFileAt(
+    return qhostty::localFileAt(
         qhostty::viewportText(m_surface),
         qhostty::viewportOffset(m_surface, static_cast<uint32_t>(column),
                                 static_cast<uint32_t>(row)),
         m_workingDirectory);
-    if (!file.path.isEmpty()) {
-      return file;
-    }
+  }
+  return {};
+}
+
+qhostty::FileLocation TerminalWidget::fileAt(const QPoint& position) const {
+  const qhostty::FileLocation file = fileUnder(position);
+  if (!file.path.isEmpty()) {
+    return file;
   }
   return qhostty::localFile(qhostty::selectionText(m_surface).trimmed(),
                             m_workingDirectory);
+}
+
+void TerminalWidget::updateImagePreview(Qt::KeyboardModifiers modifiers) {
+  if (modifiers == Qt::ControlModifier && m_surface != nullptr) {
+    m_imagePreviewTimer->start();
+  } else {
+    hideImagePreview();
+  }
+}
+
+void TerminalWidget::hideImagePreview() {
+  m_imagePreviewTimer->stop();
+  m_imagePreview->hide();
 }
 
 void TerminalWidget::setSplitCount(int count) {

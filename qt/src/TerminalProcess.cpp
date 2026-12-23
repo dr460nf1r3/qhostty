@@ -1,9 +1,12 @@
 #include "TerminalProcess.h"
 
+#include "DropText.h"
+
 #include <QByteArray>
 #include <QFile>
 #include <QFileInfo>
 #include <QList>
+#include <QStringList>
 
 #include <algorithm>
 
@@ -66,6 +69,24 @@ bool isShellIdle(ghostty_surface_t surface) {
 
 QString processName(int pid) {
   return QString::fromLocal8Bit(readProcess(pid, "comm")).trimmed();
+}
+
+QString runningCommand(ghostty_surface_t surface) {
+  const std::optional<int> pid = commandPid(surface);
+  QByteArray line = pid ? readProcess(*pid, "cmdline") : QByteArray();
+  if (line.endsWith('\0')) {
+    line.chop(1);
+  }
+  if (line.isEmpty()) {
+    return {};
+  }
+  QStringList arguments;
+  for (const QByteArray& argument : line.split('\0')) {
+    const QString text = QString::fromLocal8Bit(argument);
+    const bool harmless = !text.isEmpty() && ghosttyShellEscape(text) == text;
+    arguments.append(harmless ? text : ghosttyShellQuote(text));
+  }
+  return arguments.join(u' ');
 }
 
 QString shellDirectory(ghostty_surface_t surface) {

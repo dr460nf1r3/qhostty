@@ -188,7 +188,12 @@ ghostty_clipboard_read_result_e ClipboardBridge::read(
   complete.contents_len = contents.size();
   complete.available = available.data();
   complete.available_len = available.size();
+  m_askedForPaste = false;
   ghostty_surface_complete_clipboard_request(surface, &complete, state);
+  // Programs can also read the clipboard, but not during a user action.
+  if (m_terminal->runsUserInput() && !m_askedForPaste && mime->hasText()) {
+    m_terminal->sharePaste(mime->text());
+  }
   return GHOSTTY_CLIPBOARD_READ_STARTED;
 }
 
@@ -241,12 +246,16 @@ void ClipboardBridge::confirmRead(const ghostty_clipboard_confirm_s* confirm,
     available.append(confirm->available[index]);
   }
 
+  const bool sharesPaste = request == GHOSTTY_CLIPBOARD_REQUEST_PASTE &&
+                           m_terminal->runsUserInput();
+  m_askedForPaste = true;
   QMessageBox* box = createQuestion(operation, plainText(items));
   if (confirm->can_remember) {
     box->setCheckBox(new QCheckBox(tr("Remember for this session")));
   }
   connect(box, &QMessageBox::finished, m_terminal,
-          [terminal = m_terminal, box, state, items, available](int answer) {
+          [terminal = m_terminal, box, state, items, available,
+           sharesPaste](int answer) {
             if (answer != QMessageBox::Yes) {
               ghostty_surface_deny_clipboard_request(terminal->surface(),
                                                      state);
@@ -255,6 +264,9 @@ void ClipboardBridge::confirmRead(const ghostty_clipboard_confirm_s* confirm,
             const QCheckBox* remember = box->checkBox();
             complete(terminal->surface(), state, items, available,
                      remember != nullptr && remember->isChecked());
+            if (sharesPaste) {
+              terminal->shareText(plainText(items));
+            }
           });
   box->open();
 }
