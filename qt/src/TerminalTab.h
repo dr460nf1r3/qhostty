@@ -3,6 +3,8 @@
 #include <QJsonObject>
 #include <QWidget>
 
+#include <optional>
+
 #include <ghostty_ext.h>
 
 class GhosttyApp;
@@ -48,6 +50,11 @@ class TerminalTab final : public QWidget {
                     TerminalWidget* target,
                     ghostty_action_split_direction_e direction);
   static TerminalTab* tabOf(const QWidget* widget);
+  // Handles the split actions.
+  std::optional<bool> handleAction(TerminalWidget* source,
+                                   const ghostty_action_s& action);
+  // The tab that a goto_tab action selects, or -1.
+  [[nodiscard]] static int targetIndex(int value, int current, int count);
   bool focusSplit(ghostty_action_goto_split_e direction);
   bool resizeSplit(const ghostty_action_resize_split_s& resize);
   void equalizeSplits();
@@ -63,6 +70,8 @@ class TerminalTab final : public QWidget {
   void configChanged(ghostty_config_t config);
   void emptied(TerminalTab* tab);
   void newTabRequested(TerminalWidget* terminal);
+  // Only for the active terminal.
+  void workingDirectoryChanged(const QString& directory);
 
  private:
   // The content is a terminal or a splitter with terminals.

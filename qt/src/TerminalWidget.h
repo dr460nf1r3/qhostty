@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QElapsedTimer>
 #include <QOpenGLWidget>
+#include <QSurfaceFormat>
 #include <QPoint>
 #include <QRect>
 #include <QPointer>
@@ -57,6 +58,12 @@ class TerminalWidget final : public QOpenGLWidget {
   [[nodiscard]] const QString& workingDirectory() const {
     return m_workingDirectory;
   }
+  // Changes what the terminal starts. Returns false after the start.
+  bool setStart(const QString& directory, const QString& command);
+  // Writes to the program as typed, also before it starts.
+  void writeInput(const QString& text);
+  // The format for the frames of libghostty.
+  [[nodiscard]] static QSurfaceFormat surfaceFormat();
   [[nodiscard]] ghostty_surface_config_s inheritedConfig(
       ghostty_surface_context_e context) const;
   void freeInheritedConfig(ghostty_surface_config_s& config) const;
@@ -102,6 +109,7 @@ class TerminalWidget final : public QOpenGLWidget {
   // The activity or silence monitor reported something.
   void outputAlerted();
   void surfaceClosing();
+  void workingDirectoryChanged(const QString& directory);
   void dragRequested();
   void newTabRequested();
 
@@ -138,6 +146,7 @@ class TerminalWidget final : public QOpenGLWidget {
 
  private:
   void createSurface();
+  void writeBytes(const QByteArray& bytes);
   void destroySurface();
   void syncSurfaceMetrics();
   void requestFrame();
@@ -208,6 +217,7 @@ class TerminalWidget final : public QOpenGLWidget {
   QByteArray m_workingDirectoryUtf8;
   QByteArray m_commandUtf8;
   QByteArray m_initialInputUtf8;
+  QByteArray m_pendingInput;
   QSize m_cellSize;
   QFrame* m_searchFrame;
   QLineEdit* m_searchEdit;

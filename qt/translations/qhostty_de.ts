@@ -860,4 +860,11 @@
         <translation>Neue Vorlage</translation>
     </message>
 </context>
+<context>
+    <name>QhosttyPart</name>
+    <message>
+        <source>Ghostty cannot start.</source>
+        <translation>Ghostty kann nicht starten.</translation>
+    </message>
+</context>
 </TS>

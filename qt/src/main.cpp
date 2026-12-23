@@ -3,6 +3,7 @@
 #include "SingleInstance.h"
 #include "SystemdIntegration.h"
 #include "TerminalAccessible.h"
+#include "TerminalWidget.h"
 
 #include <QAccessible>
 #include <QApplication>
@@ -144,14 +145,7 @@ int main(int argc, char** argv) {
 
   QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
 
-  QSurfaceFormat format;
-  format.setRenderableType(QSurfaceFormat::OpenGL);
-  format.setVersion(4, 3);
-  format.setProfile(QSurfaceFormat::CoreProfile);
-  format.setSwapBehavior(QSurfaceFormat::DoubleBuffer);
-  // Windows need an alpha channel for background-opacity.
-  format.setAlphaBufferSize(8);
-  QSurfaceFormat::setDefaultFormat(format);
+  QSurfaceFormat::setDefaultFormat(TerminalWidget::surfaceFormat());
 
   QApplication application(argc, argv);
   QAccessible::installFactory(qhostty::terminalAccessibleFactory);

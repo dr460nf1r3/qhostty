@@ -311,6 +311,11 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
   TerminalTab* tab = source != nullptr ? tabFor(source) : currentTab();
   const int targetIndex =
       tab != nullptr ? m_stack->indexOf(tab) : m_tabBar->currentIndex();
+  if (tab != nullptr) {
+    if (const std::optional<bool> result = tab->handleAction(source, action)) {
+      return result;
+    }
+  }
   switch (action.tag) {
     case GHOSTTY_ACTION_NEW_TAB: {
       ghostty_surface_config_s config =
@@ -340,25 +345,6 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
       }
       return true;
     }
-    case GHOSTTY_ACTION_NEW_SPLIT:
-      return tab != nullptr &&
-             tab->newSplit(source, action.action.new_split) != nullptr;
-    case GHOSTTY_ACTION_GOTO_SPLIT:
-      return tab != nullptr && tab->focusSplit(action.action.goto_split);
-    case GHOSTTY_ACTION_RESIZE_SPLIT:
-      return tab != nullptr && tab->resizeSplit(action.action.resize_split);
-    case GHOSTTY_ACTION_EQUALIZE_SPLITS:
-      if (tab != nullptr) {
-        tab->equalizeSplits();
-        return true;
-      }
-      return false;
-    case GHOSTTY_ACTION_TOGGLE_SPLIT_ZOOM:
-      if (tab != nullptr) {
-        tab->toggleZoom();
-        return true;
-      }
-      return false;
     case GHOSTTY_ACTION_MOVE_TAB: {
       const int from = targetIndex;
       const int count = m_tabBar->count();
@@ -1107,26 +1093,9 @@ void MainWindow::finishRecentTabs() {
 }
 
 bool MainWindow::selectTab(int value) {
-  const int count = m_tabBar->count();
-  if (count == 0) {
-    return false;
-  }
-
-  int index = 0;
-  if (value == GHOSTTY_GOTO_TAB_PREVIOUS) {
-    index = (m_tabBar->currentIndex() - 1 + count) % count;
-  } else if (value == GHOSTTY_GOTO_TAB_NEXT) {
-    index = (m_tabBar->currentIndex() + 1) % count;
-  } else if (value == GHOSTTY_GOTO_TAB_LAST) {
-    index = count - 1;
-  } else {
-    if (value <= 0) {
-      return false;
-    }
-    index = std::min(value - 1, count - 1);
-  }
-
-  if (index == m_tabBar->currentIndex()) {
+  const int index = TerminalTab::targetIndex(value, m_tabBar->currentIndex(),
+                                             m_tabBar->count());
+  if (index < 0 || index == m_tabBar->currentIndex()) {
     return false;
   }
   m_tabBar->setCurrentIndex(index);
