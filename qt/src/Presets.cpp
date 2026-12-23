@@ -3,6 +3,8 @@
 #include "GhosttyApp.h"
 #include "MainWindow.h"
 #include "PresetDialog.h"
+#include "SshHosts.h"
+#include "SshLink.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 
@@ -30,19 +32,40 @@ QString expandHome(const QString& path) {
              : path;
 }
 
+// A terminal can move to another window.
+MainWindow* windowOf(const QWidget* owner) {
+  return qobject_cast<MainWindow*>(owner->window());
+}
+
+void addPresetAction(QMenu* menu, MainWindow* window, const Preset& preset) {
+  QString text = preset.name;
+  text.replace(u'&', QStringLiteral("&&"));
+  QObject::connect(menu->addAction(text), &QAction::triggered, window,
+                   [window, preset]() { openPreset(window, preset); });
+}
+
+void fillSshMenu(QMenu* menu, const QWidget* owner) {
+  menu->clear();
+  MainWindow* window = windowOf(owner);
+  const QStringList hosts = window == nullptr ? QStringList() : sshHosts();
+  for (const QString& host : hosts) {
+    addPresetAction(menu, window, sshPreset(host));
+  }
+  if (hosts.isEmpty()) {
+    menu->addAction(label(QT_TRANSLATE_NOOP("Presets", "No SSH Hosts")))
+        ->setEnabled(false);
+  }
+}
+
 void fillPresetMenu(QMenu* menu, const QWidget* owner) {
   menu->clear();
-  // A terminal can move to another window.
-  auto* window = qobject_cast<MainWindow*>(owner->window());
+  MainWindow* window = windowOf(owner);
   if (window == nullptr) {
     return;
   }
   const QList<Preset> presets = loadPresets();
   for (const Preset& preset : presets) {
-    QString text = preset.name;
-    text.replace(u'&', QStringLiteral("&&"));
-    QObject::connect(menu->addAction(text), &QAction::triggered, window,
-                     [window, preset]() { openPreset(window, preset); });
+    addPresetAction(menu, window, preset);
   }
   if (!presets.isEmpty()) {
     menu->addSeparator();
@@ -147,6 +170,20 @@ void addPresetMenu(QMenu* menu, const QWidget* owner) {
   fillPresetMenu(presets, owner);
   QObject::connect(presets, &QMenu::aboutToShow, presets,
                    [presets, owner]() { fillPresetMenu(presets, owner); });
+}
+
+Preset sshPreset(const QString& host) {
+  return {host, SshLink{{}, host}.command(), {}, TabColorRole::None};
+}
+
+void addSshMenu(QMenu* menu, const QWidget* owner) {
+  QMenu* hosts =
+      menu->addMenu(label(QT_TRANSLATE_NOOP("Presets", "New SSH Tab")));
+  hosts->setObjectName(QStringLiteral("qhostty-ssh-menu"));
+  // Without an entry, the global menu of Plasma does not open it.
+  fillSshMenu(hosts, owner);
+  QObject::connect(hosts, &QMenu::aboutToShow, hosts,
+                   [hosts, owner]() { fillSshMenu(hosts, owner); });
 }
 
 }  // namespace qhostty

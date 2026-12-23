@@ -3,7 +3,9 @@
 #include "DropText.h"
 #include "FileDrop.h"
 #include "LauncherProgress.h"
-#include "OpenWith.h"
+#include "ConfigReader.h"
+#include "FileLocation.h"
+#include "GhosttyConfig.h"
 #include "QuickTerminal.h"
 #include "ShortcutTranslation.h"
 #include "TestSupport.h"
@@ -52,6 +54,8 @@ class DesktopTest final : public QObject {
   void changesToDroppedFolder();
   void takesColorsFromDesktop();
   void findsLocalPaths();
+  void opensEditorsAtLine();
+  void prefersUserFont();
   void previewsClipboardText();
   void sumsLauncherProgress();
 };
@@ -164,7 +168,7 @@ void DesktopTest::findsLocalPaths() {
     QVERIFY(file.open(QIODevice::WriteOnly));
   }
   const auto at = [&root](const QString& text, const QString& marker) {
-    return qhostty::localPathAt(text, text.indexOf(marker), root);
+    return qhostty::localFileAt(text, text.indexOf(marker), root).path;
   };
   const QString source = root + QStringLiteral("/src/a.cpp");
   const QString words = root + QStringLiteral("/two words.txt");
@@ -182,13 +186,64 @@ void DesktopTest::findsLocalPaths() {
            words);
   QCOMPARE(at(QStringLiteral("cat two\\ words.txt"), QStringLiteral("words")),
            words);
-  QCOMPARE(qhostty::localPath(QStringLiteral("two words.txt"), root), words);
+  QCOMPARE(qhostty::localFile(QStringLiteral("two words.txt"), root).path, words);
 
   QVERIFY(
       at(QStringLiteral("in src/b.cpp"), QStringLiteral("b.cpp")).isEmpty());
   QVERIFY(at(QStringLiteral("a src"), QStringLiteral(" ")).isEmpty());
-  QVERIFY(qhostty::localPathAt(QStringLiteral("src"), -1, root).isEmpty());
-  QVERIFY(qhostty::localPath(QStringLiteral("src"), {}).isEmpty());
+  QVERIFY(
+      qhostty::localFileAt(QStringLiteral("src"), -1, root).path.isEmpty());
+  QVERIFY(qhostty::localFile(QStringLiteral("src"), {}).path.isEmpty());
+
+  using qhostty::FileLocation;
+  const auto location = [&root](const QString& text) {
+    return qhostty::localFileAt(text, text.indexOf(u'a'), root);
+  };
+  QCOMPARE(location(QStringLiteral("src/a.cpp:12:3: error")),
+           (FileLocation{source, 12, 3}));
+  QCOMPARE(location(QStringLiteral("src/a.cpp:12:int main() {")),
+           (FileLocation{source, 12}));
+  QCOMPARE(location(QStringLiteral("(src/a.cpp:7)")),
+           (FileLocation{source, 7}));
+  QCOMPARE(location(QStringLiteral("src/a.cpp")), (FileLocation{source}));
+}
+
+void DesktopTest::opensEditorsAtLine() {
+  const qhostty::FileLocation file{QStringLiteral("/a b.cpp"), 12, 3};
+  QCOMPARE(
+      qhostty::editorArguments(QStringLiteral("org.kde.kate"), file),
+      (QStringList{QStringLiteral("--line"), QStringLiteral("12"),
+                   QStringLiteral("--column"), QStringLiteral("3"),
+                   file.path}));
+  QCOMPARE(qhostty::editorArguments(QStringLiteral("org.kde.kdevelop"),
+                                    {file.path, 12}),
+           (QStringList{QStringLiteral("/a b.cpp:12:1")}));
+  QVERIFY(!qhostty::editorArguments(QStringLiteral("org.gimp.GIMP"), file));
+  QVERIFY(!qhostty::editorArguments(QStringLiteral("org.kde.kate"),
+                                    {file.path}));
+}
+
+void DesktopTest::prefersUserFont() {
+  qhostty::DesktopConfig desktop;
+  desktop.defaults = "font-size = 17\n";
+  desktop.fontFamily = "Desktop Mono";
+  const auto fontSize = [](const GhosttyConfig& config) {
+    return qhostty::configValue<float>(config.handle(), "font-size");
+  };
+  {
+    const ConfigHome home("cursor-style = bar\n");
+    QVERIFY(home.isValid());
+    const GhosttyConfig config = GhosttyConfig::load(desktop);
+    QVERIFY(ghostty_config_has_font_family(config.handle()));
+    QCOMPARE(fontSize(config), 17.0F);
+    QVERIFY(
+        !ghostty_config_has_font_family(GhosttyConfig::load().handle()));
+  }
+  {
+    const ConfigHome home("font-family = Mine\nfont-size = 9\n");
+    QVERIFY(home.isValid());
+    QCOMPARE(fontSize(GhosttyConfig::load(desktop)), 9.0F);
+  }
 }
 
 void DesktopTest::previewsClipboardText() {

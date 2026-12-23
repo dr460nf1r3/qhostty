@@ -75,6 +75,9 @@ class GhosttyApp final : public QObject {
   // follow the color scheme of the desktop.
   [[nodiscard]] bool usesDesktopColors() const;
   void setUsesDesktopColors(bool enabled);
+  // The fixed-width font of the desktop, if the user sets no font-family.
+  [[nodiscard]] bool usesDesktopFont() const;
+  void setUsesDesktopFont(bool enabled);
   // Call when a widget gets a new palette.
   void paletteChanged();
   // Opens a tab in the last window, or a new window.
@@ -112,6 +115,10 @@ class GhosttyApp final : public QObject {
   [[nodiscard]] bool hasSurface(TerminalWidget* widget) const {
     return m_surfaces.contains(widget);
   }
+
+ private slots:
+  // The font or the cursor of the desktop can be different now.
+  void desktopStyleChanged();
 
  private:
   static void wakeupCallback(void* userdata);
@@ -163,7 +170,9 @@ class GhosttyApp final : public QObject {
   void toggleVisibility();
   void startQuitTimer();
   void saveAllWindows();
-  void updateDesktopColors();
+  [[nodiscard]] qhostty::DesktopConfig readDesktopConfig() const;
+  void updateDesktopConfig();
+  [[nodiscard]] GhosttyConfig loadOpaqueConfig() const;
   [[nodiscard]] QSettings openSettings() const;
   static void runStandalone(const QStringList& arguments,
                             const QString& directory = {});
@@ -179,8 +188,7 @@ class GhosttyApp final : public QObject {
   // override: window-theme applies.
   ghostty_action_window_theme_e m_windowTheme =
       GHOSTTY_ACTION_WINDOW_THEME_CONFIG;
-  // The options that follow the desktop. Empty if they are off.
-  QByteArray m_desktopColors;
+  qhostty::DesktopConfig m_desktopConfig;
   SessionManager m_session;
   QList<MainWindow*> m_windows;
   QSet<TerminalWidget*> m_surfaces;

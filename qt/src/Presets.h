@@ -37,4 +37,8 @@ void openPreset(GhosttyApp* app, const Preset& preset);
 // for the window of the owner.
 void addPresetMenu(QMenu* menu, const QWidget* owner);
 
+// Adds a submenu that connects to the SSH hosts of the user in a new tab.
+void addSshMenu(QMenu* menu, const QWidget* owner);
+[[nodiscard]] Preset sshPreset(const QString& host);
+
 }  // namespace qhostty
