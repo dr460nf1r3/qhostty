@@ -9,10 +9,11 @@
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 
-#include <QCoreApplication>
+#include <QApplication>
 #include <QDir>
 #include <QMenu>
 #include <QSettings>
+#include <QShortcut>
 
 namespace qhostty {
 namespace {
@@ -22,6 +23,8 @@ const QString nameKey = QStringLiteral("Name");
 const QString commandKey = QStringLiteral("Command");
 const QString directoryKey = QStringLiteral("Directory");
 const QString colorKey = QStringLiteral("TabColor");
+const QString shortcutKey = QStringLiteral("Shortcut");
+const QString shortcutName = QStringLiteral("qhostty-preset-shortcut");
 
 QString label(const char* text) {
   return QCoreApplication::translate("Presets", text);
@@ -41,6 +44,11 @@ MainWindow* windowOf(const QWidget* owner) {
 void addPresetAction(QMenu* menu, MainWindow* window, const Preset& preset) {
   QString text = preset.name;
   text.replace(u'&', QStringLiteral("&&"));
+  // Only the text: a shortcut of the action would conflict with the one of the
+  // window.
+  if (!preset.shortcut.isEmpty()) {
+    text += u'\t' + preset.shortcut.toString(QKeySequence::NativeText);
+  }
   QObject::connect(menu->addAction(text), &QAction::triggered, window,
                    [window, preset]() { openPreset(window, preset); });
 }
@@ -99,6 +107,11 @@ void fillPresetMenu(QMenu* menu, const QWidget* owner) {
             window->showToast(
                 label(QT_TRANSLATE_NOOP("Presets", "Cannot save the presets")));
           }
+          for (QWidget* widget : QApplication::topLevelWidgets()) {
+            if (auto* other = qobject_cast<MainWindow*>(widget)) {
+              updatePresetShortcuts(other);
+            }
+          }
         });
         dialog->open();
       });
@@ -112,10 +125,13 @@ QList<Preset> loadPresets() {
   const int count = settings.beginReadArray(arrayKey);
   for (int index = 0; index < count; ++index) {
     settings.setArrayIndex(index);
-    presets.append({settings.value(nameKey).toString(),
-                    settings.value(commandKey).toString(),
-                    settings.value(directoryKey).toString(),
-                    tabColorRoleFromId(settings.value(colorKey).toString())});
+    presets.append(
+        {settings.value(nameKey).toString(),
+         settings.value(commandKey).toString(),
+         settings.value(directoryKey).toString(),
+         tabColorRoleFromId(settings.value(colorKey).toString()),
+         QKeySequence::fromString(settings.value(shortcutKey).toString(),
+                                  QKeySequence::PortableText)});
   }
   settings.endArray();
   return presets;
@@ -133,10 +149,39 @@ bool savePresets(const QList<Preset>& presets) {
     settings.setValue(commandKey, preset.command);
     settings.setValue(directoryKey, preset.directory);
     settings.setValue(colorKey, tabColorId(preset.colorRole));
+    settings.setValue(shortcutKey,
+                      preset.shortcut.toString(QKeySequence::PortableText));
   }
   settings.endArray();
   settings.sync();
   return settings.status() == QSettings::NoError;
+}
+
+bool isPresetShortcut(const QKeySequence& shortcut) {
+  if (shortcut.count() != 1) {
+    return false;
+  }
+  const QKeyCombination keys = shortcut[0];
+  const bool isFunctionKey =
+      keys.key() >= Qt::Key_F1 && keys.key() <= Qt::Key_F35;
+  return isFunctionKey ||
+         (keys.keyboardModifiers() &
+          (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) != 0;
+}
+
+void updatePresetShortcuts(MainWindow* window) {
+  qDeleteAll(window->findChildren<QShortcut*>(shortcutName,
+                                              Qt::FindDirectChildrenOnly));
+  for (const Preset& preset : loadPresets()) {
+    if (!isPresetShortcut(preset.shortcut)) {
+      continue;
+    }
+    auto* shortcut = new QShortcut(preset.shortcut, window);
+    shortcut->setObjectName(shortcutName);
+    shortcut->setAutoRepeat(false);
+    QObject::connect(shortcut, &QShortcut::activated, window,
+                     [window, preset] { openPreset(window, preset); });
+  }
 }
 
 void openPreset(MainWindow* window, const Preset& preset) {
