@@ -80,6 +80,13 @@ Unless noted otherwise, these are in the context menu of the terminal.
 
 You can drag tabs and splits to another position or to another window. The tab overview shows a preview of every tab and has a search field. Ctrl+Tab goes through the tabs in the order of the tab bar by default, and can be switched to last-used order as in Konsole.
 
+A closed tab, split or window can be opened again with _Undo Close_. The programs in it keep running until the time set in `undo-timeout` has passed, which is 5 seconds by default. Terminals whose program has exited cannot be opened again, and closing the last window quits Qhostty unless `quit-after-last-window-closed` is `false`. There is no default shortcut. To add one, bind the `undo` action:
+
+```
+undo-timeout = 30s
+keybind = ctrl+shift+z=performable:undo
+```
+
 A new tab can be opened from a preset, a saved layout, a host in `~/.ssh/config` or a folder from the Places panel of Dolphin. Tabs can have a color, which you set by hand or with rules for the SSH host, the folder or the root user.
 
 The _Type In_ menu sends the keyboard input to all splits of a tab or to all tabs of a window.
@@ -147,10 +154,9 @@ On NixOS without the Home Manager module, add the package to `systemd.packages` 
 ## Known issues
 
 - The title bar is drawn by the desktop, so the `gtk-titlebar*` options have no effect. The Ghostty options for title bar colors and fonts only change the tab bar.
-- Secure keyboard entry, undo and redo of closed tabs, and update checks are not implemented.
+- Secure keyboard entry and update checks are not implemented.
 - When Qhostty is already running, a new window only accepts the folder, title, font size, command and initial input from the command line. Other options are ignored.
 - On Wayland, the quick terminal needs LayerShellQt. Without it, the quick terminal is a normal window and the compositor decides where to place it.
-- NVIDIA drivers, ibus, fcitx, CJK input and 200% scaling have not been tested much.
 - Qhostty uses the icon of Ghostty.
 
 ## License
