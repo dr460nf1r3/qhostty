@@ -246,28 +246,31 @@ void ClipboardBridge::confirmRead(const ghostty_clipboard_confirm_s* confirm,
     available.append(confirm->available[index]);
   }
 
-  const bool sharesPaste = request == GHOSTTY_CLIPBOARD_REQUEST_PASTE &&
-                           m_terminal->runsUserInput();
+  const bool sharesPaste =
+      request == GHOSTTY_CLIPBOARD_REQUEST_PASTE && m_terminal->runsUserInput();
   m_askedForPaste = true;
   QMessageBox* box = createQuestion(operation, plainText(items));
   if (confirm->can_remember) {
     box->setCheckBox(new QCheckBox(tr("Remember for this session")));
   }
-  connect(box, &QMessageBox::finished, m_terminal,
-          [terminal = m_terminal, box, state, items, available,
-           sharesPaste](int answer) {
-            if (answer != QMessageBox::Yes) {
-              ghostty_surface_deny_clipboard_request(terminal->surface(),
-                                                     state);
-              return;
-            }
-            const QCheckBox* remember = box->checkBox();
-            complete(terminal->surface(), state, items, available,
-                     remember != nullptr && remember->isChecked());
-            if (sharesPaste) {
-              terminal->shareText(plainText(items));
-            }
-          });
+  // The answer frees the request. If the terminal ends before the box is
+  // deleted, the box finishes again.
+  connect(
+      box, &QMessageBox::finished, m_terminal,
+      [terminal = m_terminal, box, state, items, available,
+       sharesPaste](int answer) {
+        if (answer != QMessageBox::Yes) {
+          ghostty_surface_deny_clipboard_request(terminal->surface(), state);
+          return;
+        }
+        const QCheckBox* remember = box->checkBox();
+        complete(terminal->surface(), state, items, available,
+                 remember != nullptr && remember->isChecked());
+        if (sharesPaste) {
+          terminal->shareText(plainText(items));
+        }
+      },
+      Qt::SingleShotConnection);
   box->open();
 }
 
