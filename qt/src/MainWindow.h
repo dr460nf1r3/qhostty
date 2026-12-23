@@ -89,6 +89,7 @@ class MainWindow final : public QMainWindow {
   void updateTabTitle(TerminalTab* tab, const QString& title);
   void updateWindowTitle();
   void applyBackgroundBlur();
+  void applyTabBarStyle(ghostty_config_t config);
   void applyStartupState(ghostty_config_t config);
   bool resizeTerminal(TerminalTab* tab,
                       TerminalWidget* terminal,

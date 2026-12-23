@@ -748,6 +748,9 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
       // Kept across config reloads, as in GTK Ghostty.
       m_windowTheme = action.action.set_window_theme;
       applyWindowTheme();
+      for (MainWindow* candidate : m_windows) {
+        candidate->applyConfig(m_config);
+      }
       return true;
     case GHOSTTY_ACTION_OPEN_CONFIG: {
       const ghostty_string_s path = ghostty_config_open_path();

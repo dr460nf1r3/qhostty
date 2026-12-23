@@ -51,6 +51,10 @@ class GhosttyApp final : public QObject {
   [[nodiscard]] static bool lastUsedTabOrder();
   static void setLastUsedTabOrder(bool enabled);
   void showSettings();
+  // True after set_window_theme with a theme other than "config".
+  [[nodiscard]] bool overridesWindowTheme() const {
+    return m_windowTheme != GHOSTTY_ACTION_WINDOW_THEME_CONFIG;
+  }
   bool performBindingAction(const QString& action);
   void sendNotification(TerminalWidget* source,
                         const QString& title,
