@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <!-- The colors are from Catppuccin Mocha. -->
+  <defs>
+    <linearGradient id="ghost" gradientUnits="userSpaceOnUse" x1="16" y1="4" x2="32" y2="28">
+      <stop stop-color="#89b4fa"/>
+      <stop offset="1" stop-color="#cba6f7"/>
+    </linearGradient>
+    <linearGradient id="window" gradientUnits="userSpaceOnUse" x1="24" y1="24" x2="24" y2="44">
+      <stop stop-color="#6c7086"/>
+      <stop offset="1" stop-color="#45475a"/>
+    </linearGradient>
+  </defs>
+  <path d="M11.5 28V16a12.5 12.5 0 0 1 25 0v12z" fill="url(#ghost)"/>
+  <path d="M11.5 17v-1a12.5 12.5 0 0 1 25 0v1a12.5 12.5 0 0 0-25 0z" fill="#fff" opacity=".45"/>
+  <rect x="18" y="12" width="4" height="7.5" rx="1" fill="#11111b"/>
+  <rect x="26" y="12" width="4" height="7.5" rx="1" fill="#11111b"/>
+  <rect x="4" y="24" width="40" height="20" rx="2" fill="url(#window)"/>
+  <path d="M4 27v-1a2 2 0 0 1 2-2h36a2 2 0 0 1 2 2v1a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2z" fill="#fff" opacity=".35"/>
+  <path d="M4 41v1a2 2 0 0 0 2 2h36a2 2 0 0 0 2-2v-1a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" opacity=".35"/>
+  <rect x="10.5" y="23" width="6" height="6" rx="2.7" opacity=".25"/>
+  <rect x="31.5" y="23" width="6" height="6" rx="2.7" opacity=".25"/>
+  <rect x="10.5" y="22" width="6" height="6" rx="2.7" fill="#d0e1fd"/>
+  <rect x="31.5" y="22" width="6" height="6" rx="2.7" fill="#d0e1fd"/>
+  <path d="M11.5 30.500l5 5-5 5M20 40h10" fill="none" stroke="#eff1f5" stroke-width="3"/>
+</svg>
