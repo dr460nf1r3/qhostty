@@ -19,6 +19,7 @@
 #include <QEvent>
 #include <QFont>
 #include <QInputDialog>
+#include <QJsonArray>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
@@ -246,6 +247,40 @@ void MainWindow::showEvent(QShowEvent* event) {
   QMainWindow::showEvent(event);
   // Qt can make a new native surface each time the window is shown.
   applyBackgroundBlur();
+}
+
+namespace {
+const QString geometryKey = QStringLiteral("geometry");
+const QString tabsKey = QStringLiteral("tabs");
+const QString currentKey = QStringLiteral("current");
+}  // namespace
+
+QJsonObject MainWindow::saveState() const {
+  QJsonArray tabs;
+  for (int index = 0; index < m_stack->count(); ++index) {
+    if (auto* tab = qobject_cast<TerminalTab*>(m_stack->widget(index))) {
+      tabs.append(tab->saveState());
+    }
+  }
+  return {{geometryKey, QString::fromLatin1(saveGeometry().toBase64())},
+          {tabsKey, tabs},
+          {currentKey, m_tabBar->currentIndex()}};
+}
+
+bool MainWindow::hasTabs(const QJsonObject& state) {
+  return !state.value(tabsKey).toArray().isEmpty();
+}
+
+void MainWindow::restoreState(const QJsonObject& state) {
+  restoreGeometry(QByteArray::fromBase64(
+      state.value(geometryKey).toString().toLatin1()));
+  const QJsonArray tabs = state.value(tabsKey).toArray();
+  for (const QJsonValue& value : tabs) {
+    TerminalTab* tab = TerminalTab::restore(m_app, m_stack, value.toObject());
+    m_tabBar->setCurrentIndex(m_tabBar->count() - 1);
+    adoptTab(tab, tab->title());
+  }
+  m_tabBar->setCurrentIndex(state.value(currentKey).toInt());
 }
 
 int MainWindow::addTab(const ghostty_surface_config_s* baseConfig) {
@@ -527,6 +562,9 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     return;
   }
   if (property("qhosttyCloseConfirmed").toBool() || canClose()) {
+    if (!isQuickTerminal()) {
+      m_app->saveSession(this);
+    }
     event->accept();
   } else {
     event->ignore();

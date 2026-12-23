@@ -66,6 +66,8 @@ qt_add_library(qhostty_frontend STATIC
   src/OpenWith.h
   src/QuickTerminal.cpp
   src/QuickTerminal.h
+  src/SessionStore.cpp
+  src/SessionStore.h
   src/SingleInstance.cpp
   src/SingleInstance.h
   src/SplitAlgorithms.cpp

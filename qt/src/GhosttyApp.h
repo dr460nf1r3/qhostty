@@ -47,6 +47,12 @@ class GhosttyApp final : public QObject {
       const ghostty_surface_config_s* baseConfig = nullptr);
   MainWindow* activate(const QStringList& arguments,
                        const QString& workingDirectory);
+  // The first window of the process: the windows of the last session, or a
+  // new window.
+  MainWindow* openFirstWindow();
+  // Saves the windows if window-save-state wants it. Call it before a
+  // window closes.
+  void saveSession(const MainWindow* closing);
   void toggleQuickTerminal();
   // Ghostty has no option for this, so it is not in the Ghostty config.
   [[nodiscard]] static bool lastUsedTabOrder();
@@ -119,6 +125,11 @@ class GhosttyApp final : public QObject {
   QTimer* m_quitTimer = nullptr;
   uint64_t m_quitDelayRemainingNs = 0;
   uint64_t m_quitTimerChunkNs = 0;
+  void saveAllWindows();
+  bool m_firstWindowOpened = false;
+  // The number of saved windows, while they close one by one.
+  qsizetype m_savedWindows = 0;
+  bool m_quitting = false;
   QList<MainWindow*> m_windows;
   QPointer<MainWindow> m_quickTerminal;
   QSet<TerminalWidget*> m_surfaces;
