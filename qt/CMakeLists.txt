@@ -29,6 +29,8 @@ qt_add_library(qhostty_frontend STATIC
   src/BackgroundBlur.h
   src/CgroupScope.cpp
   src/CgroupScope.h
+  src/ClipboardPreview.cpp
+  src/ClipboardPreview.h
   src/CommandPalette.cpp
   src/DBusApplication.cpp
   src/DBusApplication.h

@@ -1,3 +1,4 @@
+#include "ClipboardPreview.h"
 #include "CommandPalette.h"
 #include "DropText.h"
 #include "GhosttyApp.h"
@@ -102,6 +103,7 @@ class WindowActionsTest final : public QObject {
   void routesWindowActions();
   void splitsSpaceEvenly();
   void buildsDropText();
+  void previewsClipboardText();
   void opensForwardedTabsAndWindows();
   void insertsNewTabs();
   void focusesTabAfterClose();
@@ -394,6 +396,22 @@ void WindowActionsTest::zoomsWithCtrlWheel() {
   QTRY_VERIFY(cellHeight() > before);
   turn(-600);
   QTRY_COMPARE(cellHeight(), before);
+}
+
+void WindowActionsTest::previewsClipboardText() {
+  using qhostty::clipboardPreview;
+  QCOMPARE(clipboardPreview(QStringLiteral("ls -l\n\tä🙂")),
+           QStringLiteral("ls -l\n\tä🙂"));
+  QCOMPARE(clipboardPreview(QStringLiteral("a\x1b[0m\r\x7f")),
+           QStringLiteral("a\u241b[0m\u240d\u2421"));
+  QCOMPARE(clipboardPreview(QStringLiteral("a\u202eb\u200bc\u0085")),
+           QStringLiteral("a<U+202E>b<U+200B>c<U+0085>"));
+
+  QCOMPARE(clipboardPreview(QString(500, u'x')), QString(500, u'x'));
+  const QString cut = clipboardPreview(QString(503, u'x'));
+  QVERIFY(cut.startsWith(QString(500, u'x') + u'\n'));
+  QVERIFY(cut.contains(u'3'));
+  QVERIFY(clipboardPreview(QString(100, u'\n')).count(u'\n') < 20);
 }
 
 void WindowActionsTest::enumeratesGlobalBindings() {
