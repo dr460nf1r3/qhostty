@@ -46,6 +46,8 @@ qt_add_library(qhostty_frontend STATIC
   src/DropText.h
   src/EmbeddedTabs.cpp
   src/EmbeddedTabs.h
+  src/FileDrop.cpp
+  src/FileDrop.h
   src/FramePresenter.cpp
   src/FramePresenter.h
   src/GhosttyApp.cpp
@@ -94,6 +96,8 @@ qt_add_library(qhostty_frontend STATIC
   src/TerminalTab.h
   src/TerminalAccessible.cpp
   src/TerminalAccessible.h
+  src/TerminalProcess.cpp
+  src/TerminalProcess.h
   src/TerminalText.cpp
   src/TerminalText.h
   src/TerminalWidget.cpp

@@ -1,6 +1,7 @@
 #include "GhosttyApp.h"
 
 #include "CgroupScope.h"
+#include "DropText.h"
 #include "EmbeddedTabs.h"
 #include "GlobalShortcuts.h"
 #include "LauncherProgress.h"
@@ -92,11 +93,6 @@ struct ActivationOptions {
   bool newTab = false;
 };
 
-QString shellQuote(QString value) {
-  value.replace(QLatin1Char('\''), QStringLiteral("'\\''"));
-  return QLatin1Char('\'') + value + QLatin1Char('\'');
-}
-
 ActivationOptions parseActivation(const QStringList& arguments,
                                   const QString& senderDirectory) {
   ActivationOptions result;
@@ -164,7 +160,7 @@ ActivationOptions parseActivation(const QStringList& arguments,
     QStringList quoted;
     quoted.reserve(commandArguments.size());
     for (const QString& argument : commandArguments) {
-      quoted.append(shellQuote(argument));
+      quoted.append(ghosttyShellQuote(argument));
     }
     result.command = quoted.join(QLatin1Char(' '));
     result.waitAfterCommand = true;

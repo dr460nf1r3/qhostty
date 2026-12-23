@@ -11,11 +11,13 @@
 #include "LauncherProgress.h"
 #include "MainWindow.h"
 #include "Notifications.h"
+#include "FileDrop.h"
 #include "OpenWith.h"
 #include "OutputMonitor.h"
 #include "Presets.h"
 #include "TerminalText.h"
 #include "WebShortcuts.h"
+#include "TerminalProcess.h"
 #include "TerminalTab.h"
 
 #include <QAccessible>
@@ -283,6 +285,13 @@ void TerminalWidget::setupContextMenu() {
   connect(monitorSilence, &QAction::toggled, m_outputMonitor,
           &OutputMonitor::setSilenceEnabled);
 
+  m_showInFileManagerAction = m_contextMenu->addAction(QString());
+  m_showInFileManagerAction->setObjectName(
+      QStringLiteral("qhostty-show-in-file-manager"));
+  connect(m_showInFileManagerAction, &QAction::triggered, this, [this] {
+    qhostty::showInFileManager(m_showInFileManagerAction->data().toString());
+  });
+
   m_contextMenu->addSeparator();
   addBindingAction(m_contextMenu, tr("Clear"), QStringLiteral("clear_screen"));
   addBindingAction(m_contextMenu, tr("Reset"), QStringLiteral("reset"));
@@ -368,8 +377,13 @@ void TerminalWidget::setupContextMenu() {
       m_contextMenu->addActions(tabs->hostActions());
     }
     delete m_openWith;
-    m_openWith = qhostty::addOpenWith(
-        m_contextMenu, pathAt(mapFromGlobal(m_contextMenuPosition)));
+    const QString path = pathAt(mapFromGlobal(m_contextMenuPosition));
+    m_openWith = qhostty::addOpenWith(m_contextMenu, path);
+    m_showInFileManagerAction->setData(path.isEmpty() ? currentDirectory()
+                                                      : path);
+    m_showInFileManagerAction->setText(
+        path.isEmpty() ? tr("Open Folder in File Manager")
+                       : tr("Show in File Manager"));
   });
 }
 
@@ -1286,16 +1300,32 @@ void TerminalWidget::dropEvent(QDropEvent* event) {
     return;
   }
 
-  const QByteArray text = ghosttyDropText(*event->mimeData()).toUtf8();
+  const QMimeData& mime = *event->mimeData();
+  const QString text = ghosttyDropText(mime);
   if (m_surface == nullptr || text.isEmpty()) {
     return;
   }
-
-  // Paste protection asks for confirmation for unsafe text.
-  ghostty_surface_paste_text(m_surface, text.constData(),
-                             static_cast<uintptr_t>(text.size()));
+  if (qhostty::hasOnlyLocalFiles(mime)) {
+    qhostty::showFileDropMenu(this, *event);
+  } else {
+    pasteText(text);
+  }
   event->acceptProposedAction();
   setFocus(Qt::OtherFocusReason);
+}
+
+QString TerminalWidget::currentDirectory() const {
+  const QString directory = qhostty::shellDirectory(m_surface);
+  return directory.isEmpty() ? m_workingDirectory : directory;
+}
+
+void TerminalWidget::pasteText(const QString& text) {
+  if (m_surface == nullptr) {
+    return;
+  }
+  const QByteArray utf8 = text.toUtf8();
+  ghostty_surface_paste_text(m_surface, utf8.constData(),
+                             static_cast<uintptr_t>(utf8.size()));
 }
 
 void TerminalWidget::leaveEvent(QEvent* event) {
