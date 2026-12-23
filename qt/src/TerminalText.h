@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QString>
 
 #include <ghostty_ext.h>
@@ -13,6 +14,11 @@ namespace qhostty {
 [[nodiscard]] qsizetype viewportOffset(ghostty_surface_t surface,
                                        uint32_t column,
                                        uint32_t row);
+
+// UTF-8 text, or empty if there is no such content.
+[[nodiscard]] QByteArray exportText(ghostty_surface_t surface,
+                                    ghostty_export_content_e content,
+                                    ghostty_export_format_e format);
 
 // The selected text, or an empty string.
 [[nodiscard]] QString selectionText(ghostty_surface_t surface);

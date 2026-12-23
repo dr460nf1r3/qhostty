@@ -1,5 +1,7 @@
 #pragma once
 
+#include "TabColorRules.h"
+
 #include <QString>
 
 #include <optional>
@@ -23,6 +25,9 @@ namespace qhostty {
 // The command line that runs in the shell, quoted for a shell. Empty if only
 // the shell runs.
 [[nodiscard]] QString runningCommand(ghostty_surface_t surface);
+
+// Where the program in the foreground runs. The directory is empty.
+[[nodiscard]] TabPlace foregroundPlace(ghostty_surface_t surface);
 
 // The folder of the shell. Also right without the shell integration.
 [[nodiscard]] QString shellDirectory(ghostty_surface_t surface);

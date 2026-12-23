@@ -199,6 +199,10 @@
         <source>Connect</source>
         <translation>Verbinden</translation>
     </message>
+    <message>
+        <source>Cannot save the tab color rules</source>
+        <translation>Die Regeln für Tab-Farben können nicht gespeichert werden</translation>
+    </message>
 </context>
 <context>
     <name>GlobalMenu</name>
@@ -410,6 +414,60 @@
     </message>
 </context>
 <context>
+    <name>OutputMenu</name>
+    <message>
+        <source>Text (*.txt)</source>
+        <translation>Text (*.txt)</translation>
+    </message>
+    <message>
+        <source>HTML (*.html)</source>
+        <translation>HTML (*.html)</translation>
+    </message>
+    <message>
+        <source>Save Output</source>
+        <translation>Ausgabe speichern</translation>
+    </message>
+    <message>
+        <source>Cannot save the output</source>
+        <translation>Die Ausgabe kann nicht gespeichert werden</translation>
+    </message>
+    <message>
+        <source>The last command has no output</source>
+        <translation>Der letzte Befehl hat keine Ausgabe</translation>
+    </message>
+    <message>
+        <source>Output</source>
+        <translation>Ausgabe</translation>
+    </message>
+    <message>
+        <source>Previous Command</source>
+        <translation>Vorheriger Befehl</translation>
+    </message>
+    <message>
+        <source>Next Command</source>
+        <translation>Nächster Befehl</translation>
+    </message>
+    <message>
+        <source>Copy Output of Last Command</source>
+        <translation>Ausgabe des letzten Befehls kopieren</translation>
+    </message>
+    <message>
+        <source>Save Output…</source>
+        <translation>Ausgabe speichern …</translation>
+    </message>
+    <message>
+        <source>Print…</source>
+        <translation>Drucken …</translation>
+    </message>
+</context>
+<context>
+    <name>Places</name>
+    <message>
+        <source>Home</source>
+        <translation>Persönlicher Ordner</translation>
+    </message>
+</context>
+<context>
     <name>Presets</name>
     <message>
         <source>New Tab from Preset</source>
@@ -430,6 +488,14 @@
     <message>
         <source>New SSH Tab</source>
         <translation>Neuer SSH-Tab</translation>
+    </message>
+    <message>
+        <source>No Places</source>
+        <translation>Keine Orte</translation>
+    </message>
+    <message>
+        <source>New Tab in Place</source>
+        <translation>Neuer Tab an Ort</translation>
     </message>
 </context>
 <context>
@@ -726,6 +792,10 @@
     <message>
         <source>Open at Line %1</source>
         <translation>In Zeile %1 öffnen</translation>
+    </message>
+    <message>
+        <source>Tab Color Rules…</source>
+        <translation>Regeln für Tab-Farben …</translation>
     </message>
 </context>
 <context>
@@ -1068,6 +1138,57 @@
     <message>
         <source>Save the changed settings before closing?</source>
         <translation>Die geänderten Einstellungen vor dem Schließen speichern?</translation>
+    </message>
+</context>
+<context>
+    <name>qhostty::TabColorRulesDialog</name>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>Nach oben</translation>
+    </message>
+    <message>
+        <source>Down</source>
+        <translation>Nach unten</translation>
+    </message>
+    <message>
+        <source>Tab Color Rules</source>
+        <translation>Regeln für Tab-Farben</translation>
+    </message>
+    <message>
+        <source>When</source>
+        <translation>Wenn</translation>
+    </message>
+    <message>
+        <source>Is</source>
+        <translation>Ist</translation>
+    </message>
+    <message>
+        <source>Tab Color</source>
+        <translation>Tab-Farbe</translation>
+    </message>
+    <message>
+        <source>The first rule that matches colors the tab. * matches any text. A color from the tab menu comes first.</source>
+        <translation>Die erste passende Regel färbt den Tab. * steht für beliebigen Text. Eine Farbe aus dem Tab-Menü hat Vorrang.</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Hinzufügen</translation>
+    </message>
+    <message>
+        <source>SSH Host</source>
+        <translation>SSH-Host</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Ordner</translation>
+    </message>
+    <message>
+        <source>Root User</source>
+        <translation>Benutzer root</translation>
     </message>
 </context>
 <context>

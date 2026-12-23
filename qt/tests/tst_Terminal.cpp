@@ -6,8 +6,10 @@
 #include "SearchBar.h"
 #include "TerminalOverlays.h"
 #include "TerminalTab.h"
+#include "TerminalText.h"
 #include "TerminalWidget.h"
 #include "TestSupport.h"
+#include "TouchInput.h"
 
 #include <QAction>
 #include <QApplication>
@@ -47,6 +49,8 @@ class TerminalTest final : public QObject {
   void keepsExitStatus();
   void scalesScrolling();
   void zoomsWithCtrlWheel();
+  void recognizesTouchGestures();
+  void exportsOutput();
   void keepsTabAsTerminalInput();
 };
 
@@ -287,6 +291,84 @@ void TerminalTest::keepsTabAsTerminalInput() {
   QTRY_VERIFY(terminal->hasFocus());
   QTest::keyClick(terminal, Qt::Key_Tab);
   QCOMPARE(QApplication::focusWidget(), terminal);
+}
+
+void TerminalTest::recognizesTouchGestures() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.resize(600, 500);
+  window.show();
+  QVERIFY(QTest::qWaitForWindowExposed(&window));
+  TerminalWidget* terminal = window.currentTab()->activeTerminal();
+  if (terminal->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  const auto* input = terminal->findChild<TouchInput*>();
+  QSignalSpy taps(input, &TouchInput::tapped);
+  QSignalSpy longPresses(input, &TouchInput::longPressed);
+  QSignalSpy scrolls(input, &TouchInput::scrolled);
+  QSignalSpy zooms(input, &TouchInput::zoomed);
+  QPointingDevice* device = QTest::createTouchDevice();
+  const auto touch = [&] { return QTest::touchEvent(terminal, device); };
+
+  touch().press(0, {100, 100}, terminal);
+  touch().release(0, {100, 100}, terminal);
+  QCOMPARE(taps.size(), 1);
+
+  touch().press(0, {100, 100}, terminal);
+  touch().move(0, {100, 160}, terminal);
+  touch().move(0, {100, 170}, terminal);
+  touch().release(0, {100, 170}, terminal);
+  QCOMPARE(scrolls.size(), 2);
+  QCOMPARE(scrolls.at(0).at(1).toPointF(), QPointF(0, 60));
+  QCOMPARE(scrolls.at(1).at(1).toPointF(), QPointF(0, 10));
+
+  touch().press(0, {100, 100}, terminal);
+  touch().stationary(0).press(1, {200, 100}, terminal);
+  touch().stationary(0).move(1, {225, 100}, terminal);
+  touch().stationary(0).move(1, {180, 100}, terminal);
+  touch().release(0, {100, 100}, terminal).release(1, {180, 100}, terminal);
+  QCOMPARE(zooms.size(), 2);
+  QVERIFY(zooms.at(0).at(0).toInt() > 0);
+  QVERIFY(zooms.at(1).at(0).toInt() < 0);
+  QCOMPARE(taps.size(), 1);
+  QCOMPARE(scrolls.size(), 2);
+
+  touch().press(0, {100, 100}, terminal);
+  QTRY_COMPARE(longPresses.size(), 1);
+  touch().release(0, {100, 100}, terminal);
+  QCOMPARE(taps.size(), 1);
+  terminal->findChild<QMenu*>()->close();
+}
+
+void TerminalTest::exportsOutput() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  // The marks of the shell integration for two commands and a new prompt.
+  const QByteArray command =
+      R"(printf '\033]133;A\007$ \033]133;B\007one\n\033]133;C\007first\n\033]133;D\007\033]133;A\007$ \033]133;B\007two\n\033]133;C\007\033[31mlast <1>\033[0m\nline\n\033]133;D\007\033]133;A\007$ \033]133;B\007'; exec sleep 60)";
+  ghostty_surface_config_s config = ghostty_surface_config_new();
+  config.command = command.constData();
+  MainWindow window(&ghostty, nullptr, &config);
+  window.show();
+  const ghostty_surface_t surface =
+      window.currentTab()->activeTerminal()->surface();
+  if (surface == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  QTRY_COMPARE(qhostty::exportText(surface, GHOSTTY_EXPORT_LAST_OUTPUT,
+                                   GHOSTTY_EXPORT_PLAIN),
+               QByteArray("last <1>\nline"));
+  const QByteArray all =
+      qhostty::exportText(surface, GHOSTTY_EXPORT_SCREEN, GHOSTTY_EXPORT_PLAIN);
+  QVERIFY(all.startsWith("$ one\nfirst\n$ two\nlast <1>\nline"));
+  QVERIFY(
+      qhostty::exportText(surface, GHOSTTY_EXPORT_SCREEN, GHOSTTY_EXPORT_HTML)
+          .contains("last &lt;1&gt;"));
+  QVERIFY(qhostty::exportText(surface, GHOSTTY_EXPORT_SELECTION,
+                              GHOSTTY_EXPORT_PLAIN)
+              .isEmpty());
 }
 
 QHOSTTY_TEST_MAIN(TerminalTest)
