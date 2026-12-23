@@ -17,6 +17,7 @@
 #include <QDropEvent>
 #include <QEvent>
 #include <QInputDialog>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QPainter>
@@ -75,6 +76,7 @@ MainWindow::MainWindow(GhosttyApp* app,
   connect(m_tabBar, &QTabBar::currentChanged, m_stack,
           &QStackedWidget::setCurrentIndex);
   connect(m_tabBar, &QTabBar::currentChanged, this, [this](int) {
+    updateRecentTabs();
     updateWindowTitle();
     if (TerminalTab* tab = currentTab(); tab != nullptr) {
       tab->setOutputAlert(false);
@@ -291,6 +293,13 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
       return true;
     }
     case GHOSTTY_ACTION_GOTO_TAB:
+      if (const auto target = action.action.goto_tab;
+          (target == GHOSTTY_GOTO_TAB_NEXT ||
+           target == GHOSTTY_GOTO_TAB_PREVIOUS) &&
+          source != nullptr && source->handlesCtrlTab() &&
+          GhosttyApp::lastUsedTabOrder()) {
+        return selectRecentTab(target == GHOSTTY_GOTO_TAB_NEXT);
+      }
       return selectTab(static_cast<int>(action.action.goto_tab));
     case GHOSTTY_ACTION_TOGGLE_MAXIMIZE:
       isMaximized() ? showNormal() : showMaximized();
@@ -571,6 +580,15 @@ MainWindow* MainWindow::ownerOf(const TerminalTab* tab) {
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+  if (m_switchingRecentTabs) {
+    const bool ctrlReleased =
+        event->type() == QEvent::KeyRelease &&
+        static_cast<QKeyEvent*>(event)->key() == Qt::Key_Control;
+    if (ctrlReleased || event->type() == QEvent::MouseButtonPress ||
+        (event->type() == QEvent::WindowDeactivate && watched == this)) {
+      finishRecentTabs();
+    }
+  }
   if (watched != m_tabBar) {
     return QMainWindow::eventFilter(watched, event);
   }
@@ -892,6 +910,50 @@ void MainWindow::toggleCommandPalette(TerminalWidget* source) {
   m_commandPalette->move(center - m_commandPalette->rect().center());
   m_commandPalette->raise();
   m_commandPalette->activateWindow();
+}
+
+void MainWindow::updateRecentTabs() {
+  m_recentTabs.removeIf([this](const QWidget* tab) {
+    return m_stack->indexOf(const_cast<QWidget*>(tab)) < 0;
+  });
+  // The order stays while Ctrl+Tab goes through the tabs.
+  if (m_switchingRecentTabs || m_stack->currentWidget() == nullptr) {
+    return;
+  }
+  m_recentTabs.removeAll(m_stack->currentWidget());
+  m_recentTabs.prepend(m_stack->currentWidget());
+}
+
+bool MainWindow::selectRecentTab(bool forward) {
+  updateRecentTabs();
+  // Tabs that were never selected come last.
+  for (int index = 0; index < m_stack->count(); ++index) {
+    if (!m_recentTabs.contains(m_stack->widget(index))) {
+      m_recentTabs.append(m_stack->widget(index));
+    }
+  }
+  const qsizetype count = m_recentTabs.size();
+  if (count < 2) {
+    return false;
+  }
+  if (!m_switchingRecentTabs) {
+    m_switchingRecentTabs = true;
+    // The release of Ctrl can go to any widget.
+    qApp->installEventFilter(this);
+  }
+  const qsizetype current = m_recentTabs.indexOf(m_stack->currentWidget());
+  const qsizetype next = (current + (forward ? 1 : count - 1)) % count;
+  m_tabBar->setCurrentIndex(
+      m_stack->indexOf(const_cast<QWidget*>(m_recentTabs.at(next))));
+  return true;
+}
+
+void MainWindow::finishRecentTabs() {
+  if (m_switchingRecentTabs) {
+    m_switchingRecentTabs = false;
+    qApp->removeEventFilter(this);
+    updateRecentTabs();
+  }
 }
 
 bool MainWindow::selectTab(int value) {

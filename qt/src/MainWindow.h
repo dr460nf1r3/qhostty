@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QMainWindow>
 #include <QPointer>
 
@@ -94,6 +95,10 @@ class MainWindow final : public QMainWindow {
                       const ghostty_action_resize_window_s& size);
   void updateTabBarVisibility();
   bool selectTab(int value);
+  // Goes through the tabs in last-used order until Ctrl is released.
+  bool selectRecentTab(bool forward);
+  void finishRecentTabs();
+  void updateRecentTabs();
   void toggleCommandPalette(TerminalWidget* source);
 
   GhosttyApp* m_app;
@@ -112,4 +117,7 @@ class MainWindow final : public QMainWindow {
   bool m_newTabAtEnd = false;
   bool m_closeTabFocusLeft = false;
   QVBoxLayout* m_layout = nullptr;
+  // The last-used tab is first. Only for comparison: a tab can be gone.
+  QList<const QWidget*> m_recentTabs;
+  bool m_switchingRecentTabs = false;
 };
