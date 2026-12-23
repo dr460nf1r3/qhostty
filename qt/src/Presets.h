@@ -1,0 +1,35 @@
+#pragma once
+
+#include <QList>
+#include <QString>
+
+class MainWindow;
+class QMenu;
+class QWidget;
+
+namespace qhostty {
+
+// A named start setup for a tab. Ghostty has no such option, so the presets
+// are in the settings of Qhostty.
+struct Preset {
+  QString name;
+  // Empty means the shell.
+  QString command;
+  // Empty means the folder of the current tab.
+  QString directory;
+  // See TabColors.h. Empty means none.
+  QString colorRole;
+
+  bool operator==(const Preset&) const = default;
+};
+
+[[nodiscard]] QList<Preset> loadPresets();
+void savePresets(const QList<Preset>& presets);
+
+void openPreset(MainWindow* window, const Preset& preset);
+
+// Adds a submenu with the presets and the editor. It is filled when it opens,
+// for the window of the owner.
+void addPresetMenu(QMenu* menu, const QWidget* owner);
+
+}  // namespace qhostty
