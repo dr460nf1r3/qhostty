@@ -17,6 +17,7 @@
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
+#include <QScreen>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTabBar>
@@ -123,9 +124,29 @@ void WindowActionsTest::routesWindowActions() {
   action = {};
   action.tag = GHOSTTY_ACTION_RESIZE_WINDOW;
   action.action.resize_window = {0, 0};
+  const QSize before = window.size();
   QVERIFY(window.handleAction(source, action).value_or(false));
+  QCOMPARE(window.size(), before);
+  window.show();
+  action.action.resize_window = {500, 0};
+  QVERIFY(window.handleAction(source, action).value_or(false));
+  QTRY_COMPARE(source->contentsRect().width(), 500);
+  QCOMPARE(window.height(), before.height());
+  action.action.resize_window = {100000, 100000};
+  QVERIFY(window.handleAction(source, action).value_or(false));
+  QVERIFY(window.width() <= window.screen()->availableSize().width());
 
   window.addTab();
+  action.action.resize_window = {400, 300};
+  QVERIFY(!window.handleAction(source, action).value_or(true));
+  {
+    MainWindow quickTerminal(&ghostty, nullptr, nullptr, true,
+                             MainWindow::Role::QuickTerminal);
+    QVERIFY(
+        !quickTerminal
+             .handleAction(quickTerminal.currentTab()->activeTerminal(), action)
+             .value_or(true));
+  }
   auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
   QVERIFY(tabBar != nullptr);
   QCOMPARE(tabBar->count(), 2);
