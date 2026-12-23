@@ -14,7 +14,8 @@ class SearchBar final : public QFrame {
  public:
   explicit SearchBar(QWidget* parent = nullptr);
 
-  // An empty text keeps the last one.
+  // An empty text keeps the last one. Ghostty does not know the text yet, so
+  // needleChanged follows if the search has to start.
   void open(const QString& needle);
   void setTotal(std::optional<qsizetype> total);
   // The index starts at 0.
@@ -25,9 +26,12 @@ class SearchBar final : public QFrame {
   void nextRequested();
   void previousRequested();
   void closeRequested();
+  // A key that the field does not use. It must not reach the shell.
+  void unusedKeyPressed(QKeyEvent* event);
 
  protected:
   void keyPressEvent(QKeyEvent* event) override;
+  void keyReleaseEvent(QKeyEvent* event) override;
 
  private:
   void updateCount();

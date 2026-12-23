@@ -228,6 +228,15 @@ const Embedded = struct {
         return surface.core_surface.keyboard.last_trigger != null;
     }
 
+    /// Set whether the surface drops everything that would go to the program.
+    /// Returns the previous value. Unlike the toggle_readonly action, this
+    /// does not notify the host.
+    export fn ghostty_surface_set_readonly(surface: *Surface, readonly: bool) bool {
+        const previous = surface.core_surface.readonly;
+        surface.core_surface.readonly = readonly;
+        return previous;
+    }
+
     /// Free allocations owned by an inherited surface configuration.
     export fn ghostty_surface_free_inherited_config(
         surface: *Surface,
