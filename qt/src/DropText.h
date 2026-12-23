@@ -10,3 +10,6 @@ QString ghosttyDropText(const QMimeData& mime);
 
 // Escapes the same characters as Ghostty's ShellEscapeWriter.
 QString ghosttyShellEscape(const QString& value);
+
+// Puts the value in single quotes for the shell.
+QString ghosttyShellQuote(QString value);

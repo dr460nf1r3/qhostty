@@ -483,6 +483,14 @@
         <source>Tab Overview</source>
         <translation>Tab-Übersicht</translation>
     </message>
+    <message>
+        <source>Open Folder in File Manager</source>
+        <translation>Ordner in Dateiverwaltung öffnen</translation>
+    </message>
+    <message>
+        <source>Show in File Manager</source>
+        <translation>In Dateiverwaltung anzeigen</translation>
+    </message>
 </context>
 <context>
     <name>WebShortcuts</name>
@@ -865,6 +873,21 @@
     <message>
         <source>Ghostty cannot start.</source>
         <translation>Ghostty kann nicht starten.</translation>
+    </message>
+</context>
+<context>
+    <name>FileDrop</name>
+    <message>
+        <source>Paste Path</source>
+        <translation>Pfad einfügen</translation>
+    </message>
+    <message>
+        <source>Paste Paths</source>
+        <translation>Pfade einfügen</translation>
+    </message>
+    <message>
+        <source>Change to This Folder</source>
+        <translation>In diesen Ordner wechseln</translation>
     </message>
 </context>
 </TS>
