@@ -311,6 +311,8 @@ void TerminalWidget::setupContextMenu() {
                    QStringLiteral("prompt_tab_title"));
   addBindingAction(tabMenu, tr("New Tab"), QStringLiteral("new_tab"));
   addBindingAction(tabMenu, tr("Close Tab"), QStringLiteral("close_tab"));
+  addBindingAction(tabMenu, tr("Tab Overview"),
+                   QStringLiteral("toggle_tab_overview"));
   tabMenu->addSeparator();
   QAction* lastUsed =
       tabMenu->addAction(tr("Ctrl+Tab Switches in Last-Used Order"));

@@ -63,6 +63,8 @@ void addGlobalMenu(MainWindow* window, GhosttyApp* app) {
   view->addSeparator();
   add(view, QT_TRANSLATE_NOOP("GlobalMenu", "Full Screen"),
       "toggle_fullscreen");
+  add(view, QT_TRANSLATE_NOOP("GlobalMenu", "Tab Overview"),
+      "toggle_tab_overview");
   add(view, QT_TRANSLATE_NOOP("GlobalMenu", "Command Palette"),
       "toggle_command_palette");
 
