@@ -7,14 +7,19 @@ namespace qhostty {
 
 struct ConfigOption;
 
-// A custom editor for options that need more than a text field.
+// The editor for the value of an option.
 class ValueEditor : public QWidget {
   Q_OBJECT
+  Q_DISABLE_COPY_MOVE(ValueEditor)
 
  public:
-  using QWidget::QWidget;
+  explicit ValueEditor(QWidget* parent = nullptr) : QWidget(parent) {}
+  ~ValueEditor() override = default;
 
+  // Values in config file syntax: one entry, or one per line for repeatable
+  // options. Empty means unset.
   [[nodiscard]] virtual QStringList values() const = 0;
+  // Does not emit changed.
   virtual void setValues(const QStringList& values) = 0;
   // Values to show next to the edited ones: the defaults for keybinds,
   // the current colors for the palette.
@@ -24,10 +29,12 @@ class ValueEditor : public QWidget {
   [[nodiscard]] virtual bool editsFileLines() const { return false; }
 
  signals:
+  // The user changed the value.
   void changed();
 };
 
-// Returns a custom editor for the option, or null for the generic editors.
-ValueEditor* createValueEditor(const ConfigOption& option, QWidget* parent);
+// Returns the editor that fits the kind of the option.
+[[nodiscard]] ValueEditor* createValueEditor(const ConfigOption& option,
+                                             QWidget* parent);
 
 }  // namespace qhostty

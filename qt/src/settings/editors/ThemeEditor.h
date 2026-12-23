@@ -24,6 +24,8 @@ class ThemeEditor final : public ValueEditor {
 
  private:
   void loadThemes();
+  // From the output of +list-themes.
+  void setThemes(const QByteArray& list);
   void updatePreviews();
 
   QComboBox* m_light;

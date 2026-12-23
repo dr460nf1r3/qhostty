@@ -14,9 +14,11 @@ void KeybindTextTest::splitsEntries() {
   using Pair = std::pair<QString, QString>;
   QCOMPARE(qhostty::splitKeybind(QStringLiteral("ctrl+shift+t=new_tab")),
            Pair(QStringLiteral("ctrl+shift+t"), QStringLiteral("new_tab")));
-  QCOMPARE(qhostty::splitKeybind(
-               QStringLiteral("ctrl+==increase_font_size:1")),
-           Pair(QStringLiteral("ctrl+="), QStringLiteral("increase_font_size:1")));
+  QCOMPARE(
+      qhostty::splitKeybind(QStringLiteral("ctrl+==increase_font_size:1")),
+      Pair(QStringLiteral("ctrl+="), QStringLiteral("increase_font_size:1")));
+  QCOMPARE(qhostty::splitKeybind(QStringLiteral("=+ctrl=text:=x")),
+           Pair(QStringLiteral("=+ctrl"), QStringLiteral("text:=x")));
   QCOMPARE(qhostty::splitKeybind(QStringLiteral("==text:x")),
            Pair(QStringLiteral("="), QStringLiteral("text:x")));
   QCOMPARE(qhostty::splitKeybind(QStringLiteral("ctrl+a>n=new_window")),

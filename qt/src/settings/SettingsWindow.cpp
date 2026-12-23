@@ -1,15 +1,13 @@
 #include "settings/SettingsWindow.h"
 
-#include "settings/ConfigFile.h"
 #include "settings/ConfigSchema.h"
 #include "settings/OptionEditor.h"
 
 #include <QCloseEvent>
 #include <QCoreApplication>
+#include <QDebug>
 #include <QDialogButtonBox>
-#include <QDir>
 #include <QFile>
-#include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QJsonArray>
@@ -20,16 +18,14 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSplitter>
-#include <QTemporaryFile>
 #include <QVBoxLayout>
 
-#include <ghostty_ext.h>
-
 #include <algorithm>
+#include <optional>
+#include <utility>
 
 namespace qhostty {
 namespace {
@@ -51,67 +47,44 @@ namespace {
 
 const QString otherCategory = QStringLiteral("other");
 
-QString configPath() {
-  const ghostty_string_s path = ghostty_config_open_path();
-  QString result = path.ptr == nullptr
-                       ? QString()
-                       : QString::fromUtf8(path.ptr, qsizetype(path.len));
-  ghostty_string_free(path);
-  return result;
+constexpr QSize defaultSize = {980, 700};
+constexpr int categoryWidth = 260;
+
+QJsonObject loadHints() {
+  QFile file(QStringLiteral(":/settings/hints.json"));
+  if (!file.open(QIODevice::ReadOnly)) {
+    qWarning() << "Cannot open the settings hints:" << file.errorString();
+    return {};
+  }
+  QJsonParseError error;
+  const QJsonDocument document =
+      QJsonDocument::fromJson(file.readAll(), &error);
+  if (error.error != QJsonParseError::NoError) {
+    qWarning() << "Cannot read the settings hints:" << error.errorString();
+  }
+  return document.object();
 }
 
-struct Diagnostic {
-  QString key;
-  QString message;
-};
-
-// Loads the text with libghostty and returns its errors. The file goes next
-// to the real one, so relative includes resolve the same way.
-QList<Diagnostic> validate(const QString& text, const QString& realPath) {
-  QTemporaryFile file(QFileInfo(realPath).dir().filePath(
-      QStringLiteral(".qhostty-check-XXXXXX")));
-  if (!file.open()) {
-    return {};
+QStringList toStrings(const QJsonValue& array) {
+  QStringList result;
+  const QJsonArray values = array.toArray();
+  for (const QJsonValue& value : values) {
+    result.append(value.toString());
   }
-  file.write(text.toUtf8());
-  file.flush();
-
-  QList<Diagnostic> result;
-  ghostty_config_t config = ghostty_config_new();
-  if (config == nullptr) {
-    return {};
-  }
-  const QByteArray path = file.fileName().toUtf8();
-  ghostty_config_load_file(config, path.constData());
-  ghostty_config_finalize(config);
-  // Messages look like "path:line:key: message".
-  const QString prefix = file.fileName() + u':';
-  for (uint32_t index = 0; index < ghostty_config_diagnostics_count(config);
-       ++index) {
-    const QString message = QString::fromUtf8(
-        ghostty_config_get_diagnostic(config, index).message);
-    if (!message.startsWith(prefix)) {
-      continue;
-    }
-    const QStringList parts = message.mid(prefix.size()).split(u':');
-    if (parts.size() >= 3) {
-      result.append({parts.at(1).trimmed(), parts.mid(2).join(u':').trimmed()});
-    } else {
-      result.append({QString(), message.mid(prefix.size())});
-    }
-  }
-  ghostty_config_free(config);
   return result;
 }
 
 }  // namespace
 
 SettingsWindow::SettingsWindow(std::function<void()> reload, QWidget* parent)
-    : QWidget(parent, Qt::Window), m_reload(std::move(reload)) {
-  setWindowTitle(tr("Settings"));
+    : QWidget(parent, Qt::Window),
+      m_reload(std::move(reload)),
+      m_store(ConfigStore::defaultPath()) {
+  // [*] shows that there are unsaved changes.
+  setWindowTitle(tr("Settings") + QStringLiteral("[*]"));
   setObjectName(QStringLiteral("qhostty-settings"));
   setAttribute(Qt::WA_DeleteOnClose);
-  resize(980, 700);
+  resize(defaultSize);
 
   auto* layout = new QVBoxLayout(this);
   m_search = new QLineEdit(this);
@@ -121,7 +94,7 @@ SettingsWindow::SettingsWindow(std::function<void()> reload, QWidget* parent)
 
   auto* splitter = new QSplitter(this);
   m_categoryList = new QListWidget(splitter);
-  m_categoryList->setMaximumWidth(260);
+  m_categoryList->setMaximumWidth(categoryWidth);
   m_scroll = new QScrollArea(splitter);
   m_scroll->setWidgetResizable(true);
   m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -137,16 +110,15 @@ SettingsWindow::SettingsWindow(std::function<void()> reload, QWidget* parent)
   m_status = new QLabel(this);
   m_status->setWordWrap(true);
   bottom->addWidget(m_status, 1);
-  m_buttons = new QDialogButtonBox(QDialogButtonBox::Ok |
-                                       QDialogButtonBox::Apply |
-                                       QDialogButtonBox::Cancel,
-                                   this);
+  m_buttons = new QDialogButtonBox(
+      QDialogButtonBox::Ok | QDialogButtonBox::Apply | QDialogButtonBox::Cancel,
+      this);
   bottom->addWidget(m_buttons);
   layout->addLayout(bottom);
 
   connect(m_buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked,
           this, &SettingsWindow::apply);
-  connect(m_buttons, &QDialogButtonBox::accepted, this, [this]() {
+  connect(m_buttons, &QDialogButtonBox::accepted, this, [this] {
     if (apply()) {
       close();
     }
@@ -163,29 +135,21 @@ SettingsWindow::SettingsWindow(std::function<void()> reload, QWidget* parent)
 }
 
 void SettingsWindow::buildCategories() {
-  QFile file(QStringLiteral(":/settings/hints.json"));
-  if (file.open(QIODevice::ReadOnly)) {
-    const QJsonObject hints = QJsonDocument::fromJson(file.readAll()).object();
-    for (const QJsonValue& prefix :
-         hints.value(QStringLiteral("hidden")).toArray()) {
-      m_hidden.append(prefix.toString());
-    }
-    for (const QJsonValue& value :
-         hints.value(QStringLiteral("categories")).toArray()) {
-      const QJsonObject object = value.toObject();
-      Category category{object.value(QStringLiteral("id")).toString(),
-                        object.value(QStringLiteral("title")).toString(),
-                        object.value(QStringLiteral("icon")).toString(),
-                        {}};
-      for (const QJsonValue& prefix :
-           object.value(QStringLiteral("prefixes")).toArray()) {
-        category.prefixes.append(prefix.toString());
-      }
-      m_categories.append(category);
-    }
+  const QJsonObject hints = loadHints();
+  m_hidden = toStrings(hints.value(QStringLiteral("hidden")));
+  const QJsonArray categories =
+      hints.value(QStringLiteral("categories")).toArray();
+  for (const QJsonValue& value : categories) {
+    const QJsonObject object = value.toObject();
+    m_categories.append({object.value(QStringLiteral("id")).toString(),
+                         object.value(QStringLiteral("title")).toString(),
+                         object.value(QStringLiteral("icon")).toString(),
+                         toStrings(object.value(QStringLiteral("prefixes")))});
   }
-  m_categories.append({otherCategory, QStringLiteral("Other"),
-                       QStringLiteral("preferences-other"), {}});
+  m_categories.append({otherCategory,
+                       QStringLiteral("Other"),
+                       QStringLiteral("preferences-other"),
+                       {}});
 
   for (const Category& category : m_categories) {
     auto* item = new QListWidgetItem(
@@ -214,7 +178,8 @@ QString SettingsWindow::categoryOf(const QString& key) const {
 }
 
 void SettingsWindow::buildEditors() {
-  for (const ConfigOption& option : loadConfigSchema()) {
+  const QList<ConfigOption> options = loadConfigSchema();
+  for (const ConfigOption& option : options) {
     if (std::any_of(m_hidden.cbegin(), m_hidden.cend(),
                     [&option](const QString& prefix) {
                       return option.key.startsWith(prefix);
@@ -226,12 +191,7 @@ void SettingsWindow::buildEditors() {
     m_rows->addWidget(editor);
     m_editors.insert(option.key, editor);
     m_editorCategory.insert(option.key, categoryOf(option.key));
-    const QString key = option.key;
-    connect(editor, &OptionEditor::edited, this, [this, key]() {
-      m_edited.insert(key);
-      updateButtons();
-    });
-    connect(editor, &OptionEditor::resetRequested, this, [this, key]() {
+    connect(editor, &OptionEditor::edited, this, [this, key = option.key] {
       m_edited.insert(key);
       updateButtons();
     });
@@ -242,43 +202,47 @@ void SettingsWindow::buildEditors() {
 
 void SettingsWindow::loadValues() {
   m_status->setText(tr("Loading the configuration…"));
-  m_pendingLoads = 2;
-  loadConfigValues(true, this, [this](ConfigValues values) {
-    m_defaults = std::move(values);
-    if (--m_pendingLoads == 0) {
-      showValues();
-    }
-  });
-  loadConfigValues(false, this, [this](ConfigValues values) {
-    m_current = std::move(values);
-    if (--m_pendingLoads == 0) {
-      showValues();
-    }
-  });
+  // One after the other, so that both are complete at the end.
+  loadConfigValues(
+      ValueSource::Defaults, this,
+      [this](const std::optional<ConfigValues>& defaults) {
+        loadConfigValues(
+            ValueSource::Current, this,
+            [this, defaults](const std::optional<ConfigValues>& current) {
+              if (defaults && current) {
+                showValues(*defaults, *current);
+              } else {
+                m_status->setText(tr("Cannot read the configuration."));
+              }
+            });
+      });
 }
 
-void SettingsWindow::showValues() {
-  if (m_defaults.isEmpty()) {
-    m_status->setText(tr("Cannot read the configuration."));
+void SettingsWindow::showValues(const ConfigValues& defaults,
+                                const ConfigValues& current) {
+  // The editors stay off, so nothing can replace a file that is not
+  // readable.
+  if (m_store.path().isEmpty()) {
+    m_status->setText(tr("Cannot find the configuration file."));
     return;
   }
-  QFile source(configPath());
-  const ConfigFile file(source.open(QIODevice::ReadOnly)
-                            ? QString::fromUtf8(source.readAll())
-                            : QString());
+  if (!m_store.load()) {
+    m_status->setText(m_store.errorString());
+    return;
+  }
   for (auto it = m_editors.cbegin(); it != m_editors.cend(); ++it) {
     OptionEditor* editor = it.value();
     if (editor->editsFileLines()) {
-      // Keybinds and palette colors add to the defaults, so the editor
-      // shows the user's own lines: no lines is the default.
+      // Ghostty adds these to the defaults, so the editor shows the user's
+      // own lines: no lines is the default.
       editor->setDefaults({});
-      editor->setReference(editor->option().kind == QStringLiteral("keybind")
-                               ? m_defaults.value(it.key())
-                               : m_current.value(it.key()));
-      editor->setValues(file.values(it.key()));
+      editor->setReference(editor->option().kind == OptionKind::Keybind
+                               ? defaults.value(it.key())
+                               : current.value(it.key()));
+      editor->setValues(m_store.file().values(it.key()));
     } else {
-      editor->setDefaults(m_defaults.value(it.key()));
-      editor->setValues(m_current.value(it.key(), m_defaults.value(it.key())));
+      editor->setDefaults(defaults.value(it.key()));
+      editor->setValues(current.value(it.key(), defaults.value(it.key())));
     }
     editor->setEnabled(true);
   }
@@ -313,64 +277,43 @@ bool SettingsWindow::apply() {
   if (m_edited.isEmpty()) {
     return true;
   }
-  const QString path = configPath();
-  if (path.isEmpty()) {
-    m_status->setText(tr("Cannot find the configuration file."));
-    return false;
-  }
-
-  QFile current(path);
-  QString original;
-  if (current.open(QIODevice::ReadOnly)) {
-    original = QString::fromUtf8(current.readAll());
-    current.close();
-  }
-  ConfigFile file(original);
+  ConfigStore::Changes changes;
   for (const QString& key : std::as_const(m_edited)) {
     const OptionEditor* editor = m_editors.value(key);
     // The default value needs no line: removing it keeps the file small
     // and lets future default changes apply.
-    if (editor->isDefault()) {
-      file.remove(key);
-    } else {
-      file.setValues(key, editor->values());
-    }
+    changes.insert(key, editor->isDefault() ? std::nullopt
+                                            : std::optional(editor->values()));
   }
-
-  for (OptionEditor* editor : std::as_const(m_editors)) {
-    editor->setError(QString());
-  }
-  const QList<Diagnostic> errors = validate(file.text(), path);
-  if (!errors.isEmpty()) {
-    QStringList general;
-    for (const Diagnostic& error : errors) {
-      if (OptionEditor* editor = m_editors.value(error.key)) {
-        editor->setError(error.message);
-        editor->setVisible(true);
-      } else {
-        general.append(error.message);
-      }
-    }
-    m_status->setText(
-        tr("Not saved: some settings are not valid.") +
-        (general.isEmpty() ? QString() : u' ' + general.join(u' ')));
-    return false;
-  }
-
-  QSaveFile output(path);
-  if (!output.open(QIODevice::WriteOnly) ||
-      output.write(file.text().toUtf8()) < 0 || !output.commit()) {
-    m_status->setText(tr("Cannot write %1: %2").arg(path, output.errorString()));
+  const bool saved = m_store.save(changes);
+  showErrors();
+  if (!saved) {
     return false;
   }
 
   m_edited.clear();
   updateButtons();
-  m_status->setText(tr("Saved to %1.").arg(path));
+  m_status->setText(tr("Saved to %1.").arg(m_store.path()));
   if (m_reload) {
     m_reload();
   }
   return true;
+}
+
+void SettingsWindow::showErrors() {
+  for (OptionEditor* editor : std::as_const(m_editors)) {
+    editor->setError(QString());
+  }
+  QStringList messages = {m_store.errorString()};
+  for (const ConfigStore::Diagnostic& diagnostic : m_store.diagnostics()) {
+    if (OptionEditor* editor = m_editors.value(diagnostic.key)) {
+      editor->setError(diagnostic.message);
+      editor->show();
+    } else {
+      messages.append(diagnostic.message);
+    }
+  }
+  m_status->setText(messages.join(u' '));
 }
 
 void SettingsWindow::closeEvent(QCloseEvent* event) {

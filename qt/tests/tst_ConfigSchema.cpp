@@ -26,7 +26,6 @@ void ConfigSchemaTest::loadsAllOptions() {
   const auto options = qhostty::loadConfigSchema();
   QVERIFY(options.size() > 150);
   for (const auto& option : options) {
-    QVERIFY2(!option.kind.isEmpty(), qPrintable(option.key));
     QVERIFY2(!option.docs.isEmpty(), qPrintable(option.key));
   }
 }
@@ -34,14 +33,14 @@ void ConfigSchemaTest::loadsAllOptions() {
 void ConfigSchemaTest::mapsKinds() {
   const auto options = qhostty::loadConfigSchema();
   QCOMPARE(find(options, QStringLiteral("font-size")).kind,
-           QStringLiteral("float"));
+           qhostty::OptionKind::Float);
   QCOMPARE(find(options, QStringLiteral("background")).kind,
-           QStringLiteral("color"));
+           qhostty::OptionKind::Color);
   const auto bell = find(options, QStringLiteral("bell-features"));
-  QCOMPARE(bell.kind, QStringLiteral("flags"));
+  QCOMPARE(bell.kind, qhostty::OptionKind::Flags);
   QVERIFY(bell.values.contains(QStringLiteral("audio")));
   const auto close = find(options, QStringLiteral("confirm-close-surface"));
-  QCOMPARE(close.kind, QStringLiteral("enum"));
+  QCOMPARE(close.kind, qhostty::OptionKind::Enum);
   QVERIFY(close.values.contains(QStringLiteral("always")));
   QVERIFY(find(options, QStringLiteral("font-family")).repeatable);
   QVERIFY(find(options, QStringLiteral("keybind")).repeatable);
@@ -50,7 +49,7 @@ void ConfigSchemaTest::mapsKinds() {
   QVERIFY(qhostty::loadSchemaNames(QStringLiteral("keys"))
               .contains(QStringLiteral("arrow_left")));
   const auto cursor = find(options, QStringLiteral("cursor-style"));
-  QCOMPARE(cursor.kind, QStringLiteral("enum"));
+  QCOMPARE(cursor.kind, qhostty::OptionKind::Enum);
   QVERIFY(cursor.values.contains(QStringLiteral("block")));
 }
 

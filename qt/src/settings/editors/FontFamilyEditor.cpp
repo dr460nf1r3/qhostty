@@ -17,10 +17,11 @@ FontFamilyEditor::FontFamilyEditor(QWidget* parent) : ValueEditor(parent) {
   layout->addLayout(m_rows);
   auto* add = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")),
                               tr("Add Font"), this);
-  add->setToolTip(tr("Fonts after the first are fallbacks for missing "
-                     "characters"));
+  add->setToolTip(
+      tr("Fonts after the first are fallbacks for missing "
+         "characters"));
   layout->addWidget(add, 0, Qt::AlignLeft);
-  connect(add, &QPushButton::clicked, this, [this]() {
+  connect(add, &QPushButton::clicked, this, [this] {
     addRow(QString())->setFocus();
     emit changed();
   });
@@ -45,9 +46,8 @@ QFontComboBox* FontFamilyEditor::addRow(const QString& family) {
   m_rows->addWidget(row);
   m_combos.append(combo);
 
-  connect(combo, &QComboBox::currentTextChanged, this,
-          &ValueEditor::changed);
-  connect(remove, &QToolButton::clicked, this, [this, row, combo]() {
+  connect(combo, &QComboBox::currentTextChanged, this, &ValueEditor::changed);
+  connect(remove, &QToolButton::clicked, this, [this, row, combo] {
     m_combos.removeOne(combo);
     row->deleteLater();
     emit changed();

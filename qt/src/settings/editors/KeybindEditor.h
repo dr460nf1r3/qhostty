@@ -22,7 +22,9 @@ class KeybindEditor final : public ValueEditor {
 
  private:
   void addRow(const QString& trigger, const QString& action);
+  // Asks for the key of the current row.
   void record();
+  void setTrigger(const QString& trigger);
 
   QTableWidget* m_table;
   QTableWidget* m_defaults;

@@ -33,6 +33,15 @@ GhosttyConfig GhosttyConfig::load(const QByteArray& overrides) {
   return config;
 }
 
+GhosttyConfig GhosttyConfig::loadFile(const QString& path) {
+  GhosttyConfig config(ghostty_config_new());
+  if (config) {
+    ghostty_config_load_file(config.handle(), path.toUtf8().constData());
+    ghostty_config_finalize(config.handle());
+  }
+  return config;
+}
+
 GhosttyConfig GhosttyConfig::clone(ghostty_config_t config) {
   return GhosttyConfig(config == nullptr ? nullptr
                                          : ghostty_config_clone(config));

@@ -26,11 +26,15 @@ class PaletteEditor final : public ValueEditor {
   bool eventFilter(QObject* watched, QEvent* event) override;
 
  private:
+  [[nodiscard]] QColor color(int index) const;
+  void setColor(int index, const QColor& color);
   void updateButtons();
 
   QList<QPushButton*> m_buttons;
   // Palette index to color text, as in "palette = 1=#ff0000".
   QMap<int, QString> m_user;
+  // Lines that this editor cannot show. They stay as they are.
+  QStringList m_unknown;
   QMap<int, QString> m_reference;
 };
 

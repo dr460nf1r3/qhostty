@@ -1,15 +1,14 @@
-#include "ConfigValues.h"
+#include "settings/ConfigValues.h"
 
 #include <QCoreApplication>
 #include <QProcess>
-
-#include <memory>
 
 namespace qhostty {
 
 ConfigValues parseConfigValues(const QByteArray& text) {
   ConfigValues values;
-  for (const QByteArray& rawLine : text.split('\n')) {
+  const QList<QByteArray> lines = text.split('\n');
+  for (const QByteArray& rawLine : lines) {
     const QString line = QString::fromUtf8(rawLine);
     const qsizetype separator = line.indexOf(u'=');
     if (line.startsWith(u'#') || separator <= 0) {
@@ -26,30 +25,48 @@ ConfigValues parseConfigValues(const QByteArray& text) {
   return values;
 }
 
-void loadConfigValues(bool defaults,
-                      QObject* context,
-                      std::function<void(ConfigValues)> done) {
-  auto* process = new QProcess(context);
-  QStringList arguments{QStringLiteral("+show-config")};
-  if (defaults) {
-    arguments.append(QStringLiteral("--default"));
-  }
-  auto callback =
-      std::make_shared<std::function<void(ConfigValues)>>(std::move(done));
+void runGhosttyCommand(const QStringList& arguments,
+                       QObject* context,
+                       std::function<void(std::optional<QByteArray>)> done) {
+  // Not a child of the context: a child reports its end while the context is
+  // already partly destroyed.
+  auto* process = new QProcess();
+  QObject::connect(context, &QObject::destroyed, process, [process] {
+    process->kill();
+    process->deleteLater();
+  });
   QObject::connect(process, &QProcess::finished, context,
-                   [process, callback](int, QProcess::ExitStatus) {
-                     (*callback)(parseConfigValues(
-                         process->readAllStandardOutput()));
+                   [process, done](int, QProcess::ExitStatus status) {
+                     const QByteArray output = process->readAllStandardOutput();
                      process->deleteLater();
+                     // Ghostty also prints values if the configuration has
+                     // errors.
+                     done(status == QProcess::NormalExit && !output.isEmpty()
+                              ? std::optional(output)
+                              : std::nullopt);
                    });
   QObject::connect(process, &QProcess::errorOccurred, context,
-                   [process, callback](QProcess::ProcessError error) {
+                   [process, done](QProcess::ProcessError error) {
+                     // Other errors also end the process.
                      if (error == QProcess::FailedToStart) {
-                       (*callback)({});
                        process->deleteLater();
+                       done(std::nullopt);
                      }
                    });
   process->start(QCoreApplication::applicationFilePath(), arguments);
+}
+
+void loadConfigValues(ValueSource source,
+                      QObject* context,
+                      std::function<void(std::optional<ConfigValues>)> done) {
+  QStringList arguments = {QStringLiteral("+show-config")};
+  if (source == ValueSource::Defaults) {
+    arguments.append(QStringLiteral("--default"));
+  }
+  runGhosttyCommand(
+      arguments, context, [done](const std::optional<QByteArray>& output) {
+        done(output ? std::optional(parseConfigValues(*output)) : std::nullopt);
+      });
 }
 
 }  // namespace qhostty
