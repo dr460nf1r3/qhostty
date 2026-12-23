@@ -287,6 +287,8 @@ void TerminalWidget::setupContextMenu() {
                    QStringLiteral("new_split:left"));
   addBindingAction(splitMenu, tr("Split Right"),
                    QStringLiteral("new_split:right"));
+  addBindingAction(splitMenu, tr("Split Automatically"),
+                   QStringLiteral("new_split:auto"));
   addBindingAction(splitMenu, tr("Close Split"),
                    QStringLiteral("close_surface"));
 
