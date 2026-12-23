@@ -3,6 +3,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -17,6 +18,9 @@ class tst_SshLink final : public QObject {
   void rejectsLink_data();
   void rejectsLink();
   void listsHosts();
+  void readsArguments_data();
+  void readsArguments();
+  void opensFolder();
 };
 
 void tst_SshLink::makesCommand_data() {
@@ -85,8 +89,46 @@ void tst_SshLink::listsHosts() {
   QCOMPARE(qhostty::sshHosts(directory.filePath(QStringLiteral("config"))),
            (QStringList{QStringLiteral("work"), QStringLiteral("home"),
                         QStringLiteral("server-1")}));
-  QVERIFY(qhostty::sshHosts(directory.filePath(QStringLiteral("none")))
-              .isEmpty());
+  QVERIFY(
+      qhostty::sshHosts(directory.filePath(QStringLiteral("none"))).isEmpty());
+}
+
+void tst_SshLink::readsArguments_data() {
+  QTest::addColumn<QStringList>("arguments");
+  QTest::addColumn<QString>("target");
+  const auto row = [](const char* line, const char* target) {
+    QTest::newRow(line) << QString::fromLatin1(line).split(u' ')
+                        << QString::fromLatin1(target);
+  };
+  row("ssh host", "host");
+  row("/usr/bin/ssh -vp 22 root@host uptime", "root@host");
+  row("ssh -p22 -l me -- host", "me@host");
+  row("ssh -oUser=x -i key host", "host");
+  row("ssh ssh://me@host:22", "me@host (22)");
+  row("ssh -V", "");
+  row("scp host", "");
+}
+
+void tst_SshLink::readsArguments() {
+  QFETCH(const QStringList, arguments);
+  QFETCH(const QString, target);
+  const auto link = qhostty::SshLink::fromArguments(arguments);
+  QCOMPARE(link ? link->displayName() : QString(), target);
+}
+
+void tst_SshLink::opensFolder() {
+  const qhostty::SshLink link = {QStringLiteral("me"), QStringLiteral("host")};
+  const QString command = link.command(QStringLiteral("/a 'b'; $c"));
+  QVERIFY(command.startsWith(QStringLiteral("ssh -l me -t -- host '")));
+
+  // What the server gets after the local shell read the command.
+  QProcess shell;
+  shell.start(QStringLiteral("sh"),
+              {QStringLiteral("-c"),
+               QStringLiteral("ssh() { printf %s \"$6\"; }; ") + command});
+  QVERIFY(shell.waitForFinished());
+  QCOMPARE(QString::fromUtf8(shell.readAllStandardOutput()),
+           QStringLiteral(R"(cd '/a '\''b'\''; $c' && exec "$SHELL" -l)"));
 }
 
 QTEST_APPLESS_MAIN(tst_SshLink)

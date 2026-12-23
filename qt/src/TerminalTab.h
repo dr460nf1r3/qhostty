@@ -16,6 +16,7 @@
 class GhosttyApp;
 class QBoxLayout;
 class QSplitter;
+class QTimer;
 class TerminalWidget;
 
 class TerminalTab final : public QWidget {
@@ -51,7 +52,14 @@ class TerminalTab final : public QWidget {
   [[nodiscard]] QString title() const;
   void setTitleOverride(const QString& title);
   // Marks the tab in the tab bar.
-  [[nodiscard]] qhostty::TabColorRole colorRole() const { return m_colorRole; }
+  // The color from the user, else the one from the rules.
+  [[nodiscard]] qhostty::TabColorRole colorRole() const {
+    return m_colorRole != qhostty::TabColorRole::None ? m_colorRole
+                                                      : m_ruleColorRole;
+  }
+  [[nodiscard]] qhostty::TabColorRole userColorRole() const {
+    return m_colorRole;
+  }
   void setColorRole(qhostty::TabColorRole role);
   [[nodiscard]] bool outputAlert() const { return m_outputAlert; }
   void setOutputAlert(bool alert);
@@ -104,6 +112,8 @@ class TerminalTab final : public QWidget {
   // The content is a terminal or a splitter with terminals.
   TerminalTab(GhosttyApp* app, QWidget* parent, QWidget* content);
 
+  void scheduleColorRules();
+  void applyColorRules();
   void connectTerminal(TerminalWidget* terminal);
   void placeTerminal(TerminalWidget* terminal,
                      TerminalWidget* target,
@@ -129,6 +139,8 @@ class TerminalTab final : public QWidget {
   TerminalWidget* m_active = nullptr;
   QString m_titleOverride;
   qhostty::TabColorRole m_colorRole = qhostty::TabColorRole::None;
+  qhostty::TabColorRole m_ruleColorRole = qhostty::TabColorRole::None;
+  QTimer* m_ruleTimer;
   InputScope m_inputScope = InputScope::Terminal;
   bool m_outputAlert = false;
   bool m_zoomed = false;

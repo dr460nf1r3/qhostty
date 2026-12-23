@@ -38,10 +38,12 @@ class QMouseEvent;
 class QResizeEvent;
 class QShowEvent;
 class QTimer;
+class QTouchEvent;
 class QWheelEvent;
 class TerminalAccessibleText;
 class TerminalContextMenu;
 class TerminalOverlays;
+class TouchInput;
 
 class TerminalWidget final : public QOpenGLWidget {
   Q_OBJECT
@@ -194,6 +196,9 @@ class TerminalWidget final : public QOpenGLWidget {
   // Ctrl over the path of an image shows a preview.
   void updateImagePreview(Qt::KeyboardModifiers modifiers);
   void hideImagePreview();
+  void connectTouchInput();
+  bool handleTouch(QTouchEvent* event);
+  void zoom(int steps);
   [[nodiscard]] TerminalWidget* draggedSurface(const QMimeData& mime) const;
   void showDropZone(const QPointF& position);
   [[nodiscard]] ghostty_action_split_direction_e dropDirection(
@@ -209,6 +214,7 @@ class TerminalWidget final : public QOpenGLWidget {
   TerminalContextMenu* m_contextMenu;
   ImagePreview* m_imagePreview;
   QTimer* m_imagePreviewTimer;
+  TouchInput* m_touchInput;
   QPointer<InspectorWindow> m_inspectorWindow;
 
   ghostty_surface_t m_surface = nullptr;

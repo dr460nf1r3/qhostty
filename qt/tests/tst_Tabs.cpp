@@ -4,6 +4,7 @@
 #include "MainWindow.h"
 #include "PresetDialog.h"
 #include "Presets.h"
+#include "TabColorRules.h"
 #include "TabColors.h"
 #include "TabOverview.h"
 #include "TerminalTab.h"
@@ -48,6 +49,7 @@ class TabsTest final : public QObject {
   void switchesTabsInLastUsedOrder();
   void sharesInput();
   void typesInAllTabs();
+  void colorsTabsByRules();
   void restoresLayouts();
   void embedsTabs();
   void opensPresets();
@@ -516,8 +518,7 @@ void TabsTest::sharesInput() {
   MainWindow window(&ghostty);
   TerminalTab* tab = window.currentTab();
   TerminalWidget* first = tab->activeTerminal();
-  TerminalWidget* second =
-      tab->newSplit(first, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  TerminalWidget* second = tab->newSplit(first, GHOSTTY_SPLIT_DIRECTION_RIGHT);
   const auto marked = [](const TerminalWidget* terminal) {
     return !terminal->findChild<QLabel*>(QStringLiteral("qhostty-input"))
                 ->isHidden();
@@ -526,16 +527,14 @@ void TabsTest::sharesInput() {
   QVERIFY(!marked(second));
 
   const QList<QAction*> scopes =
-      first
-          ->findChild<QMenu*>(QStringLiteral("qhostty-context-input-menu"))
+      first->findChild<QMenu*>(QStringLiteral("qhostty-context-input-menu"))
           ->actions();
   QCOMPARE(scopes.size(), 3);
   scopes.at(1)->trigger();
   QCOMPARE(tab->inputScope(), Scope::Tab);
   QCOMPARE(tab->inputPeers(first), QList<TerminalWidget*>{second});
   QVERIFY(marked(first) && marked(second));
-  TerminalWidget* third =
-      tab->newSplit(second, GHOSTTY_SPLIT_DIRECTION_DOWN);
+  TerminalWidget* third = tab->newSplit(second, GHOSTTY_SPLIT_DIRECTION_DOWN);
   QVERIFY(marked(third));
   QCOMPARE(tab->inputPeers(third).size(), 2);
 
@@ -569,8 +568,7 @@ void TabsTest::typesInAllTabs() {
   QTRY_VERIFY(second->surface() != nullptr);
   const auto type = [first](int code, quint32 scanCode, const QString& text,
                             Qt::KeyboardModifiers modifiers = {}) {
-    QKeyEvent press(QEvent::KeyPress, code, modifiers, scanCode, 0, 0,
-                    text);
+    QKeyEvent press(QEvent::KeyPress, code, modifiers, scanCode, 0, 0, text);
     QCoreApplication::sendEvent(first, &press);
     QKeyEvent release(QEvent::KeyRelease, code, modifiers, scanCode, 0, 0,
                       text);
@@ -611,12 +609,19 @@ void TabsTest::typesInAllTabs() {
   first->findChild<QMessageBox*>()->button(QMessageBox::Yes)->click();
   QTRY_VERIFY(shows(second, QStringLiteral("two")));
   QCOMPARE(questions(second), 0);
+
+  // The window can close before the answered question is deleted.
+  QTRY_COMPARE(questions(first), 0);
+  first->runBindingAction(QStringLiteral("paste_from_clipboard"));
+  QTRY_COMPARE(questions(first), 1);
+  first->findChild<QMessageBox*>()->button(QMessageBox::Yes)->click();
 }
 
 void TabsTest::restoresLayouts() {
   using qhostty::Layout;
-  const auto restore = qScopeGuard(
-      [before = qhostty::loadLayouts()] { (void)qhostty::saveLayouts(before); });
+  const auto restore = qScopeGuard([before = qhostty::loadLayouts()] {
+    (void)qhostty::saveLayouts(before);
+  });
   GhosttyApp ghostty;
   QVERIFY(ghostty.initialize());
   MainWindow window(&ghostty);
@@ -643,13 +648,37 @@ void TabsTest::restoresLayouts() {
   QVERIFY(window.currentTab() != tab);
   QCOMPARE(window.currentTab()->terminals().size(), 2);
   QCOMPARE(window.currentTab()->colorRole(), tab->colorRole());
-  const TerminalWidget* first =
-      window.currentTab()->terminals().constFirst();
+  const TerminalWidget* first = window.currentTab()->terminals().constFirst();
   QCOMPARE(first->currentDirectory(), QString::fromUtf8(folder));
   QCOMPARE(first->startCommand(), QStringLiteral("top -d 5"));
 
   window.openTab(layouts.constLast().tab);
   QVERIFY(window.currentTab()->layoutCommands().isEmpty());
+}
+
+void TabsTest::colorsTabsByRules() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  // Runs a program that is called ssh.
+  const QByteArray command = "bash -c 'sleep 1; exec -a ssh sleep 30'";
+  ghostty_surface_config_s config = ghostty_surface_config_new();
+  config.command = command.constData();
+  MainWindow window(&ghostty, nullptr, &config);
+  window.show();
+  const TerminalTab* tab = window.currentTab();
+  if (tab->activeTerminal()->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  const auto clear = qScopeGuard(
+      [&ghostty] { static_cast<void>(ghostty.tabColorRules()->save({})); });
+  QVERIFY(ghostty.tabColorRules()->save(
+      {{qhostty::TabColorRule::Kind::Host, QStringLiteral("30"),
+        qhostty::TabColorRole::Negative}}));
+  QCOMPARE(tab->colorRole(), qhostty::TabColorRole::None);
+  QTRY_COMPARE(tab->colorRole(), qhostty::TabColorRole::Negative);
+  QCOMPARE(tab->userColorRole(), qhostty::TabColorRole::None);
+  QVERIFY(ghostty.tabColorRules()->save({}));
+  QCOMPARE(tab->colorRole(), qhostty::TabColorRole::None);
 }
 
 QHOSTTY_TEST_MAIN(TabsTest)

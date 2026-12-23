@@ -2,6 +2,7 @@
 
 #include "GhosttyApp.h"
 #include "MainWindow.h"
+#include "Places.h"
 #include "PresetDialog.h"
 #include "SshHosts.h"
 #include "SshLink.h"
@@ -44,17 +45,35 @@ void addPresetAction(QMenu* menu, MainWindow* window, const Preset& preset) {
                    [window, preset]() { openPreset(window, preset); });
 }
 
-void fillSshMenu(QMenu* menu, const QWidget* owner) {
+// Presets that are not from the user. The menu says so if there are none.
+void fillFixedMenu(QMenu* menu,
+                   const QWidget* owner,
+                   const QList<Preset>& presets,
+                   const QString& emptyText) {
   menu->clear();
   MainWindow* window = windowOf(owner);
-  const QStringList hosts = window == nullptr ? QStringList() : sshHosts();
-  for (const QString& host : hosts) {
-    addPresetAction(menu, window, sshPreset(host));
+  if (window != nullptr) {
+    for (const Preset& preset : presets) {
+      addPresetAction(menu, window, preset);
+    }
   }
-  if (hosts.isEmpty()) {
-    menu->addAction(label(QT_TRANSLATE_NOOP("Presets", "No SSH Hosts")))
-        ->setEnabled(false);
+  if (menu->isEmpty()) {
+    menu->addAction(emptyText)->setEnabled(false);
   }
+}
+
+void fillSshMenu(QMenu* menu, const QWidget* owner) {
+  QList<Preset> presets;
+  for (const QString& host : sshHosts()) {
+    presets.append(sshPreset(host));
+  }
+  fillFixedMenu(menu, owner, presets,
+                label(QT_TRANSLATE_NOOP("Presets", "No SSH Hosts")));
+}
+
+void fillPlacesMenu(QMenu* menu, const QWidget* owner) {
+  fillFixedMenu(menu, owner, placePresets(),
+                label(QT_TRANSLATE_NOOP("Presets", "No Places")));
 }
 
 void fillPresetMenu(QMenu* menu, const QWidget* owner) {
@@ -75,13 +94,12 @@ void fillPresetMenu(QMenu* menu, const QWidget* owner) {
       &QAction::triggered, window, [window]() {
         auto* dialog = new PresetDialog(loadPresets(), window);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
-        QObject::connect(dialog, &QDialog::accepted, dialog,
-                         [dialog, window] {
-                           if (!savePresets(dialog->presets())) {
-                             window->showToast(label(QT_TRANSLATE_NOOP(
-                                 "Presets", "Cannot save the presets")));
-                           }
-                         });
+        QObject::connect(dialog, &QDialog::accepted, dialog, [dialog, window] {
+          if (!savePresets(dialog->presets())) {
+            window->showToast(
+                label(QT_TRANSLATE_NOOP("Presets", "Cannot save the presets")));
+          }
+        });
         dialog->open();
       });
 }
@@ -163,8 +181,8 @@ void openPreset(GhosttyApp* app, const Preset& preset) {
 }
 
 void addPresetMenu(QMenu* menu, const QWidget* owner) {
-  QMenu* presets = menu->addMenu(
-      label(QT_TRANSLATE_NOOP("Presets", "New Tab from Preset")));
+  QMenu* presets =
+      menu->addMenu(label(QT_TRANSLATE_NOOP("Presets", "New Tab from Preset")));
   presets->setObjectName(QStringLiteral("qhostty-preset-menu"));
   // Without an entry, the global menu of Plasma does not open it.
   fillPresetMenu(presets, owner);
@@ -174,6 +192,16 @@ void addPresetMenu(QMenu* menu, const QWidget* owner) {
 
 Preset sshPreset(const QString& host) {
   return {host, SshLink{{}, host}.command(), {}, TabColorRole::None};
+}
+
+void addPlacesMenu(QMenu* menu, const QWidget* owner) {
+  QMenu* places =
+      menu->addMenu(label(QT_TRANSLATE_NOOP("Presets", "New Tab in Place")));
+  places->setObjectName(QStringLiteral("qhostty-places-menu"));
+  // Without an entry, the global menu of Plasma does not open it.
+  fillPlacesMenu(places, owner);
+  QObject::connect(places, &QMenu::aboutToShow, places,
+                   [places, owner] { fillPlacesMenu(places, owner); });
 }
 
 void addSshMenu(QMenu* menu, const QWidget* owner) {
