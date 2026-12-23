@@ -51,6 +51,7 @@ class TerminalTest final : public QObject {
   void zoomsWithCtrlWheel();
   void recognizesTouchGestures();
   void exportsOutput();
+  void typesInputMethodText();
   void keepsTabAsTerminalInput();
 };
 
@@ -286,6 +287,36 @@ void TerminalTest::zoomsWithCtrlWheel() {
   QTRY_VERIFY(cellHeight() > before);
   turn(-600);
   QTRY_COMPARE(cellHeight(), before);
+}
+
+void TerminalTest::typesInputMethodText() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  TerminalWidget* terminal = window.currentTab()->activeTerminal();
+  if (terminal->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  const auto screen = [terminal] {
+    return qhostty::viewportText(terminal->surface());
+  };
+  // With bracketed paste on, cat shows the marks around pasted text.
+  terminal->writeInput(
+      QStringLiteral("printf '\\033[?2004hready\\n'; cat -v\r"));
+  QTRY_VERIFY_WITH_TIMEOUT(screen().contains(QStringLiteral("\nready")), 10000);
+
+  const QString text = QStringLiteral("\u4f60\u597d");
+  QInputMethodEvent preedit(text, {});
+  QApplication::sendEvent(terminal, &preedit);
+  QInputMethodEvent commit;
+  commit.setCommitString(text);
+  QApplication::sendEvent(terminal, &commit);
+  QTRY_VERIFY(screen().contains(text));
+  QVERIFY(!screen().contains(QStringLiteral("200~")));
+
+  ghostty_surface_text(terminal->surface(), "x", 1);
+  QTRY_VERIFY(screen().contains(QStringLiteral("200~x")));
 }
 
 void TerminalTest::keepsTabAsTerminalInput() {

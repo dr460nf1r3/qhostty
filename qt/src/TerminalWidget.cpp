@@ -564,16 +564,26 @@ void TerminalWidget::inputMethodEvent(QInputMethodEvent* event) {
     return;
   }
 
-  const QByteArray preedit = event->preeditString().toUtf8();
-  m_composing = !preedit.isEmpty();
-  ghostty_surface_preedit(m_surface, preedit.constData(),
-                          static_cast<uintptr_t>(preedit.size()));
-
+  // The commit replaces the old preedit text and comes before the new one.
   const QByteArray commit = event->commitString().toUtf8();
   if (!commit.isEmpty()) {
-    ghostty_surface_text(m_surface, commit.constData(),
-                         static_cast<uintptr_t>(commit.size()));
-    shareText(event->commitString());
+    ghostty_surface_preedit(m_surface, nullptr, 0);
+    const QList<QPointer<TerminalWidget>> peers = inputPeers();
+    typeText(commit);
+    for (const QPointer<TerminalWidget>& peer : peers) {
+      if (peer != nullptr) {
+        peer->typeText(commit);
+      }
+    }
+  }
+
+  const QByteArray preedit = event->preeditString().toUtf8();
+  m_composing = !preedit.isEmpty();
+  if (m_surface != nullptr) {
+    ghostty_surface_preedit(m_surface, preedit.constData(),
+                            static_cast<uintptr_t>(preedit.size()));
+    // The candidate window follows the cursor.
+    updateMicroFocus(Qt::ImCursorRectangle);
   }
   event->accept();
 }
@@ -1024,6 +1034,17 @@ void TerminalWidget::writeBytes(const QByteArray& bytes) {
   runBindingAction(QStringLiteral("text:\\x") +
                    QString::fromLatin1(bytes.toHex(' '))
                        .replace(u' ', QStringLiteral("\\x")));
+}
+
+void TerminalWidget::typeText(const QByteArray& text) {
+  if (m_surface == nullptr) {
+    return;
+  }
+  // A key event without a key. ghostty_surface_text would paste the text.
+  ghostty_input_key_s key = {};
+  key.action = GHOSTTY_ACTION_PRESS;
+  key.text = text.constData();
+  ghostty_surface_key(m_surface, key);
 }
 
 void TerminalWidget::destroySurface() {
