@@ -191,6 +191,19 @@ int MainWindow::adoptTab(TerminalTab* tab, const QString& title) {
   return index;
 }
 
+int MainWindow::openTab(const QJsonObject& state) {
+  TerminalTab* tab = TerminalTab::restore(m_app, m_stack, state);
+  return adoptTab(tab, tab->title());
+}
+
+void MainWindow::setInputShared(bool shared) {
+  m_inputShared = shared;
+  for (TerminalTab* tab : tabs()) {
+    tab->setInputScope(shared ? TerminalTab::InputScope::Window
+                              : TerminalTab::InputScope::Terminal);
+  }
+}
+
 std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
                                              const ghostty_action_s& action) {
   TerminalTab* tab = source != nullptr ? TerminalTab::tabOf(source) : currentTab();
@@ -607,6 +620,12 @@ void MainWindow::dropEvent(QDropEvent* event) {
 
 void MainWindow::connectTab(TerminalTab* tab) {
   disconnect(tab, nullptr, this, nullptr);
+  if (m_inputShared) {
+    tab->setInputScope(TerminalTab::InputScope::Window);
+  } else if (tab->inputScope() == TerminalTab::InputScope::Window) {
+    // The tab comes from another window.
+    tab->setInputScope(TerminalTab::InputScope::Terminal);
+  }
   connect(tab, &TerminalTab::titleChanged, this,
           [this, tab](const QString& title) { updateTabTitle(tab, title); });
   connect(tab, &TerminalTab::colorRoleChanged, this,

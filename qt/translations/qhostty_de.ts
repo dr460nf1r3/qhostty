@@ -357,6 +357,25 @@
     </message>
 </context>
 <context>
+    <name>Layouts</name>
+    <message>
+        <source>Cannot save the layouts</source>
+        <translation>Die Layouts lassen sich nicht speichern</translation>
+    </message>
+    <message>
+        <source>Save Layout…</source>
+        <translation>Layout speichern …</translation>
+    </message>
+    <message>
+        <source>Remove Layout</source>
+        <translation>Layout entfernen</translation>
+    </message>
+    <message>
+        <source>New Tab from Layout</source>
+        <translation>Neuer Tab aus Layout</translation>
+    </message>
+</context>
+<context>
     <name>LinesEditor</name>
     <message>
         <source>One value per line</source>
@@ -403,6 +422,14 @@
     <message>
         <source>Cannot save the presets</source>
         <translation>Die Vorlagen können nicht gespeichert werden</translation>
+    </message>
+    <message>
+        <source>No SSH Hosts</source>
+        <translation>Keine SSH-Hosts</translation>
+    </message>
+    <message>
+        <source>New SSH Tab</source>
+        <translation>Neuer SSH-Tab</translation>
     </message>
 </context>
 <context>
@@ -484,6 +511,17 @@
     <message>
         <source>Other</source>
         <translation>Sonstiges</translation>
+    </message>
+</context>
+<context>
+    <name>ShareMenu</name>
+    <message>
+        <source>Terminal text %1.txt</source>
+        <translation>Terminaltext %1.txt</translation>
+    </message>
+    <message>
+        <source>Share</source>
+        <translation>Teilen</translation>
     </message>
 </context>
 <context>
@@ -665,6 +703,30 @@
         <source>Show in File Manager</source>
         <translation>In Dateiverwaltung anzeigen</translation>
     </message>
+    <message>
+        <source>Type In</source>
+        <translation>Eingabe in</translation>
+    </message>
+    <message>
+        <source>This Terminal</source>
+        <translation>Dieses Terminal</translation>
+    </message>
+    <message>
+        <source>All Splits of This Tab</source>
+        <translation>Alle Teile dieses Tabs</translation>
+    </message>
+    <message>
+        <source>All Tabs of This Window</source>
+        <translation>Alle Tabs dieses Fensters</translation>
+    </message>
+    <message>
+        <source>Font from Desktop</source>
+        <translation>Schrift der Arbeitsfläche</translation>
+    </message>
+    <message>
+        <source>Open at Line %1</source>
+        <translation>In Zeile %1 öffnen</translation>
+    </message>
 </context>
 <context>
     <name>TerminalOverlays</name>
@@ -750,6 +812,14 @@
         <source>Bell</source>
         <translation>Signalton</translation>
     </message>
+    <message>
+        <source>Typing in all splits</source>
+        <translation>Eingabe in allen Teilen</translation>
+    </message>
+    <message>
+        <source>Typing in all tabs</source>
+        <translation>Eingabe in allen Tabs</translation>
+    </message>
 </context>
 <context>
     <name>TextEditor</name>
@@ -805,6 +875,10 @@
         <source>Terminal Presets</source>
         <translation>Terminal-Vorlagen</translation>
     </message>
+    <message>
+        <source>SSH Hosts</source>
+        <translation>SSH-Hosts</translation>
+    </message>
 </context>
 <context>
     <name>qhostty::KeybindEditor</name>
@@ -843,6 +917,25 @@
     <message>
         <source>Default Keybinds (%1)</source>
         <translation>Standard-Tastenkürzel (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>qhostty::LayoutDialog</name>
+    <message>
+        <source>Start these commands again:</source>
+        <translation>Diese Befehle wieder starten:</translation>
+    </message>
+    <message>
+        <source>Save Layout</source>
+        <translation>Layout speichern</translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation>Name:</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Ersetzen</translation>
     </message>
 </context>
 <context>

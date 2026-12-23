@@ -1,18 +1,25 @@
 #include "EmbeddedTabs.h"
 #include "GhosttyApp.h"
+#include "Layouts.h"
 #include "MainWindow.h"
 #include "PresetDialog.h"
 #include "Presets.h"
 #include "TabColors.h"
 #include "TabOverview.h"
 #include "TerminalTab.h"
+#include "TerminalText.h"
 #include "TerminalWidget.h"
 #include "TestSupport.h"
 
+#include <QClipboard>
+#include <QFileInfo>
+#include <QKeyEvent>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMainWindow>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPalette>
 #include <QPointer>
 #include <QPushButton>
@@ -39,6 +46,9 @@ class TabsTest final : public QObject {
   void insertsNewTabs();
   void focusesTabAfterClose();
   void switchesTabsInLastUsedOrder();
+  void sharesInput();
+  void typesInAllTabs();
+  void restoresLayouts();
   void embedsTabs();
   void opensPresets();
 };
@@ -497,6 +507,149 @@ void TabsTest::opensPresets() {
       ->click();
   QCOMPARE(dialog.presets(), presets);
   QVERIFY(qhostty::savePresets({}));
+}
+
+void TabsTest::sharesInput() {
+  using Scope = TerminalTab::InputScope;
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  TerminalTab* tab = window.currentTab();
+  TerminalWidget* first = tab->activeTerminal();
+  TerminalWidget* second =
+      tab->newSplit(first, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  const auto marked = [](const TerminalWidget* terminal) {
+    return !terminal->findChild<QLabel*>(QStringLiteral("qhostty-input"))
+                ->isHidden();
+  };
+  QVERIFY(tab->inputPeers(first).isEmpty());
+  QVERIFY(!marked(second));
+
+  const QList<QAction*> scopes =
+      first
+          ->findChild<QMenu*>(QStringLiteral("qhostty-context-input-menu"))
+          ->actions();
+  QCOMPARE(scopes.size(), 3);
+  scopes.at(1)->trigger();
+  QCOMPARE(tab->inputScope(), Scope::Tab);
+  QCOMPARE(tab->inputPeers(first), QList<TerminalWidget*>{second});
+  QVERIFY(marked(first) && marked(second));
+  TerminalWidget* third =
+      tab->newSplit(second, GHOSTTY_SPLIT_DIRECTION_DOWN);
+  QVERIFY(marked(third));
+  QCOMPARE(tab->inputPeers(third).size(), 2);
+
+  window.addTab();
+  QVERIFY(window.currentTab()
+              ->inputPeers(window.currentTab()->activeTerminal())
+              .isEmpty());
+  window.setInputShared(true);
+  QCOMPARE(tab->inputPeers(first).size(), 3);
+  window.addTab();
+  QCOMPARE(tab->inputPeers(first).size(), 4);
+  window.setInputShared(false);
+  QVERIFY(tab->inputPeers(first).isEmpty());
+  QVERIFY(!marked(first));
+}
+
+void TabsTest::typesInAllTabs() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  const QByteArray cat = "cat";
+  ghostty_surface_config_s config = ghostty_surface_config_new();
+  config.command = cat.constData();
+  MainWindow window(&ghostty, nullptr, &config);
+  window.show();
+  TerminalWidget* first = window.currentTab()->activeTerminal();
+  if (first->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  window.addTab(&config);
+  TerminalWidget* second = window.currentTab()->activeTerminal();
+  QTRY_VERIFY(second->surface() != nullptr);
+  const auto type = [first](int code, quint32 scanCode, const QString& text,
+                            Qt::KeyboardModifiers modifiers = {}) {
+    QKeyEvent press(QEvent::KeyPress, code, modifiers, scanCode, 0, 0,
+                    text);
+    QCoreApplication::sendEvent(first, &press);
+    QKeyEvent release(QEvent::KeyRelease, code, modifiers, scanCode, 0, 0,
+                      text);
+    QCoreApplication::sendEvent(first, &release);
+  };
+  const auto shows = [](const TerminalWidget* terminal, const QString& text) {
+    return qhostty::viewportText(terminal->surface()).contains(text);
+  };
+  type(Qt::Key_J, 44, QStringLiteral("j"));
+  QTRY_VERIFY(shows(first, QStringLiteral("j")));
+  QVERIFY(!shows(second, QStringLiteral("j")));
+
+  window.setInputShared(true);
+  type(Qt::Key_K, 45, QStringLiteral("k"));
+  QTRY_VERIFY(shows(first, QStringLiteral("jk")));
+  QTRY_VERIFY(shows(second, QStringLiteral("k")));
+
+  // This is a shortcut only while text is selected.
+  type(Qt::Key_Left, 113, {}, Qt::ShiftModifier);
+  QTRY_VERIFY(shows(first, QStringLiteral("jk^[[1;2D")));
+  QTRY_VERIFY(shows(second, QStringLiteral("k^[[1;2D")));
+  first->runBindingAction(QStringLiteral("select_all"));
+  type(Qt::Key_Left, 113, {}, Qt::ShiftModifier);
+
+  QGuiApplication::clipboard()->setText(QStringLiteral("pasted"));
+  first->runBindingAction(QStringLiteral("paste_from_clipboard"));
+  QTRY_VERIFY(shows(first, QStringLiteral("jk^[[1;2Dpasted")));
+  QTRY_VERIFY(shows(second, QStringLiteral("k^[[1;2Dpasted")));
+
+  // The answer to the paste question is for all terminals.
+  const auto questions = [](const TerminalWidget* terminal) {
+    return terminal->findChildren<QMessageBox*>().size();
+  };
+  QGuiApplication::clipboard()->setText(QStringLiteral("one\ntwo\n"));
+  first->runBindingAction(QStringLiteral("paste_from_clipboard"));
+  QTRY_COMPARE(questions(first), 1);
+  QCOMPARE(questions(second), 0);
+  first->findChild<QMessageBox*>()->button(QMessageBox::Yes)->click();
+  QTRY_VERIFY(shows(second, QStringLiteral("two")));
+  QCOMPARE(questions(second), 0);
+}
+
+void TabsTest::restoresLayouts() {
+  using qhostty::Layout;
+  const auto restore = qScopeGuard(
+      [before = qhostty::loadLayouts()] { (void)qhostty::saveLayouts(before); });
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  const QTemporaryDir directory;
+  const QByteArray folder =
+      QFileInfo(directory.path()).canonicalFilePath().toUtf8();
+  const QByteArray command = "top -d 5";
+  ghostty_surface_config_s config = ghostty_surface_config_new();
+  config.working_directory = folder.constData();
+  config.command = command.constData();
+  window.addTab(&config);
+  TerminalTab* tab = window.currentTab();
+  tab->setColorRole(qhostty::tabColorRoles().constFirst());
+  tab->newSplit(tab->activeTerminal(), GHOSTTY_SPLIT_DIRECTION_DOWN);
+  QCOMPARE(tab->layoutCommands(), QStringList{QStringLiteral("top -d 5")});
+
+  const QList<Layout> layouts{
+      {QStringLiteral("a"), tab->saveLayout(TerminalTab::Commands::Save)},
+      {QStringLiteral("b"), tab->saveLayout(TerminalTab::Commands::Omit)}};
+  QVERIFY(qhostty::saveLayouts(layouts));
+  QCOMPARE(qhostty::loadLayouts(), layouts);
+
+  window.openTab(qhostty::loadLayouts().constFirst().tab);
+  QVERIFY(window.currentTab() != tab);
+  QCOMPARE(window.currentTab()->terminals().size(), 2);
+  QCOMPARE(window.currentTab()->colorRole(), tab->colorRole());
+  const TerminalWidget* first =
+      window.currentTab()->terminals().constFirst();
+  QCOMPARE(first->currentDirectory(), QString::fromUtf8(folder));
+  QCOMPARE(first->startCommand(), QStringLiteral("top -d 5"));
+
+  window.openTab(layouts.constLast().tab);
+  QVERIFY(window.currentTab()->layoutCommands().isEmpty());
 }
 
 QHOSTTY_TEST_MAIN(TabsTest)

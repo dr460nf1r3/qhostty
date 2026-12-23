@@ -20,6 +20,10 @@ namespace qhostty {
 
 [[nodiscard]] QString processName(int pid);
 
+// The command line that runs in the shell, quoted for a shell. Empty if only
+// the shell runs.
+[[nodiscard]] QString runningCommand(ghostty_surface_t surface);
+
 // The folder of the shell. Also right without the shell integration.
 [[nodiscard]] QString shellDirectory(ghostty_surface_t surface);
 

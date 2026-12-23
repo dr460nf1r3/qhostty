@@ -4,9 +4,11 @@
 #include "FramePresenter.h"
 #include "GhosttyConfig.h"
 #include "Notifications.h"
+#include "TerminalTab.h"
 
 #include <QByteArray>
 #include <QElapsedTimer>
+#include <QList>
 #include <QOpenGLWidget>
 #include <QPoint>
 #include <QPointer>
@@ -19,6 +21,7 @@
 
 class ClipboardBridge;
 class GhosttyApp;
+class ImagePreview;
 class InspectorWindow;
 class OutputMonitor;
 class QDragEnterEvent;
@@ -34,6 +37,7 @@ class QMimeData;
 class QMouseEvent;
 class QResizeEvent;
 class QShowEvent;
+class QTimer;
 class QWheelEvent;
 class TerminalAccessibleText;
 class TerminalContextMenu;
@@ -59,6 +63,10 @@ class TerminalWidget final : public QOpenGLWidget {
   }
   // The folder of the shell now, also without the shell integration.
   [[nodiscard]] QString currentDirectory() const;
+  // The command instead of the shell, or empty.
+  [[nodiscard]] QString startCommand() const {
+    return QString::fromUtf8(m_commandUtf8);
+  }
   // Paste protection asks for confirmation for unsafe text.
   void pasteText(const QString& text);
   // Changes what the terminal starts. Returns false after the start.
@@ -79,6 +87,14 @@ class TerminalWidget final : public QOpenGLWidget {
   // True while Ghostty handles Ctrl+Tab or Ctrl+Shift+Tab.
   [[nodiscard]] bool handlesCtrlTab() const { return m_handlesCtrlTab; }
   [[nodiscard]] bool bellTitle() const { return m_bellTitle; }
+  // Marks the terminal while its input goes to others.
+  void setInputScope(TerminalTab::InputScope scope);
+  // True while a key or an action of the user runs.
+  [[nodiscard]] bool runsUserInput() const { return m_runsUserInput; }
+  // Writes the text to the other terminals that get this input.
+  void shareText(const QString& text);
+  // The same, but each terminal applies its paste protection.
+  void sharePaste(const QString& text);
   void setSplitDimmed(bool dimmed);
   void setSplitCount(int count);
   [[nodiscard]] int splitCount() const { return m_splitCount; }
@@ -173,6 +189,11 @@ class TerminalWidget final : public QOpenGLWidget {
                    const QString& title,
                    const QString& body);
   [[nodiscard]] QString displayName() const;
+  [[nodiscard]] QList<QPointer<TerminalWidget>> inputPeers() const;
+  [[nodiscard]] qhostty::FileLocation fileUnder(const QPoint& position) const;
+  // Ctrl over the path of an image shows a preview.
+  void updateImagePreview(Qt::KeyboardModifiers modifiers);
+  void hideImagePreview();
   [[nodiscard]] TerminalWidget* draggedSurface(const QMimeData& mime) const;
   void showDropZone(const QPointF& position);
   [[nodiscard]] ghostty_action_split_direction_e dropDirection(
@@ -186,6 +207,8 @@ class TerminalWidget final : public QOpenGLWidget {
   TerminalAccessibleText* m_accessibleText;
   OutputMonitor* m_outputMonitor;
   TerminalContextMenu* m_contextMenu;
+  ImagePreview* m_imagePreview;
+  QTimer* m_imagePreviewTimer;
   QPointer<InspectorWindow> m_inspectorWindow;
 
   ghostty_surface_t m_surface = nullptr;
@@ -204,6 +227,9 @@ class TerminalWidget final : public QOpenGLWidget {
 
   bool m_composing = false;
   bool m_handlesCtrlTab = false;
+  bool m_runsUserInput = false;
+  // The key of the last shortcut.
+  uint32_t m_shortcutScanCode = 0;
   QStringList m_keySequence;
   QStringList m_keyTables;
 
