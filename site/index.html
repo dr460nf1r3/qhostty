@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Qhostty: a Qt 6 frontend for the Ghostty terminal</title>
+    <meta
+      name="description"
+      content="Qhostty is a Qt 6 frontend for the Ghostty terminal, written for KDE Plasma."
+    />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="tabs">
+      <span class="name"
+        ><img src="icon.svg" width="24" height="24" alt="" />Qhostty</span
+      >
+      <nav aria-label="Site">
+        <ul>
+          <li><a href="./" aria-current="page">Overview</a></li>
+          <li><a href="setup.html">Setup</a></li>
+          <li><a href="https://github.com/dr460nf1r3/qhostty">GitHub</a></li>
+        </ul>
+      </nav>
+    </header>
+    <div class="layout">
+      <div class="contents">
+        <nav aria-labelledby="contents-title">
+          <p class="title" id="contents-title">On this page</p>
+          <ul>
+            <li><a href="#install">Install</a></li>
+            <li><a href="#features">Features</a></li>
+            <li><a href="#known-issues">Known issues</a></li>
+            <li><a href="#development">Development</a></li>
+          </ul>
+        </nav>
+      </div>
+      <main id="main" tabindex="-1">
+        <h1>A Qt 6 frontend for the Ghostty terminal</h1>
+        <p>
+          Qhostty is written for KDE Plasma. It uses the terminal core, the
+          renderer and the configuration file of
+          <a href="https://ghostty.org/">Ghostty</a>. The windows, tabs, menus
+          and dialogs are Qt widgets, so they follow the style and color scheme
+          set in System Settings. GTK and libadwaita are not needed.
+        </p>
+        <p>Development targets Plasma on Wayland. X11 is supported as well.</p>
+        <div class="note">
+          <p>
+            Qhostty is experimental. It is independent of the Ghostty project
+            and not affiliated with it.
+          </p>
+        </div>
+        <figure>
+          <a href="images/main-window.png"
+            ><img
+              src="images/main-window.png"
+              width="1341"
+              height="831"
+              alt="Qhostty window with two tabs, a blurred background and the open context menu"
+          /></a>
+          <figcaption>
+            Qhostty on KDE Plasma with the context menu of the terminal.
+          </figcaption>
+        </figure>
+        <section aria-labelledby="install">
+          <h2 id="install">Install</h2>
+          <h3 id="arch-linux">Arch Linux</h3>
+          <p>
+            Install the
+            <a href="https://aur.archlinux.org/packages/qhostty"
+              ><code>qhostty</code></a
+            >
+            package for the latest release, or
+            <a href="https://aur.archlinux.org/packages/qhostty-git"
+              ><code>qhostty-git</code></a
+            >
+            for the latest commit. Both are in the AUR, and
+            <a
+              href="https://aur.chaotic.cx/stats/search?search=qhostty&amp;repo=chaotic-aur"
+              >Chaotic-AUR</a
+            >
+            provides them as binary packages. Once
+            <a href="https://aur.chaotic.cx/docs">Chaotic-AUR has been set up</a
+            >, run:
+          </p>
+          <pre tabindex="0"><code>sudo pacman -S qhostty</code></pre>
+          <p>
+            <code>qhostty-git</code> conflicts with the
+            <code>ghostty</code> package, because both install the shell
+            integration, themes and syntax files to the same paths.
+          </p>
+          <h3 id="nix">NixOS and Nix</h3>
+          <p>
+            <a href="https://github.com/chaotic-cx/nyx">Chaotic-Nyx</a> builds
+            the latest commit as <code>qhostty_git</code> and has a binary
+            cache.
+            <a href="https://github.com/chaotic-cx/nyx#readme"
+              >Add Nyx to your flake</a
+            >, then add the package:
+          </p>
+          <pre
+            tabindex="0"
+          ><code>environment.systemPackages = [ pkgs.qhostty_git ];</code></pre>
+          <p>
+            If you use Home Manager, see
+            <a href="setup.html#home-manager">the module of Nyx</a>.
+          </p>
+          <p>
+            To run Qhostty without installing it, use the flake of the
+            repository. This compiles Qhostty from source:
+          </p>
+          <pre
+            tabindex="0"
+          ><code>nix run github:dr460nf1r3/qhostty#qhostty</code></pre>
+          <p>
+            The default package of the flake is the GTK version of Ghostty, so
+            do not leave out <code>#qhostty</code>.
+          </p>
+          <h3 id="other">Other distributions</h3>
+          <p>
+            There are no packages for other distributions. See
+            <a
+              href="https://github.com/dr460nf1r3/qhostty/blob/main/docs/development.md#build"
+              >Build</a
+            >
+            for the dependencies and the build commands.
+          </p>
+        </section>
+        <section aria-labelledby="features">
+          <h2 id="features">Features</h2>
+          <p>
+            Unless noted otherwise, these are in the context menu of the
+            terminal.
+          </p>
+          <h3>Tabs and splits</h3>
+          <dl class="form">
+            <dt>Moving</dt>
+            <dd>
+              You can drag tabs and splits to another position or to another
+              window.
+            </dd>
+            <dt>Tab overview</dt>
+            <dd>It shows a preview of every tab and has a search field.</dd>
+            <dt>Ctrl+Tab</dt>
+            <dd>
+              Goes through the tabs in the order of the tab bar by default. You
+              can switch it to last-used order as in Konsole.
+            </dd>
+            <dt>Undo Close</dt>
+            <dd>
+              Opens a closed tab, split or window again. The programs in it keep
+              running until the time set in <code>undo-timeout</code> has
+              passed, which is 5 seconds by default. Terminals whose program has
+              exited cannot be opened again, and closing the last window quits
+              Qhostty unless <code>quit-after-last-window-closed</code> is
+              <code>false</code>. There is no default shortcut. To add one, bind
+              the <code>undo</code> action:
+              <pre
+                tabindex="0"
+              ><code>undo-timeout = 30s
+keybind = ctrl+shift+z=performable:undo</code></pre>
+            </dd>
+            <dt>New tab</dt>
+            <dd>
+              Can be opened from a preset, a saved layout, a host in
+              <code>~/.ssh/config</code> or a folder from the Places panel of
+              Dolphin.
+            </dd>
+            <dt>Presets</dt>
+            <dd>
+              A name, a command, a folder and a tab color, similar to a profile
+              in Konsole. <code>--preset=NAME</code> uses a preset from the
+              command line.
+            </dd>
+            <dt>Tab title</dt>
+            <dd>
+              Can show the folder, the program, the user or the SSH host instead
+              of the title that the program sets.
+            </dd>
+            <dt>Split headers</dt>
+            <dd>
+              A bar with the title, a zoom button and a close button above each
+              split. Disabled by default.
+            </dd>
+            <dt>Tab color</dt>
+            <dd>
+              Set by hand or with rules for the SSH host, the folder or the root
+              user.
+            </dd>
+            <dt>Type In</dt>
+            <dd>
+              This menu sends the keyboard input to all splits of a tab or to
+              all tabs of a window.
+            </dd>
+            <dt>Session</dt>
+            <dd>
+              Windows, tabs, splits and their folders are restored after logging
+              in again. Programs that were running in them are not started
+              again. The
+              <a href="setup.html#window-state"
+                ><code>window-save-state</code></a
+              >
+              option changes when this happens.
+            </dd>
+          </dl>
+          <h3>Plasma</h3>
+          <dl class="form">
+            <dt>Quick terminal</dt>
+            <dd>Can slide in from any edge of the screen.</dd>
+            <dt>Background</dt>
+            <dd>Can be transparent and blurred.</dd>
+            <dt>KRunner</dt>
+            <dd>
+              Finds open tabs, presets and SSH hosts. This only works while
+              Qhostty is running.
+            </dd>
+            <dt>Taskbar</dt>
+            <dd>
+              The icon shows the progress that a program reports to the
+              terminal.
+            </dd>
+            <dt>Notifications</dt>
+            <dd>
+              Each type has its own entry in System Settings, where you can set
+              the popup and the sound.
+            </dd>
+            <dt>Colors and font</dt>
+            <dd>
+              The terminal can take them from System Settings. Both are disabled
+              by default.
+            </dd>
+            <dt>Activities</dt>
+            <dd>New tabs are opened in a window of the current activity.</dd>
+            <dt>Sleep</dt>
+            <dd>
+              <em>Keep Computer Awake During Commands</em> prevents the computer
+              from going to sleep until the command exits.
+            </dd>
+            <dt>Global Menu</dt>
+            <dd>The menu bar is available to the widget.</dd>
+            <dt>systemd</dt>
+            <dd>
+              Each terminal can run in its own scope. See
+              <code>linux-cgroup</code> in the Ghostty configuration.
+            </dd>
+          </dl>
+          <h3>Files and links</h3>
+          <dl class="form">
+            <dt>Paths</dt>
+            <dd>
+              Right-click a path in the terminal to open it with another
+              application, show it in the file manager or share it.
+            </dd>
+            <dt>Line numbers</dt>
+            <dd>
+              A path such as <code>main.cpp:42:7</code> is opened at that line
+              if the default application for the file is Kate, KWrite, KDevelop,
+              VS Code, Zed or Sublime Text. Other editors open the file without
+              the line.
+            </dd>
+            <dt>Open Link…</dt>
+            <dd>
+              Ctrl+Shift+L lists the web addresses and the existing files on the
+              screen.
+            </dd>
+            <dt>Image preview</dt>
+            <dd>
+              Hold Ctrl over the path of an image. Formats that Qt cannot read need the
+              <code>kio-extras</code> package.
+            </dd>
+            <dt>Dropped files</dt>
+            <dd>
+              A menu asks if you want to paste the path, change to the folder,
+              or copy, move or link the files.
+            </dd>
+            <dt>SSH links</dt>
+            <dd>
+              Qhostty can be the application for <code>ssh://</code> links. It
+              asks before connecting, because any web page can contain such a
+              link.
+            </dd>
+          </dl>
+          <h3>Terminal</h3>
+          <dl class="form">
+            <dt>Output</dt>
+            <dd>Can be saved as text or HTML, or printed.</dd>
+            <dt>Commands</dt>
+            <dd>
+              You can jump to the previous or next command and copy the output
+              of the last command. This requires the shell integration of
+              Ghostty.
+            </dd>
+            <dt>Monitoring</dt>
+            <dd>
+              A tab can notify you when there is output, when there has been no
+              output for a while, or when a command finishes.
+            </dd>
+            <dt>Input and access</dt>
+            <dd>
+              Touchscreens, input methods and screen readers are supported.
+            </dd>
+            <dt>From Ghostty</dt>
+            <dd>
+              The command palette and the terminal inspector are available.
+            </dd>
+            <dt>Languages</dt>
+            <dd>The interface is translated to German.</dd>
+          </dl>
+          <p>
+            Dolphin, Kate and Yakuake can also
+            <a href="setup.html#dolphin-and-kate">use Qhostty</a> as their
+            terminal.
+          </p>
+        </section>
+        <section aria-labelledby="known-issues">
+          <h2 id="known-issues">Known issues</h2>
+          <ul>
+            <li>
+              The title bar is drawn by the desktop. Of the
+              <code>gtk-titlebar*</code> options, only
+              <code>gtk-titlebar-hide-when-maximized</code> has an effect. The
+              Ghostty options for title bar colors and fonts only change the tab
+              bar.
+            </li>
+            <li>
+              There is no secure keyboard entry. On X11, any program can read the
+              keyboard and Qhostty cannot prevent this. On Wayland, the
+              compositor only sends key presses to the focused window.
+            </li>
+            <li>
+              On Wayland, the quick terminal needs a compositor that supports
+              the layer shell protocol, which GNOME does not. There, the quick
+              terminal is a normal window and the compositor decides where to
+              place it.
+            </li>
+          </ul>
+        </section>
+        <section aria-labelledby="development">
+          <h2 id="development">Development</h2>
+          <p>
+            Qhostty is a set of commits on top of Ghostty. It is rebased onto
+            the development branch of Ghostty every day, so it also gets changes
+            that are not part of a Ghostty release.
+          </p>
+          <p>
+            The source is
+            <a href="https://github.com/dr460nf1r3/qhostty">on GitHub</a>. The
+            <a
+              href="https://github.com/dr460nf1r3/qhostty/blob/main/docs/development.md"
+              >development guide</a
+            >
+            describes the build, the optional KDE libraries, the tests and how
+            to add a translation.
+          </p>
+        </section>
+      </main>
+    </div>
+    <footer>
+      <p>
+        Qhostty is an independent project and is not affiliated with the Ghostty
+        project. It is available under the
+        <a href="https://github.com/dr460nf1r3/qhostty/blob/main/LICENSE"
+          >MIT license</a
+        >.
+      </p>
+    </footer>
+  </body>
+</html>

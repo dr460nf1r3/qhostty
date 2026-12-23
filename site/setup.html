@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Setup - Qhostty</title>
+    <meta
+      name="description"
+      content="Configure Qhostty, use it in Dolphin, Kate and Yakuake, and run it as a systemd user service."
+    />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="tabs">
+      <span class="name"
+        ><img src="icon.svg" width="24" height="24" alt="" />Qhostty</span
+      >
+      <nav aria-label="Site">
+        <ul>
+          <li><a href="./">Overview</a></li>
+          <li><a href="setup.html" aria-current="page">Setup</a></li>
+          <li><a href="https://github.com/dr460nf1r3/qhostty">GitHub</a></li>
+        </ul>
+      </nav>
+    </header>
+    <div class="layout">
+      <div class="contents">
+        <nav aria-labelledby="contents-title">
+          <p class="title" id="contents-title">On this page</p>
+          <ul>
+            <li><a href="#configuration">Configuration</a></li>
+            <li><a href="#default-terminal">Default terminal</a></li>
+            <li><a href="#commands">Commands and shortcuts</a></li>
+            <li><a href="#window-state">Restore windows</a></li>
+            <li><a href="#dolphin-and-kate">Dolphin, Kate and Yakuake</a></li>
+            <li><a href="#background-service">Background service</a></li>
+            <li><a href="#home-manager">Home Manager</a></li>
+          </ul>
+        </nav>
+      </div>
+      <main id="main" tabindex="-1">
+        <h1>Setup</h1>
+        <p>
+          These steps assume that Qhostty is <a href="./#install">installed</a>.
+          All of them are optional.
+        </p>
+        <section aria-labelledby="configuration">
+          <h2 id="configuration">Configuration</h2>
+          <p>
+            Qhostty reads the configuration of Ghostty from
+            <code>~/.config/ghostty/config.ghostty</code>, or from
+            <code>~/.config/ghostty/config</code> if that file does not exist.
+            If you already use Ghostty, there is nothing to migrate.
+          </p>
+          <p>
+            To change an option, edit the file or right-click in the terminal
+            and select <em>Settings…</em>. The settings window keeps
+            the comments and the order of the file, and checks the result before
+            saving it.
+          </p>
+          <p>
+            The page <em>Colors and Theme</em> has a list of shaders for
+            <code>custom-shader</code>. They come from
+            <a href="https://github.com/hackrdotsh/ghostty-shaders">ghostty-shaders</a>
+            and are not part of Qhostty, because many of them do not have a free
+            license. Qhostty downloads a shader from GitHub when you select it,
+            and saves it to <code>~/.config/ghostty/shaders</code>. You can also
+            enter the path of any other shader.
+          </p>
+          <figure>
+            <a href="images/settings.png"
+              ><img
+                src="images/settings.png"
+                width="1206"
+                height="896"
+                loading="lazy"
+                alt="Settings window of Qhostty with the Colors and Theme page"
+            /></a>
+            <figcaption>
+              The Colors and Theme page of the settings window.
+            </figcaption>
+          </figure>
+        </section>
+        <section aria-labelledby="default-terminal">
+          <h2 id="default-terminal">Default terminal</h2>
+          <p>
+            To make Dolphin and other KDE applications open Qhostty as the
+            terminal, select it in
+            <em
+              >System Settings &gt; Default Applications &gt; Terminal
+              emulator</em
+            >.
+          </p>
+        </section>
+        <section aria-labelledby="commands">
+          <h2 id="commands">Commands and shortcuts</h2>
+          <p>
+            The following commands control an instance that is already running:
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Command</th>
+                <th scope="col">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>qhostty +new-window</code></td>
+                <td>Open a window</td>
+              </tr>
+              <tr>
+                <td><code>qhostty +new-tab</code></td>
+                <td>Open a tab</td>
+              </tr>
+              <tr>
+                <td><code>qhostty +toggle-quick-terminal</code></td>
+                <td>Show or hide the quick terminal</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            The options of Ghostty can be added to the first three commands.
+            They only apply to the new window, tab or split, and to the tabs and
+            splits that are opened from it. They are kept when the configuration
+            is reloaded:
+          </p>
+          <pre><code>qhostty +new-window --theme="Catppuccin Latte" --font-size=16</code></pre>
+          <p>
+            Options for the whole application, such as
+            <code>quit-after-last-window-closed</code> or a
+            <code>global:</code> keybind, have no effect there.
+          </p>
+          <p>
+            Qhostty does not look for new versions by itself.
+            <em>Check for Updates</em> in the <em>About Qhostty</em> window and
+            in the command palette asks GitHub for the latest release and shows
+            a link to it. The update itself is left to the package manager.
+          </p>
+          <p>
+            The default keybinds are those of Ghostty, with the following
+            exceptions, which follow Konsole or avoid the shortcuts of Plasma:
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Shortcut</th>
+                <th scope="col">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>F11</td>
+                <td>Toggle fullscreen</td>
+              </tr>
+              <tr>
+                <td>Ctrl+Shift+,</td>
+                <td>Open the settings</td>
+              </tr>
+              <tr>
+                <td>Ctrl+Alt+Shift+,</td>
+                <td>Reload the configuration</td>
+              </tr>
+              <tr>
+                <td>Ctrl+( and Ctrl+)</td>
+                <td>Split to the right or down</td>
+              </tr>
+              <tr>
+                <td>Ctrl+Alt+Shift+arrow keys</td>
+                <td>Resize the split</td>
+              </tr>
+              <tr>
+                <td>F3 and Shift+F3</td>
+                <td>Go to the next or previous search result</td>
+              </tr>
+              <tr>
+                <td>Ctrl+Shift+L</td>
+                <td>List the links on the screen</td>
+              </tr>
+            </tbody>
+          </table>
+          <figure>
+            <a href="images/settings-keyboard.png"
+              ><img
+                src="images/settings-keyboard.png"
+                width="1193"
+                height="872"
+                loading="lazy"
+                alt="Settings window of Qhostty with the Keyboard and Mouse page"
+            /></a>
+            <figcaption>
+              The Keyboard and Mouse page of the settings window.
+            </figcaption>
+          </figure>
+          <p>
+            Ctrl+Enter is sent to the program in the terminal. To toggle
+            fullscreen with it as in Ghostty, add
+            <code>keybind = ctrl+enter=toggle_fullscreen</code> to the
+            configuration. <code>qhostty +list-keybinds</code> prints all
+            keybinds.
+          </p>
+          <p>
+            For a shortcut that works while another application has the focus,
+            add the <code>global:</code> prefix to a keybind in the Ghostty
+            configuration. Plasma may ask you to approve the shortcut.
+          </p>
+        </section>
+        <section aria-labelledby="window-state">
+          <h2 id="window-state">Restore windows</h2>
+          <p>
+            Windows, tabs, splits and their folders are restored after logging
+            in again. Programs that were running in them are not started again.
+          </p>
+          <p>
+            Set <code>window-save-state</code> to <code>always</code> to restore
+            them each time Qhostty is started, or to <code>never</code> to
+            disable this.
+          </p>
+        </section>
+        <section aria-labelledby="dolphin-and-kate">
+          <h2 id="dolphin-and-kate">Dolphin, Kate and Yakuake</h2>
+          <p>
+            Dolphin and Kate load their terminal panel from a Konsole plugin
+            with a fixed name, and Yakuake loads its terminals from the same
+            plugin. Qhostty installs a plugin with this name to a separate
+            directory, so it does not replace the one from Konsole. To use it,
+            create <code>~/.config/plasma-workspace/env/qhostty.sh</code> with
+            the following content:
+          </p>
+          <pre
+            tabindex="0"
+          ><code>export QT_PLUGIN_PATH="/usr/lib/qhostty/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"</code></pre>
+          <p>
+            Then log out and log in again, as Plasma only reads this directory
+            when the session starts. <code>/usr/lib</code> is the library
+            directory on Arch Linux and may be different on your system. On NixOS, the directory is <code>/run/current-system/sw/lib/qhostty/plugins</code> if the package is in <code>environment.systemPackages</code>.
+          </p>
+          <p>
+            If the application still shows Konsole, run
+            <code>echo $QT_PLUGIN_PATH</code> in its terminal. If the output
+            does not contain the directory, the script was not read.
+          </p>
+          <p>
+            The terminals use the Ghostty configuration, including
+            <code>background-opacity</code> and <code>background-blur</code>.
+            New windows and the settings are opened in Qhostty itself.
+          </p>
+          <p>
+            In Yakuake, the size and position of the window and the shortcuts
+            for its tabs and splits are set in Yakuake. The profiles of Konsole
+            have no effect.
+          </p>
+        </section>
+        <section aria-labelledby="background-service">
+          <h2 id="background-service">Background service</h2>
+          <p>
+            Qhostty can run as a systemd user service. The service starts
+            without a window, so a new window does not have to wait for the
+            application to start:
+          </p>
+          <pre
+            tabindex="0"
+          ><code>systemctl --user enable --now app-io.github.dr460nf1r3.qhostty.service</code></pre>
+          <p>
+            By default, Qhostty quits when the last window is closed. Set
+            <code>quit-after-last-window-closed = false</code> to keep it
+            running.
+          </p>
+          <p>
+            On NixOS without the Home Manager module, add the package to
+            <code>systemd.packages</code> and
+            <code>services.dbus.packages</code>, otherwise systemd and D-Bus
+            will not find the service.
+          </p>
+        </section>
+        <section aria-labelledby="home-manager">
+          <h2 id="home-manager">Home Manager</h2>
+          <p>
+            Chaotic-Nyx provides a
+            <a
+              href="https://github.com/chaotic-cx/nyx/blob/main/modules/home-manager/qhostty.nix"
+              >module</a
+            >
+            for Home Manager. It installs the package, writes the configuration
+            and themes, and enables the shell integration and the
+            <a href="#background-service">background service</a>:
+          </p>
+          <pre tabindex="0"><code>chaotic.qhostty = {
+  enable = true;
+  settings = {
+    theme = "catppuccin-mocha";
+    font-size = 10;
+  };
+};</code></pre>
+          <p>
+            The module cannot be used together with
+            <code>programs.ghostty</code>, since both write
+            <code>ghostty/config</code>.
+          </p>
+        </section>
+      </main>
+    </div>
+    <footer>
+      <p>
+        Qhostty is an independent project and is not affiliated with the Ghostty
+        project. It is available under the
+        <a href="https://github.com/dr460nf1r3/qhostty/blob/main/LICENSE"
+          >MIT license</a
+        >.
+      </p>
+    </footer>
+  </body>
+</html>

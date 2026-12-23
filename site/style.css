@@ -1,0 +1,368 @@
+/* Colors follow the Breeze Light and Breeze Dark schemes of KDE Plasma. */
+:root {
+  color-scheme: light dark;
+  --window: #eff0f1;
+  --view: #ffffff;
+  --header: #dee0e2;
+  --text: #232629;
+  --muted: #555b61;
+  --line: #c5c8ca;
+  --link: #1a6796;
+  --accent: #3daee9;
+  --selection: #cfe6f4;
+  --note: #e3f0f8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --window: #202326;
+    --view: #141618;
+    --header: #292c30;
+    --text: #fcfcfc;
+    --muted: #a9b1b8;
+    --line: #42474c;
+    --link: #5cbcf0;
+    --selection: #1e4258;
+    --note: #1b2c37;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: 1.5rem;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--view);
+  color: var(--text);
+  font-family: "Noto Sans", system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+a {
+  color: var(--link);
+  text-underline-offset: 0.15em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.skip {
+  position: absolute;
+  left: -100vw;
+}
+
+.skip:focus {
+  left: 0.5rem;
+  top: 0.5rem;
+  z-index: 1;
+  padding: 0.5rem 1rem;
+  background: var(--view);
+}
+
+/* The page navigation looks like the tab bar of a Breeze window. */
+.tabs {
+  display: flex;
+  align-items: flex-end;
+  padding: 0.5rem 1.5rem 0;
+  background: var(--header);
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs .name {
+  margin-right: 1.5rem;
+  padding: 0.5rem 0;
+  font-weight: 700;
+}
+
+.tabs .name img {
+  margin-right: 0.5rem;
+  vertical-align: middle;
+}
+
+.tabs ul {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tabs a {
+  display: block;
+  padding: 0.5rem 1rem;
+  border: 1px solid transparent;
+  border-top-width: 3px;
+  border-bottom: 0;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.tabs a:focus-visible {
+  outline-offset: -5px;
+}
+
+.tabs a:hover {
+  border-top-color: var(--line);
+}
+
+.tabs a[aria-current] {
+  margin-bottom: -1px;
+  padding-bottom: calc(0.5rem + 1px);
+  background: var(--view);
+  border-color: var(--accent) var(--line) transparent;
+  border-radius: 3px 3px 0 0;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+}
+
+.contents {
+  background: var(--window);
+  border-right: 1px solid var(--line);
+}
+
+.contents nav {
+  position: sticky;
+  top: 0;
+  padding: 1.5rem 0.75rem;
+}
+
+.contents ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contents a {
+  display: block;
+  padding: 0.35rem 0.75rem;
+  border-radius: 3px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.contents a:hover {
+  background: var(--selection);
+}
+
+.contents .title {
+  margin: 0 0 0.25rem;
+  padding: 0 0.75rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+main {
+  width: 100%;
+  max-width: 60rem;
+  padding: 2rem 3rem 3rem;
+}
+
+main > p,
+main > ul,
+section > p,
+section > ul {
+  max-width: 44rem;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+h1 {
+  margin: 0 0 1rem;
+  font-size: 2rem;
+}
+
+h2 {
+  margin: 3rem 0 1rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 1.5rem;
+}
+
+h3 {
+  margin: 2rem 0 0.75rem;
+  font-size: 1.125rem;
+}
+
+main li + li {
+  margin-top: 0.4rem;
+}
+
+code {
+  font-family: Hack, "Noto Sans Mono", ui-monospace, monospace;
+  font-size: 0.9em;
+  overflow-wrap: break-word;
+}
+
+:not(pre) > code {
+  padding: 0.1em 0.3em;
+  background: var(--window);
+  border-radius: 3px;
+}
+
+pre {
+  max-width: 52rem;
+  overflow-x: auto;
+  padding: 0.75rem 1rem;
+  background: var(--window);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  line-height: 1.5;
+}
+
+.note {
+  max-width: 44rem;
+  margin: 1.5rem 0;
+  padding: 0.75rem 1rem;
+  background: var(--note);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+}
+
+.note p {
+  margin: 0;
+}
+
+figure {
+  margin: 1.5rem 0;
+}
+
+figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 3px;
+}
+
+figcaption {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* Label and value columns, as in the forms of System Settings. */
+.form {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 0.75rem 1.25rem;
+  max-width: 52rem;
+  margin: 1rem 0;
+}
+
+.form dt {
+  color: var(--muted);
+  text-align: right;
+}
+
+.form dt::after {
+  content: ":";
+}
+
+.form dd {
+  margin: 0;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.5rem 1.5rem 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+footer {
+  padding: 1.5rem;
+  background: var(--window);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+footer p {
+  max-width: 60rem;
+  margin: 0;
+}
+
+@media (max-width: 52rem) {
+  .tabs {
+    padding: 0.5rem 1rem 0;
+  }
+
+  .tabs .name {
+    margin-right: 0.75rem;
+  }
+
+  .tabs a {
+    padding-right: 0.65rem;
+    padding-left: 0.65rem;
+  }
+
+  .layout {
+    display: block;
+  }
+
+  .contents {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .contents nav {
+    position: static;
+    padding: 0.75rem 0.35rem;
+  }
+
+  .contents ul {
+    columns: 2;
+    column-gap: 0;
+  }
+
+  .contents .title {
+    padding: 0 0.65rem;
+  }
+
+  .contents a {
+    padding: 0.4rem 0.65rem;
+  }
+
+  main {
+    padding: 1.5rem 1rem 2rem;
+  }
+
+  .form {
+    display: block;
+  }
+
+  .form dt {
+    margin-top: 1rem;
+    text-align: left;
+  }
+
+  footer {
+    padding: 1.5rem 1rem;
+  }
+}
