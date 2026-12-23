@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QElapsedTimer>
 #include <QOpenGLWidget>
 #include <QPoint>
 #include <QRect>
@@ -147,6 +148,9 @@ class TerminalWidget final : public QOpenGLWidget {
   void applyMouseCursor();
   void updateMouseCursor();
   void scheduleSurfaceFocus(bool focused);
+  // gtk-horizontal-tab-scroll: a horizontal touchpad scroll switches tabs.
+  [[nodiscard]] bool switchesTabsByScroll() const;
+  void scrollTabs(QPoint delta);
   void setupContextMenu();
   void showSearch(const char* needle);
   void updateSearchCount();
@@ -237,6 +241,8 @@ class TerminalWidget final : public QOpenGLWidget {
   QPoint m_contextMenuPosition;
   bool m_contextMenuPending = false;
   int m_zoomDelta = 0;
+  int m_tabScrollDelta = 0;
+  QElapsedTimer m_tabScrollTime;
   bool m_handlesCtrlTab = false;
   QStringList m_keySequence;
   QStringList m_keyTables;
