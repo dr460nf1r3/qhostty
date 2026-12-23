@@ -37,6 +37,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 MainWindow::MainWindow(GhosttyApp* app,
                        QWidget* parent,
@@ -639,6 +640,9 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
   switch (event->type()) {
     case QEvent::MouseButtonPress: {
       auto* mouse = static_cast<QMouseEvent*>(event);
+      if (mouse->button() == Qt::MiddleButton) {
+        m_middleClickedTab = m_tabBar->tabAt(mouse->position().toPoint());
+      }
       m_tabDragIndex = mouse->button() == Qt::LeftButton
                            ? m_tabBar->tabAt(mouse->position().toPoint())
                            : -1;
@@ -665,9 +669,31 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
       }
       break;
     }
-    case QEvent::MouseButtonRelease:
+    case QEvent::MouseButtonRelease: {
+      auto* mouse = static_cast<QMouseEvent*>(event);
       m_tabDragIndex = -1;
+      if (mouse->button() == Qt::MiddleButton) {
+        const int index = std::exchange(m_middleClickedTab, -1);
+        if (index >= 0 &&
+            index == m_tabBar->tabAt(mouse->position().toPoint())) {
+          closeTab(index);
+          return true;
+        }
+      }
       break;
+    }
+    case QEvent::MouseButtonDblClick: {
+      auto* mouse = static_cast<QMouseEvent*>(event);
+      if (mouse->button() == Qt::LeftButton &&
+          m_tabBar->tabAt(mouse->position().toPoint()) < 0 &&
+          currentTab() != nullptr &&
+          currentTab()->activeTerminal() != nullptr) {
+        currentTab()->activeTerminal()->runBindingAction(
+            QStringLiteral("new_tab"));
+        return true;
+      }
+      break;
+    }
     default:
       break;
   }

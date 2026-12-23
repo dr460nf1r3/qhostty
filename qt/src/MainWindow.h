@@ -112,6 +112,7 @@ class MainWindow final : public QMainWindow {
   QString m_titleOverride;
   QPoint m_tabDragStart;
   int m_tabDragIndex = -1;
+  int m_middleClickedTab = -1;
   QLabel* m_toast = nullptr;
   QTimer* m_toastTimer = nullptr;
   bool m_backgroundBlur = false;
