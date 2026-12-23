@@ -93,6 +93,7 @@ class WindowActionsTest final : public QObject {
   void endsZoomOnNavigation();
   void keepsZoomOnNavigationWhenConfigured();
   void colorsTabs();
+  void colorsTabsWithOutputAlerts();
   void routesTerminalStateActions();
   void calculatesQuickTerminalGeometry();
   void enumeratesGlobalBindings();
@@ -815,6 +816,26 @@ void WindowActionsTest::colorsTabs() {
   QVERIFY(!tabBar->tabIcon(0).isNull());
   tab->setColorRole(QString());
   QVERIFY(tabBar->tabIcon(0).isNull());
+}
+
+void WindowActionsTest::colorsTabsWithOutputAlerts() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
+  TerminalTab* first = window.currentTab();
+  window.addTab();
+  QCOMPARE(tabBar->currentIndex(), 1);
+
+  QVERIFY(qhostty::tabAlertColor().isValid());
+  emit first->activeTerminal()->outputAlerted();
+  QCOMPARE(tabBar->tabTextColor(0), qhostty::tabAlertColor());
+  emit window.currentTab()->activeTerminal()->outputAlerted();
+  QVERIFY(!tabBar->tabTextColor(1).isValid());
+
+  tabBar->setCurrentIndex(0);
+  QVERIFY(!tabBar->tabTextColor(0).isValid());
 }
 
 int main(int argc, char** argv) {

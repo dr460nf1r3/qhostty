@@ -19,4 +19,7 @@ struct TabColorRole {
 // The current color of the role, or an invalid color for an unknown role.
 [[nodiscard]] QColor tabColor(const QString& id);
 
+// The title color of a background tab with an activity or silence alert.
+[[nodiscard]] QColor tabAlertColor();
+
 }  // namespace qhostty

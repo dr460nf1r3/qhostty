@@ -96,6 +96,8 @@ class TerminalWidget final : public QOpenGLWidget {
   void closeRequested(TerminalWidget* widget);
   void configChanged(ghostty_config_t config);
   void bellChanged();
+  // The activity or silence monitor reported something.
+  void outputAlerted();
   void surfaceClosing();
   void dragRequested();
 
