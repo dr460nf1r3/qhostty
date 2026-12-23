@@ -146,6 +146,7 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
     m_imagePreview->show(fileUnder(mapFromGlobal(position)).path, position);
   });
 
+  m_overlays->setScrollbarEnabled(showsScrollbar());
   connectTouchInput();
   connectSearchBar();
   connect(m_overlays, &TerminalOverlays::dragStarted, this,
@@ -259,12 +260,15 @@ std::optional<bool> TerminalWidget::handleAction(
       return true;
     case GHOSTTY_ACTION_SIZE_LIMIT: {
       const qreal scale = (std::max)(1.0, devicePixelRatioF());
-      setMinimumSize(qCeil(action.action.size_limit.min_width / scale),
-                     qCeil(action.action.size_limit.min_height / scale));
+      const int extraWidth = contentsMargins().right();
+      setMinimumSize(
+          qCeil(action.action.size_limit.min_width / scale) + extraWidth,
+          qCeil(action.action.size_limit.min_height / scale));
       if (action.action.size_limit.max_width > 0 &&
           action.action.size_limit.max_height > 0) {
-        setMaximumSize(qFloor(action.action.size_limit.max_width / scale),
-                       qFloor(action.action.size_limit.max_height / scale));
+        setMaximumSize(
+            qFloor(action.action.size_limit.max_width / scale) + extraWidth,
+            qFloor(action.action.size_limit.max_height / scale));
       }
       return true;
     }
@@ -273,7 +277,8 @@ std::optional<bool> TerminalWidget::handleAction(
           owner != nullptr &&
           m_config.context == GHOSTTY_SURFACE_CONTEXT_WINDOW) {
         owner->applyInitialSize(
-            {static_cast<int>(action.action.initial_size.width),
+            {static_cast<int>(action.action.initial_size.width) +
+                 contentsMargins().right(),
              static_cast<int>(action.action.initial_size.height)});
       }
       return true;
@@ -355,9 +360,7 @@ std::optional<bool> TerminalWidget::handleAction(
     case GHOSTTY_ACTION_CONFIG_CHANGE:
       return applyConfig(action.action.config_change.config);
     case GHOSTTY_ACTION_SCROLLBAR:
-      if (showsScrollbar()) {
-        m_overlays->setScrollbar(action.action.scrollbar);
-      }
+      m_overlays->setScrollbar(action.action.scrollbar);
       return true;
     case GHOSTTY_ACTION_PROGRESS_REPORT:
       if (showsProgress()) {
@@ -402,9 +405,7 @@ bool TerminalWidget::applyConfig(ghostty_config_t config) {
   if (!showsProgress()) {
     m_overlays->clearProgress();
   }
-  if (!showsScrollbar()) {
-    m_overlays->hideScrollbar();
-  }
+  m_overlays->setScrollbarEnabled(showsScrollbar());
   emit configChanged(this->config());
   return true;
 }
@@ -970,7 +971,9 @@ bool TerminalWidget::event(QEvent* event) {
     default:
       break;
   }
-  if (event->type() == QEvent::DevicePixelRatioChange && m_surface != nullptr) {
+  // The scrollbar changes the contents margins.
+  if (event->type() == QEvent::DevicePixelRatioChange ||
+      event->type() == QEvent::ContentsRectChange) {
     syncSurfaceMetrics();
   }
   if (event->type() == QEvent::ShortcutOverride) {
@@ -1104,7 +1107,7 @@ void TerminalWidget::syncSurfaceMetrics() {
 
   const qreal scale = (std::max)(1.0, devicePixelRatioF());
   ghostty_surface_set_content_scale(m_surface, scale, scale);
-  ghostty_surface_set_size(m_surface, qRound(width() * scale),
+  ghostty_surface_set_size(m_surface, qRound(contentsRect().width() * scale),
                            qRound(height() * scale));
 }
 
@@ -1433,7 +1436,7 @@ void TerminalWidget::alertOutput(Notifications::Event event,
 qhostty::FileLocation TerminalWidget::fileUnder(const QPoint& position) const {
   const std::optional<qhostty::CellGrid> cells =
       qhostty::CellGrid::of(m_surface, devicePixelRatioF());
-  if (!cells || !rect().contains(position)) {
+  if (!cells || !contentsRect().contains(position)) {
     return {};
   }
   const double column = (position.x() - cells->left) / cells->cellWidth;

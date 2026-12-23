@@ -137,7 +137,8 @@ void TerminalOverlays::layout() {
   m_bellBorder->setGeometry(area);
 
   const int scrollWidth =
-      m_scrollBar->isHidden() ? 0 : m_scrollBar->sizeHint().width();
+      m_scrollbarEnabled ? m_scrollBar->sizeHint().width() : 0;
+  m_terminal->setContentsMargins(0, 0, scrollWidth, 0);
   const int width = (std::max)(0, area.width() - scrollWidth);
   m_scrollBar->setGeometry(width, 0, scrollWidth, area.height());
   m_scrollBar->raise();
@@ -261,9 +262,10 @@ void TerminalOverlays::showGridSize(const ghostty_surface_size_s& size,
 
   const QByteArrayView where =
       qhostty::configText(config, "resize-overlay-position");
+  const int width = m_terminal->contentsRect().width();
   const int left = margin;
-  const int right = m_terminal->width() - m_gridSize->width() - margin;
-  const int centerX = (m_terminal->width() - m_gridSize->width()) / 2;
+  const int right = width - m_gridSize->width() - margin;
+  const int centerX = (width - m_gridSize->width()) / 2;
   const int top = margin;
   const int bottom = m_terminal->height() - m_gridSize->height() - margin;
   const int centerY = (m_terminal->height() - m_gridSize->height()) / 2;
@@ -356,22 +358,21 @@ void TerminalOverlays::setScrollbar(
   m_scrollBar->setRange(0, static_cast<int>(displayMaximum));
   m_scrollBar->setPageStep(pageStep);
   m_scrollBar->setValue(displayValue);
-  // The layout changes only when the scrollbar appears or disappears.
-  if (const bool visible = m_lastRow > 0; visible == m_scrollBar->isHidden()) {
-    m_scrollBar->setVisible(visible);
-    layout();
-  }
+  m_scrollBar->setVisible(m_scrollbarEnabled && m_lastRow > 0);
 }
 
-void TerminalOverlays::hideScrollbar() {
-  m_lastRow = 0;
-  m_scrollBar->hide();
+void TerminalOverlays::setScrollbarEnabled(bool enabled) {
+  m_scrollbarEnabled = enabled;
+  m_scrollBar->setVisible(m_scrollbarEnabled && m_lastRow > 0);
   layout();
 }
 
 bool TerminalOverlays::eventFilter(QObject* watched, QEvent* event) {
   if (watched == m_terminal && event->type() == QEvent::PaletteChange) {
     updateColors();
+  } else if (watched == m_terminal && event->type() == QEvent::StyleChange) {
+    // The width of the scrollbar depends on the style.
+    layout();
   } else if (watched == m_searchBar && event->type() == QEvent::LayoutRequest) {
     // The match count changes the width.
     layout();

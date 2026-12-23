@@ -130,6 +130,11 @@ void FramePresenter::paint(unsigned int framebuffer, QSize size) {
   gl->glBlitFramebuffer(0, 0, width, height, 0, size.height(), width,
                         size.height() - height, GL_COLOR_BUFFER_BIT,
                         GL_NEAREST);
+  if (width < size.width()) {
+    gl->glBlitFramebuffer(width - 1, 0, width, height, width, size.height(),
+                          size.width(), size.height() - height,
+                          GL_COLOR_BUFFER_BIT, GL_NEAREST);
+  }
   gl->glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
 }
 
