@@ -301,6 +301,42 @@ bool TerminalTab::closeSurface(TerminalWidget* surface) {
   return true;
 }
 
+std::optional<bool> TerminalTab::handleAction(TerminalWidget* source,
+                                              const ghostty_action_s& action) {
+  switch (action.tag) {
+    case GHOSTTY_ACTION_NEW_SPLIT:
+      return newSplit(source, action.action.new_split) != nullptr;
+    case GHOSTTY_ACTION_GOTO_SPLIT:
+      return focusSplit(action.action.goto_split);
+    case GHOSTTY_ACTION_RESIZE_SPLIT:
+      return resizeSplit(action.action.resize_split);
+    case GHOSTTY_ACTION_EQUALIZE_SPLITS:
+      equalizeSplits();
+      return true;
+    case GHOSTTY_ACTION_TOGGLE_SPLIT_ZOOM:
+      toggleZoom();
+      return true;
+    default:
+      return std::nullopt;
+  }
+}
+
+int TerminalTab::targetIndex(int value, int current, int count) {
+  if (count == 0) {
+    return -1;
+  }
+  switch (value) {
+    case GHOSTTY_GOTO_TAB_PREVIOUS:
+      return (current - 1 + count) % count;
+    case GHOSTTY_GOTO_TAB_NEXT:
+      return (current + 1) % count;
+    case GHOSTTY_GOTO_TAB_LAST:
+      return count - 1;
+    default:
+      return value <= 0 ? -1 : std::min(value, count) - 1;
+  }
+}
+
 TerminalTab* TerminalTab::tabOf(const QWidget* widget) {
   for (QWidget* parent = widget != nullptr ? widget->parentWidget() : nullptr;
        parent != nullptr; parent = parent->parentWidget()) {
@@ -494,6 +530,12 @@ void TerminalTab::connectTerminal(TerminalWidget* terminal) {
           &TerminalTab::configChanged);
   connect(terminal, &TerminalWidget::newTabRequested, this,
           [this, terminal]() { emit newTabRequested(terminal); });
+  connect(terminal, &TerminalWidget::workingDirectoryChanged, this,
+          [this, terminal](const QString& directory) {
+            if (terminal == m_active) {
+              emit workingDirectoryChanged(directory);
+            }
+          });
   connect(terminal, &TerminalWidget::dragRequested, this,
           [this, terminal]() { startDrag(terminal); });
 }
@@ -503,6 +545,7 @@ void TerminalTab::setActive(TerminalWidget* terminal) {
     return;
   }
   m_active = terminal;
+  setFocusProxy(terminal);
   updateZoomVisibility();
   updateSplitState();
   emit titleChanged(title());

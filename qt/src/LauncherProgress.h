@@ -11,7 +11,8 @@ class LauncherProgress final : public QObject {
   Q_OBJECT
 
  public:
-  using QObject::QObject;
+  // A host application has its own progress.
+  LauncherProgress(bool enabled, QObject* parent);
   ~LauncherProgress() override;
 
   // The percentage of a terminal, or nothing to remove it.
@@ -22,6 +23,7 @@ class LauncherProgress final : public QObject {
  private:
   void send();
 
+  const bool m_enabled;
   QHash<const void*, int> m_percent;
   std::optional<double> m_sent;
 };

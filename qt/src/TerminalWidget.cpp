@@ -3,6 +3,7 @@
 #include "ClipboardPreview.h"
 #include "DragMime.h"
 #include "DropText.h"
+#include "EmbeddedTabs.h"
 #include "GhosttyApp.h"
 #include "InputCoordinates.h"
 #include "InspectorWindow.h"
@@ -61,12 +62,16 @@
 #include <cstring>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 TerminalWidget::TerminalWidget(GhosttyApp* app,
                                QWidget* parent,
                                const ghostty_surface_config_s* baseConfig)
     : QOpenGLWidget(parent), m_app(app) {
+  if (app->isEmbedded()) {
+    setFormat(surfaceFormat());
+  }
   setObjectName(QStringLiteral("qhostty-terminal"));
   setFocusPolicy(Qt::StrongFocus);
   setMouseTracking(true);
@@ -308,29 +313,39 @@ void TerminalWidget::setupContextMenu() {
 
   QMenu* tabMenu = m_contextMenu->addMenu(tr("Tab"));
   tabMenu->setObjectName(QStringLiteral("qhostty-context-tab-menu"));
-  addBindingAction(tabMenu, tr("Change Tab Title…"),
-                   QStringLiteral("prompt_tab_title"));
+  // Some actions need a window of Qhostty.
+  const bool standalone = !m_app->isEmbedded();
+  if (standalone) {
+    addBindingAction(tabMenu, tr("Change Tab Title…"),
+                     QStringLiteral("prompt_tab_title"));
+  }
   addBindingAction(tabMenu, tr("New Tab"), QStringLiteral("new_tab"));
-  qhostty::addPresetMenu(tabMenu, this);
+  if (standalone) {
+    qhostty::addPresetMenu(tabMenu, this);
+  }
   addBindingAction(tabMenu, tr("Close Tab"), QStringLiteral("close_tab"));
-  addBindingAction(tabMenu, tr("Tab Overview"),
-                   QStringLiteral("toggle_tab_overview"));
-  tabMenu->addSeparator();
-  QAction* lastUsed =
-      tabMenu->addAction(tr("Ctrl+Tab Switches in Last-Used Order"));
-  lastUsed->setObjectName(QStringLiteral("qhostty-last-used-tab-order"));
-  lastUsed->setCheckable(true);
-  connect(lastUsed, &QAction::triggered, this,
-          [](bool checked) { GhosttyApp::setLastUsedTabOrder(checked); });
-  connect(tabMenu, &QMenu::aboutToShow, lastUsed, [lastUsed]() {
-    lastUsed->setChecked(GhosttyApp::lastUsedTabOrder());
-  });
+  if (standalone) {
+    addBindingAction(tabMenu, tr("Tab Overview"),
+                     QStringLiteral("toggle_tab_overview"));
+    tabMenu->addSeparator();
+    QAction* lastUsed =
+        tabMenu->addAction(tr("Ctrl+Tab Switches in Last-Used Order"));
+    lastUsed->setObjectName(QStringLiteral("qhostty-last-used-tab-order"));
+    lastUsed->setCheckable(true);
+    connect(lastUsed, &QAction::triggered, this,
+            [](bool checked) { GhosttyApp::setLastUsedTabOrder(checked); });
+    connect(tabMenu, &QMenu::aboutToShow, lastUsed, [lastUsed]() {
+      lastUsed->setChecked(GhosttyApp::lastUsedTabOrder());
+    });
+  }
 
   QMenu* windowMenu = m_contextMenu->addMenu(tr("Window"));
   windowMenu->setObjectName(QStringLiteral("qhostty-context-window-menu"));
   addBindingAction(windowMenu, tr("New Window"), QStringLiteral("new_window"));
-  addBindingAction(windowMenu, tr("Close Window"),
-                   QStringLiteral("close_window"));
+  if (standalone) {
+    addBindingAction(windowMenu, tr("Close Window"),
+                     QStringLiteral("close_window"));
+  }
 
   m_contextMenu->addSeparator();
   QMenu* configMenu = m_contextMenu->addMenu(tr("Config"));
@@ -349,6 +364,9 @@ void TerminalWidget::setupContextMenu() {
     m_webShortcutsMenu = qhostty::addWebShortcuts(
         m_contextMenu, m_notifyNextCommandAction,
         qhostty::selectionText(m_surface));
+    if (EmbeddedTabs* tabs = EmbeddedTabs::of(this)) {
+      m_contextMenu->addActions(tabs->hostActions());
+    }
     delete m_openWith;
     m_openWith = qhostty::addOpenWith(
         m_contextMenu, pathAt(mapFromGlobal(m_contextMenuPosition)));
@@ -633,6 +651,7 @@ std::optional<bool> TerminalWidget::handleAction(
       m_workingDirectoryUtf8 = m_workingDirectory.toUtf8();
       // The window title can show the working directory.
       emit titleChanged(m_title);
+      emit workingDirectoryChanged(m_workingDirectory);
       return true;
     case GHOSTTY_ACTION_CELL_SIZE:
       m_cellSize = QSize(static_cast<int>(action.action.cell_size.width),
@@ -1324,6 +1343,15 @@ bool TerminalWidget::event(QEvent* event) {
   if (event->type() == QEvent::DevicePixelRatioChange && m_surface != nullptr) {
     syncSurfaceMetrics();
   }
+  if (event->type() == QEvent::ShortcutOverride) {
+    // Only a host application has shortcuts.
+    if (EmbeddedTabs* tabs = EmbeddedTabs::of(this);
+        tabs != nullptr &&
+        tabs->overridesShortcut(static_cast<QKeyEvent*>(event))) {
+      event->accept();
+      return true;
+    }
+  }
   return QOpenGLWidget::event(event);
 }
 
@@ -1391,6 +1419,51 @@ void TerminalWidget::createSurface() {
     return;
   }
   m_app->applyBackgroundOpacity(this);
+  writeBytes(std::exchange(m_pendingInput, {}));
+}
+
+QSurfaceFormat TerminalWidget::surfaceFormat() {
+  QSurfaceFormat format;
+  format.setRenderableType(QSurfaceFormat::OpenGL);
+  format.setVersion(4, 3);
+  format.setProfile(QSurfaceFormat::CoreProfile);
+  format.setSwapBehavior(QSurfaceFormat::DoubleBuffer);
+  // Windows need an alpha channel for background-opacity.
+  format.setAlphaBufferSize(8);
+  return format;
+}
+
+bool TerminalWidget::setStart(const QString& directory,
+                              const QString& command) {
+  if (m_surface != nullptr) {
+    return false;
+  }
+  if (!directory.isEmpty()) {
+    m_workingDirectory = directory;
+    m_workingDirectoryUtf8 = directory.toUtf8();
+  }
+  if (!command.isEmpty()) {
+    m_commandUtf8 = command.toUtf8();
+  }
+  return true;
+}
+
+void TerminalWidget::writeInput(const QString& text) {
+  if (m_surface == nullptr) {
+    m_pendingInput += text.toUtf8();
+  } else {
+    writeBytes(text.toUtf8());
+  }
+}
+
+void TerminalWidget::writeBytes(const QByteArray& bytes) {
+  if (bytes.isEmpty()) {
+    return;
+  }
+  // ghostty_surface_text pastes, but control characters must arrive as typed.
+  runBindingAction(QStringLiteral("text:\\x") +
+                   QString::fromLatin1(bytes.toHex(' ')).replace(
+                       u' ', QStringLiteral("\\x")));
 }
 
 void TerminalWidget::destroySurface() {

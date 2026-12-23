@@ -26,9 +26,17 @@ class GhosttyApp final : public QObject {
   Q_OBJECT
 
  public:
-  explicit GhosttyApp(QObject* parent = nullptr);
+  enum class Mode {
+    Standalone,
+    // The terminals are in a window of another application, which keeps its
+    // own color scheme, shortcuts and lifetime.
+    Embedded,
+  };
+
+  explicit GhosttyApp(QObject* parent = nullptr, Mode mode = Mode::Standalone);
   ~GhosttyApp() override;
 
+  [[nodiscard]] bool isEmbedded() const { return m_mode == Mode::Embedded; }
   bool initialize();
   bool reloadConfig(bool soft = false);
   bool reloadConfig(TerminalWidget* widget, bool soft = false);
@@ -116,9 +124,12 @@ class GhosttyApp final : public QObject {
   ghostty_action_window_theme_e m_windowTheme =
       GHOSTTY_ACTION_WINDOW_THEME_CONFIG;
   void syncBackgroundOpacity();
+  static void runStandalone(const QStringList& arguments,
+                            const QString& directory = {});
 
   static TerminalWidget* widgetForTarget(ghostty_target_s target);
 
+  const Mode m_mode;
   ghostty_config_t m_config = nullptr;
   ghostty_app_t m_app = nullptr;
   GlobalShortcuts* m_globalShortcuts = nullptr;
