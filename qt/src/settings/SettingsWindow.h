@@ -1,5 +1,6 @@
 #pragma once
 
+#include "settings/ConfigStore.h"
 #include "settings/ConfigValues.h"
 
 #include <QHash>
@@ -44,21 +45,21 @@ class SettingsWindow final : public QWidget {
   void buildCategories();
   void buildEditors();
   void loadValues();
-  void showValues();
+  void showValues(const ConfigValues& defaults, const ConfigValues& current);
+  // The errors of the last save.
+  void showErrors();
   void filter();
   bool apply();
   void updateButtons();
   [[nodiscard]] QString categoryOf(const QString& key) const;
 
   std::function<void()> m_reload;
+  ConfigStore m_store;
   QList<Category> m_categories;
   QStringList m_hidden;
   QHash<QString, OptionEditor*> m_editors;
   QHash<QString, QString> m_editorCategory;
   QSet<QString> m_edited;
-  ConfigValues m_defaults;
-  ConfigValues m_current;
-  int m_pendingLoads = 0;
 
   QLineEdit* m_search;
   QListWidget* m_categoryList;

@@ -8,6 +8,7 @@ class ConfigFileTest final : public QObject {
  private slots:
   void keepsCommentsAndOrder();
   void replacesRepeatableKeysInPlace();
+  void keepsEqualLines();
   void appendsNewKeys();
   void removesKeys();
   void readsValues();
@@ -27,10 +28,21 @@ void ConfigFileTest::replacesRepeatableKeysInPlace() {
   file.setValues(QStringLiteral("keybind"),
                  {QStringLiteral("ctrl+c=copy_to_clipboard"),
                   QStringLiteral("ctrl+v=paste_from_clipboard")});
-  QCOMPARE(file.text(),
-           QStringLiteral("keybind = ctrl+c=copy_to_clipboard\n"
-                          "keybind = ctrl+v=paste_from_clipboard\n"
-                          "theme = x\n"));
+  QCOMPARE(file.text(), QStringLiteral("keybind = ctrl+c=copy_to_clipboard\n"
+                                       "keybind = ctrl+v=paste_from_clipboard\n"
+                                       "theme = x\n"));
+}
+
+void ConfigFileTest::keepsEqualLines() {
+  qhostty::ConfigFile file(
+      QStringLiteral("env=A=1\n# about B\nenv=B=2\ntheme = x\nenv=C=3\n"));
+  file.setValues(
+      QStringLiteral("env"),
+      {QStringLiteral("A=1"), QStringLiteral("B=4"), QStringLiteral("C=3")});
+  QCOMPARE(file.text(), QStringLiteral("env=A=1\n# about B\nenv = B=4\n"
+                                       "theme = x\nenv=C=3\n"));
+  file.setValues(QStringLiteral("env"), {QStringLiteral("A=1")});
+  QCOMPARE(file.text(), QStringLiteral("env=A=1\n# about B\ntheme = x\n"));
 }
 
 void ConfigFileTest::appendsNewKeys() {
@@ -45,9 +57,9 @@ void ConfigFileTest::appendsNewKeys() {
 }
 
 void ConfigFileTest::removesKeys() {
-  qhostty::ConfigFile file(QStringLiteral(
-      "font-size = 12\n#font-size = 9\npalette = 0=#000000\n"
-      "palette = 1=#ff0000\n"));
+  qhostty::ConfigFile file(
+      QStringLiteral("font-size = 12\n#font-size = 9\npalette = 0=#000000\n"
+                     "palette = 1=#ff0000\n"));
   file.remove(QStringLiteral("palette"));
   file.remove(QStringLiteral("font-size"));
   QCOMPARE(file.text(), QStringLiteral("#font-size = 9\n"));
