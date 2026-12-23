@@ -38,4 +38,6 @@ class ClipboardBridge final : public QObject {
                                             const QString& text);
 
   TerminalWidget* m_terminal;
+  // Ghostty asks for a confirmation during the current read.
+  bool m_askedForPaste = false;
 };

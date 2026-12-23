@@ -5,8 +5,10 @@
 #include <QJsonObject>
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 
+#include <cstdint>
 #include <optional>
 
 #include <ghostty_ext.h>
@@ -31,6 +33,14 @@ class TerminalTab final : public QWidget {
 
   // The splits with their folders, title and color, for the next session.
   [[nodiscard]] QJsonObject saveState() const;
+  enum class Commands : std::uint8_t {
+    Omit,
+    Save,
+  };
+  // The same as saveState, and optionally the commands that run now.
+  [[nodiscard]] QJsonObject saveLayout(Commands commands) const;
+  // The commands that a layout can start again.
+  [[nodiscard]] QStringList layoutCommands() const;
   static TerminalTab* restore(GhosttyApp* app,
                               QWidget* parent,
                               const QJsonObject& state);
@@ -53,6 +63,19 @@ class TerminalTab final : public QWidget {
                     TerminalWidget* target,
                     ghostty_action_split_direction_e direction);
   [[nodiscard]] static TerminalTab* tabOf(const QWidget* widget);
+  // Which terminals get the keyboard input of a terminal in this tab.
+  enum class InputScope : std::uint8_t {
+    Terminal,
+    Tab,
+    // All tabs of the window with this scope.
+    Window,
+  };
+  [[nodiscard]] InputScope inputScope() const { return m_inputScope; }
+  void setInputScope(InputScope scope);
+  // The other terminals that get the input of the terminal.
+  [[nodiscard]] QList<TerminalWidget*> inputPeers(
+      const TerminalWidget* terminal) const;
+
   // Handles the split actions.
   std::optional<bool> handleAction(TerminalWidget* source,
                                    const ghostty_action_s& action);
@@ -106,6 +129,7 @@ class TerminalTab final : public QWidget {
   TerminalWidget* m_active = nullptr;
   QString m_titleOverride;
   qhostty::TabColorRole m_colorRole = qhostty::TabColorRole::None;
+  InputScope m_inputScope = InputScope::Terminal;
   bool m_outputAlert = false;
   bool m_zoomed = false;
 };
