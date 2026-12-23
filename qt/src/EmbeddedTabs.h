@@ -58,7 +58,6 @@ class EmbeddedTabs final : public QTabWidget {
   void lastTabClosed();
 
  private:
-  void placeFirstTab();
   void addTerminalTab(TerminalTab* tab);
   void openTab(const ghostty_surface_config_s& config);
   // Asks first if a process still runs.
@@ -72,6 +71,4 @@ class EmbeddedTabs final : public QTabWidget {
 
   std::shared_ptr<GhosttyApp> m_app;
   QList<QPointer<QAction>> m_hostActions;
-  // Until it is in the window.
-  TerminalTab* m_first = nullptr;
 };

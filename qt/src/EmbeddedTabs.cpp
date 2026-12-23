@@ -24,40 +24,12 @@ EmbeddedTabs::EmbeddedTabs(std::shared_ptr<GhosttyApp> app, QWidget* parent)
   connect(this, &QTabWidget::tabCloseRequested, this, [this](int index) {
     closeTerminalTab(qobject_cast<TerminalTab*>(widget(index)));
   });
-  // The first OpenGL widget of a visible window makes Qt recreate the window.
-  // The host would get a show event while it creates the part, and create a
-  // second one. So the terminal waits outside of the window.
-  auto* placeholder = new QWidget(this);
-  placeholder->setFocusPolicy(Qt::StrongFocus);
-  addTab(placeholder, QString());
-  m_first = new TerminalTab(m_app.get(), nullptr);
-  QMetaObject::invokeMethod(this, &EmbeddedTabs::placeFirstTab,
-                            Qt::QueuedConnection);
-}
-
-void EmbeddedTabs::placeFirstTab() {
-  if (m_first == nullptr) {
-    return;
-  }
-  TerminalTab* tab = std::exchange(m_first, nullptr);
-  QWidget* placeholder = widget(0);
-  // Kate stores the folder of a tab there.
-  for (const QByteArray& name : placeholder->dynamicPropertyNames()) {
-    tab->setProperty(name.constData(), placeholder->property(name.constData()));
-  }
-  const bool focused = hasFocusInside();
-  removeTab(0);
-  placeholder->deleteLater();
-  addTerminalTab(tab);
-  if (focused) {
-    tab->setFocus(Qt::OtherFocusReason);
-  }
+  addTerminalTab(new TerminalTab(m_app.get(), nullptr));
 }
 
 EmbeddedTabs::~EmbeddedTabs() {
   // The terminals must go before the app.
   disconnect(this, nullptr, this, nullptr);
-  delete m_first;
   qDeleteAll(findChildren<TerminalTab*>());
 }
 
@@ -113,8 +85,7 @@ void EmbeddedTabs::openInheritedTab() {
 }
 
 void EmbeddedTabs::openTab(const ghostty_surface_config_s& config) {
-  placeFirstTab();
-  addTerminalTab(new TerminalTab(m_app.get(), this, &config));
+  addTerminalTab(new TerminalTab(m_app.get(), nullptr, &config));
 }
 
 void EmbeddedTabs::sendInput(const QString& text) {
@@ -257,7 +228,7 @@ void EmbeddedTabs::addTerminalTab(TerminalTab* tab) {
   connect(tab, &TerminalTab::newTabRequested, this,
           [this](TerminalWidget* terminal) {
             if (TerminalTab* moved =
-                    TerminalTab::moveToNewTab(m_app.get(), terminal, this)) {
+                    TerminalTab::moveToNewTab(m_app.get(), terminal, nullptr)) {
               addTerminalTab(moved);
             }
           });
@@ -270,6 +241,12 @@ void EmbeddedTabs::addTerminalTab(TerminalTab* tab) {
               emit workingDirectoryChanged(directory);
             }
           });
+  // The first OpenGL widget makes Qt recreate its native window. If that is the
+  // window of the host, it flickers, and the show event makes Dolphin create a
+  // second part. So the tab gets its own window before it gets a parent.
+  Q_ASSERT(tab->parentWidget() == nullptr);
+  tab->setAttribute(Qt::WA_DontCreateNativeAncestors);
+  tab->setAttribute(Qt::WA_NativeWindow);
   const bool focused = hasFocusInside();
   const int index = insertTab(currentIndex() + 1, tab, QString());
   setTitle(tab, tab->title());
@@ -327,8 +304,6 @@ void EmbeddedTabs::updateFocusProxy() {
 }
 
 TerminalWidget* EmbeddedTabs::currentTerminal() const {
-  const auto* tab = m_first != nullptr
-                        ? m_first
-                        : qobject_cast<TerminalTab*>(currentWidget());
+  const auto* tab = qobject_cast<TerminalTab*>(currentWidget());
   return tab == nullptr ? nullptr : tab->activeTerminal();
 }
