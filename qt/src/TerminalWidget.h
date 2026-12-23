@@ -93,7 +93,7 @@ class TerminalWidget final : public QOpenGLWidget {
   void setInputScope(TerminalTab::InputScope scope);
   // True while a key or an action of the user runs.
   [[nodiscard]] bool runsUserInput() const { return m_runsUserInput; }
-  // Writes the text to the other terminals that get this input.
+  // Pastes the text into the other terminals that get this input.
   void shareText(const QString& text);
   // The same, but each terminal applies its paste protection.
   void sharePaste(const QString& text);
@@ -157,6 +157,8 @@ class TerminalWidget final : public QOpenGLWidget {
  private:
   void createSurface();
   void writeBytes(const QByteArray& bytes);
+  // Text from an input method, which does not belong to a key.
+  void typeText(const QByteArray& text);
   void destroySurface();
   void syncSurfaceMetrics();
   void requestFrame();
