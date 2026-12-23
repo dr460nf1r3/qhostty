@@ -2,7 +2,6 @@
 
 #include <QColor>
 #include <QObject>
-#include <QPoint>
 #include <QStringList>
 
 #include <ghostty_ext.h>
@@ -16,6 +15,7 @@ class QProgressBar;
 class QScrollBar;
 class QTimer;
 class SearchBar;
+class SplitHandle;
 
 // The widgets on top of a terminal, and their positions.
 class TerminalOverlays final : public QObject {
@@ -70,8 +70,7 @@ class TerminalOverlays final : public QObject {
   QLabel* m_gridSize;
   QTimer* m_gridSizeTimer;
   QWidget* m_dropZone;
-  QLabel* m_dragHandle;
-  QPoint m_dragStart;
+  SplitHandle* m_dragHandle;
   QLabel* m_status;
   QLabel* m_readOnlyBadge;
   QLabel* m_inputBadge;

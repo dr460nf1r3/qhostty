@@ -2,12 +2,11 @@
 
 #include "ConfigReader.h"
 #include "SearchBar.h"
+#include "SplitHandle.h"
 
-#include <QApplication>
 #include <QEvent>
 #include <QFrame>
 #include <QLabel>
-#include <QMouseEvent>
 #include <QPalette>
 #include <QProgressBar>
 #include <QScrollBar>
@@ -57,7 +56,7 @@ TerminalOverlays::TerminalOverlays(QWidget* terminal)
       m_gridSize(new QLabel(terminal)),
       m_gridSizeTimer(new QTimer(this)),
       m_dropZone(new QWidget(terminal)),
-      m_dragHandle(new QLabel(QStringLiteral("\u2022\u2022\u2022"), terminal)),
+      m_dragHandle(new SplitHandle(terminal)),
       m_status(new QLabel(terminal)),
       m_readOnlyBadge(
           createBadge(QStringLiteral("qhostty-readonly"), terminal)),
@@ -93,15 +92,8 @@ TerminalOverlays::TerminalOverlays(QWidget* terminal)
   m_dropZone->setAttribute(Qt::WA_StyledBackground, true);
   m_dropZone->hide();
 
-  m_dragHandle->setObjectName(QStringLiteral("qhostty-drag-handle"));
-  m_dragHandle->setAlignment(Qt::AlignCenter);
-  m_dragHandle->setCursor(Qt::OpenHandCursor);
-  m_dragHandle->setToolTip(tr("Drag to move this split"));
-  m_dragHandle->setStyleSheet(QStringLiteral(
-      "#qhostty-drag-handle { background: rgba(32, 32, 32, 160); "
-      "color: rgba(255, 255, 255, 200); border-bottom-left-radius: 6px; "
-      "border-bottom-right-radius: 6px; padding: 0px 8px; }"));
-  m_dragHandle->installEventFilter(this);
+  connect(m_dragHandle, &SplitHandle::dragStarted, this,
+          &TerminalOverlays::dragStarted);
   m_dragHandle->hide();
 
   m_status->setObjectName(QStringLiteral("qhostty-status"));
@@ -383,21 +375,6 @@ bool TerminalOverlays::eventFilter(QObject* watched, QEvent* event) {
   } else if (watched == m_searchBar && event->type() == QEvent::LayoutRequest) {
     // The match count changes the width.
     layout();
-  } else if (watched == m_dragHandle) {
-    if (event->type() == QEvent::MouseButtonPress) {
-      const auto* press = static_cast<QMouseEvent*>(event);
-      m_dragStart = press->position().toPoint();
-      return press->button() == Qt::LeftButton;
-    }
-    if (event->type() == QEvent::MouseMove) {
-      const auto* move = static_cast<QMouseEvent*>(event);
-      const QPoint distance = move->position().toPoint() - m_dragStart;
-      if (move->buttons().testFlag(Qt::LeftButton) &&
-          distance.manhattanLength() >= QApplication::startDragDistance()) {
-        emit dragStarted();
-        return true;
-      }
-    }
   }
   return QObject::eventFilter(watched, event);
 }

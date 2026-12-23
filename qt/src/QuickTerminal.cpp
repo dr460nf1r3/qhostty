@@ -6,6 +6,9 @@
 #include "TerminalWidget.h"
 
 #include <QCursor>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusReply>
 #include <QGuiApplication>
 #include <QScreen>
 #include <QWindow>
@@ -20,8 +23,10 @@
 #endif
 
 #include <algorithm>
+#include <chrono>
 
 namespace {
+using namespace std::chrono_literals;
 using qhostty::configText;
 using qhostty::configValue;
 
@@ -189,6 +194,27 @@ void applyWindowEffects(
 #endif
 }
 
+// On Wayland, Qt knows the position of the mouse only above its own windows.
+QScreen* activeKWinScreen() {
+  const QList<QScreen*> screens = QGuiApplication::screens();
+  if (screens.size() < 2 ||
+      !QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+    return nullptr;
+  }
+  constexpr std::chrono::milliseconds timeout = 100ms;
+  QDBusMessage request = QDBusMessage::createMethodCall(
+      QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
+      QStringLiteral("org.kde.KWin"), QStringLiteral("activeOutputName"));
+  request.setAutoStartService(false);
+  const QDBusReply<QString> name = QDBusConnection::sessionBus().call(
+      request, QDBus::Block, static_cast<int>(timeout.count()));
+  const auto found = std::find_if(
+      screens.cbegin(), screens.cend(), [&name](const QScreen* screen) {
+        return name.isValid() && screen->name() == name.value();
+      });
+  return found == screens.cend() ? nullptr : *found;
+}
+
 }  // namespace
 
 QuickTerminalSettings QuickTerminalSettings::fromConfig(
@@ -216,6 +242,9 @@ QuickTerminalSettings QuickTerminalSettings::fromConfig(
 
 QScreen* QuickTerminalSettings::targetScreen() const {
   if (screen == Screen::Mouse) {
+    if (QScreen* active = activeKWinScreen()) {
+      return active;
+    }
     if (QScreen* hovered = QGuiApplication::screenAt(QCursor::pos())) {
       return hovered;
     }
