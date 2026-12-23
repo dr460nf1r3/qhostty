@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Service
+Name=Qhostty
+Name[de]=Qhostty
+Comment=Finds open terminal tabs and presets
+Comment[de]=Findet offene Terminal-Tabs und Vorlagen
+Icon=io.github.dr460nf1r3.qhostty
+X-KDE-ServiceTypes=Plasma/Runner
+X-KDE-PluginInfo-Name=qhostty
+X-KDE-PluginInfo-License=MIT
+X-KDE-PluginInfo-EnabledByDefault=true
+X-Plasma-API=DBus
+# The "*" stops KRunner from starting Qhostty for each search.
+X-Plasma-DBusRunner-Service=io.github.dr460nf1r3.qhostty*
+X-Plasma-DBusRunner-Path=/runner
+X-Plasma-Request-Actions-Once=true
+X-Plasma-Runner-Min-Letter-Count=3

@@ -57,6 +57,10 @@ void DBusApplication::Open(const QStringList& uris,
   useActivationToken(platformData);
   for (const QString& uri : uris) {
     const QUrl url(uri);
+    if (url.scheme() == QStringLiteral("ssh")) {
+      m_app->openSshLink(uri);
+      continue;
+    }
     if (!url.isLocalFile()) {
       continue;
     }

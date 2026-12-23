@@ -1,5 +1,6 @@
 #include "DBusApplication.h"
 #include "GhosttyApp.h"
+#include "KRunnerPlugin.h"
 #include "SingleInstance.h"
 #include "SystemdIntegration.h"
 #include "TerminalAccessible.h"
@@ -9,6 +10,7 @@
 #include <QApplication>
 #include <QCryptographicHash>
 #include <QDebug>
+#include <QDialog>
 #include <QDir>
 #include <QIcon>
 #include <QLibraryInfo>
@@ -20,6 +22,7 @@
 #include <QTranslator>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
@@ -78,7 +81,8 @@ AppIdentity readAppIdentity() {
 // The actions that the running instance handles.
 bool forwardedAction(const char* argument) {
   for (const char* action :
-       {"+new-window", "+new-tab", "+toggle-quick-terminal", "+settings"}) {
+       {"+new-window", "+new-tab", "+toggle-quick-terminal", "+settings",
+        "+open-ssh"}) {
     if (std::strcmp(argument, action) == 0) {
       return true;
     }
@@ -127,6 +131,17 @@ int main(int argc, char** argv) {
       argv[index] = argv[index + 1];
     }
     --argc;
+  }
+  // Ghostty does not know the link either.
+  QString sshLink;
+  if (openAction == QStringLiteral("+open-ssh")) {
+    if (argc != 2) {
+      std::fputs("Usage: qhostty +open-ssh ssh://[user@]host[:port]\n", stderr);
+      return EXIT_FAILURE;
+    }
+    sshLink = QString::fromLocal8Bit(argv[1]);
+    argv[1] = nullptr;
+    argc = 1;
   }
 
   // X11 session managers start Qhostty with "-session id". Qt needs these
@@ -213,6 +228,9 @@ int main(int argc, char** argv) {
   if (!openAction.isEmpty()) {
     arguments.insert(1, openAction);
   }
+  if (!sshLink.isEmpty()) {
+    arguments.append(sshLink);
+  }
   const SingleInstance::StartResult instanceResult =
       instance.start(arguments, QDir::currentPath());
   if (instanceResult == SingleInstance::StartResult::Forwarded) {
@@ -245,12 +263,27 @@ int main(int argc, char** argv) {
     qInfo("D-Bus activation is unavailable");
   }
 
+  auto* runner = new qhostty::KRunnerPlugin(&ghostty);
+  if (!runner->registerOnSessionBus()) {
+    qInfo("The KRunner plugin is unavailable");
+  }
+
   // The systemd service starts without a window and waits for activation.
   bool initialWindow = true;
   ghostty_config_get(ghostty.config(), &initialWindow, "initial-window",
                      std::strlen("initial-window"));
   if (openAction == QStringLiteral("+settings")) {
     ghostty.showSettings();
+  } else if (openAction == QStringLiteral("+open-ssh")) {
+    const QDialog* question = ghostty.openSshLink(sshLink);
+    if (question == nullptr) {
+      return EXIT_FAILURE;
+    }
+    QObject::connect(question, &QDialog::rejected, &ghostty, [&ghostty] {
+      if (ghostty.windows().isEmpty()) {
+        QCoreApplication::quit();
+      }
+    });
   } else if (openAction == QStringLiteral("+toggle-quick-terminal")) {
     ghostty.toggleQuickTerminal();
   } else if (const QByteArray folder = launchFolder(ghostty.config());

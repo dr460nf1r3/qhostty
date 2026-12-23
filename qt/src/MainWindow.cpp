@@ -167,10 +167,8 @@ void MainWindow::applyConfig(ghostty_config_t config) {
     m_layout->insertWidget(bottom ? 1 : 0, m_tabBar);
   }
 
-  for (int index = 0; index < m_stack->count(); ++index) {
-    if (auto* tab = qobject_cast<TerminalTab*>(m_stack->widget(index))) {
-      tab->applyConfig(config);
-    }
+  for (TerminalTab* tab : tabs()) {
+    tab->applyConfig(config);
   }
 
   const char* tabPosition = nullptr;
@@ -257,14 +255,12 @@ const QString currentKey = QStringLiteral("current");
 }  // namespace
 
 QJsonObject MainWindow::saveState() const {
-  QJsonArray tabs;
-  for (int index = 0; index < m_stack->count(); ++index) {
-    if (auto* tab = qobject_cast<TerminalTab*>(m_stack->widget(index))) {
-      tabs.append(tab->saveState());
-    }
+  QJsonArray savedTabs;
+  for (TerminalTab* tab : tabs()) {
+    savedTabs.append(tab->saveState());
   }
   return {{geometryKey, QString::fromLatin1(saveGeometry().toBase64())},
-          {tabsKey, tabs},
+          {tabsKey, savedTabs},
           {currentKey, m_tabBar->currentIndex()}};
 }
 
@@ -275,8 +271,8 @@ bool MainWindow::hasTabs(const QJsonObject& state) {
 void MainWindow::restoreState(const QJsonObject& state) {
   restoreGeometry(QByteArray::fromBase64(
       state.value(geometryKey).toString().toLatin1()));
-  const QJsonArray tabs = state.value(tabsKey).toArray();
-  for (const QJsonValue& value : tabs) {
+  const QJsonArray savedTabs = state.value(tabsKey).toArray();
+  for (const QJsonValue& value : savedTabs) {
     TerminalTab* tab = TerminalTab::restore(m_app, m_stack, value.toObject());
     m_tabBar->setCurrentIndex(m_tabBar->count() - 1);
     adoptTab(tab, tab->title());
@@ -486,10 +482,19 @@ TerminalTab* MainWindow::currentTab() const {
   return qobject_cast<TerminalTab*>(m_stack->currentWidget());
 }
 
-bool MainWindow::canClose() const {
+QList<TerminalTab*> MainWindow::tabs() const {
+  QList<TerminalTab*> result;
   for (int index = 0; index < m_stack->count(); ++index) {
-    auto* tab = qobject_cast<TerminalTab*>(m_stack->widget(index));
-    if (tab != nullptr && !tab->canClose()) {
+    if (auto* tab = qobject_cast<TerminalTab*>(m_stack->widget(index))) {
+      result.append(tab);
+    }
+  }
+  return result;
+}
+
+bool MainWindow::canClose() const {
+  for (const TerminalTab* tab : tabs()) {
+    if (!tab->canClose()) {
       return false;
     }
   }
@@ -517,10 +522,8 @@ void MainWindow::changeEvent(QEvent* event) {
   }
   // A new color scheme changes the tab colors.
   if (event->type() == QEvent::PaletteChange) {
-    for (int index = 0; index < m_stack->count(); ++index) {
-      if (auto* tab = qobject_cast<TerminalTab*>(m_stack->widget(index))) {
-        updateTabColor(tab);
-      }
+    for (TerminalTab* tab : tabs()) {
+      updateTabColor(tab);
     }
   }
   if (event->type() == QEvent::ActivationChange && isQuickTerminal() &&
