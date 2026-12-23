@@ -54,6 +54,8 @@ qt_add_library(qhostty_frontend STATIC
   src/Notifications.h
   src/OutputMonitor.cpp
   src/OutputMonitor.h
+  src/GlobalMenu.cpp
+  src/GlobalMenu.h
   src/GlobalShortcuts.cpp
   src/GlobalShortcuts.h
   src/MainWindow.cpp
