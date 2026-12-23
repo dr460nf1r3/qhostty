@@ -443,10 +443,9 @@ bool MainWindow::ownsFocus() const {
     return true;
   }
   const QWindow* focused = QGuiApplication::focusWindow();
-  while (focused != nullptr && focused != windowHandle()) {
-    focused = focused->transientParent();
-  }
-  return focused != nullptr;
+  // With Qt 6.12, a dialog can be without a transient parent.
+  return focused != nullptr &&
+         QuickTerminalDialogs::owns(this, QWidget::find(focused->winId()));
 }
 
 void MainWindow::hideOnFocusLoss() {

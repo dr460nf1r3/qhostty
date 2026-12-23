@@ -45,16 +45,16 @@ bool QuickTerminalDialogs::eventFilter(QObject* watched, QEvent* event) {
   if (event->type() == QEvent::Show && !event->spontaneous()) {
     const auto* dialog = qobject_cast<QDialog*>(watched);
     if (dialog != nullptr && dialog->windowHandle() != nullptr &&
-        !dialog->testAttribute(Qt::WA_DontShowOnScreen) && owns(dialog)) {
+        !dialog->testAttribute(Qt::WA_DontShowOnScreen) &&
+        owns(m_window, dialog)) {
       moveToOverlay(dialog, m_window->screen());
     }
   }
   return QObject::eventFilter(watched, event);
 }
 
-bool QuickTerminalDialogs::owns(const QDialog* dialog) const {
-  const QWidget* widget = dialog;
-  while (widget != nullptr && widget != m_window) {
+bool QuickTerminalDialogs::owns(const QWidget* window, const QWidget* widget) {
+  while (widget != nullptr && widget != window) {
     widget = widget->parentWidget();
   }
   return widget != nullptr;

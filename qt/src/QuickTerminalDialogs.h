@@ -14,11 +14,12 @@ class QuickTerminalDialogs final : public QObject {
   // The window of the quick terminal is also the parent.
   explicit QuickTerminalDialogs(QWidget* window);
 
+  // Whether widget is window, or a dialog of it at any level.
+  [[nodiscard]] static bool owns(const QWidget* window, const QWidget* widget);
+
  protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
 
  private:
-  [[nodiscard]] bool owns(const QDialog* dialog) const;
-
   QWidget* m_window;
 };
