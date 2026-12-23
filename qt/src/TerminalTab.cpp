@@ -4,7 +4,9 @@
 #include "ConfigReader.h"
 #include "DragMime.h"
 #include "GhosttyApp.h"
+#include "MainWindow.h"
 #include "SplitAlgorithms.h"
+#include "TerminalProcess.h"
 #include "TerminalWidget.h"
 
 #include <QBoxLayout>
@@ -60,6 +62,9 @@ TerminalTab* TerminalTab::moveToNewTab(GhosttyApp* app,
 namespace {
 
 const QString directoryKey = QStringLiteral("directory");
+// What the terminal starts, and what the shell then runs.
+const QString startKey = QStringLiteral("start");
+const QString commandKey = QStringLiteral("command");
 const QString childrenKey = QStringLiteral("children");
 const QString verticalKey = QStringLiteral("vertical");
 const QString sizesKey = QStringLiteral("sizes");
@@ -85,10 +90,17 @@ void collectTerminals(QWidget* widget, QList<TerminalWidget*>& terminals) {
   }
 }
 
-QJsonObject saveContent(const QWidget* widget, const TerminalWidget* active) {
+QJsonObject saveContent(const QWidget* widget,
+                        const TerminalWidget* active,
+                        TerminalTab::Commands commands) {
   if (const auto* terminal = qobject_cast<const TerminalWidget*>(widget)) {
-    return {{directoryKey, terminal->workingDirectory()},
-            {activeKey, terminal == active}};
+    QJsonObject state = {{directoryKey, terminal->currentDirectory()},
+                         {activeKey, terminal == active}};
+    if (commands == TerminalTab::Commands::Save) {
+      state.insert(startKey, terminal->startCommand());
+      state.insert(commandKey, qhostty::runningCommand(terminal->surface()));
+    }
+    return state;
   }
   const auto* splitter = qobject_cast<const QSplitter*>(widget);
   if (splitter == nullptr) {
@@ -97,7 +109,7 @@ QJsonObject saveContent(const QWidget* widget, const TerminalWidget* active) {
   QJsonArray children;
   QJsonArray sizes;
   for (int index = 0; index < splitter->count(); ++index) {
-    children.append(saveContent(splitter->widget(index), active));
+    children.append(saveContent(splitter->widget(index), active, commands));
     sizes.append(splitter->sizes().at(index));
   }
   return {{verticalKey, splitter->orientation() == Qt::Vertical},
@@ -120,6 +132,16 @@ QWidget* restoreContent(GhosttyApp* app,
     // The folder can be gone.
     if (!directory.isEmpty() && QFileInfo(directory).isDir()) {
       config.working_directory = path.constData();
+    }
+    const QByteArray start = state.value(startKey).toString().toUtf8();
+    if (!start.isEmpty()) {
+      config.command = start.constData();
+    }
+    // As input, so that the shell stays after the command.
+    const QByteArray input =
+        state.value(commandKey).toString().toUtf8() + '\n';
+    if (start.isEmpty() && input.size() > 1) {
+      config.initial_input = input.constData();
     }
     auto* terminal = new TerminalWidget(app, nullptr, &config);
     if (active == nullptr || state.value(activeKey).toBool()) {
@@ -148,7 +170,26 @@ QWidget* restoreContent(GhosttyApp* app,
 }  // namespace
 
 QJsonObject TerminalTab::saveState() const {
-  return {{contentKey, saveContent(m_layout->itemAt(0)->widget(), m_active)},
+  return saveLayout(Commands::Omit);
+}
+
+QStringList TerminalTab::layoutCommands() const {
+  QStringList commands;
+  for (const TerminalWidget* terminal : terminals()) {
+    const QString command =
+        terminal->startCommand().isEmpty()
+            ? qhostty::runningCommand(terminal->surface())
+            : terminal->startCommand();
+    if (!command.isEmpty()) {
+      commands.append(command);
+    }
+  }
+  return commands;
+}
+
+QJsonObject TerminalTab::saveLayout(Commands commands) const {
+  return {{contentKey,
+           saveContent(m_layout->itemAt(0)->widget(), m_active, commands)},
           {titleKey, m_titleOverride},
           {colorKey, qhostty::tabColorId(m_colorRole)}};
 }
@@ -204,6 +245,31 @@ void TerminalTab::setColorRole(qhostty::TabColorRole role) {
     m_colorRole = role;
     emit colorRoleChanged(role);
   }
+}
+
+void TerminalTab::setInputScope(InputScope scope) {
+  m_inputScope = scope;
+  for (TerminalWidget* terminal : terminals()) {
+    terminal->setInputScope(scope);
+  }
+}
+
+QList<TerminalWidget*> TerminalTab::inputPeers(
+    const TerminalWidget* terminal) const {
+  QList<TerminalWidget*> peers;
+  const MainWindow* window = MainWindow::ownerOf(this);
+  if (m_inputScope == InputScope::Window && window != nullptr) {
+    for (const TerminalTab* tab : window->tabs()) {
+      if (tab->m_inputScope == InputScope::Window) {
+        peers += tab->terminals();
+      }
+    }
+  } else if (m_inputScope == InputScope::Tab) {
+    peers = terminals();
+  }
+  peers.removeIf(
+      [terminal](const TerminalWidget* peer) { return peer == terminal; });
+  return peers;
 }
 
 void TerminalTab::setOutputAlert(bool alert) {
@@ -525,6 +591,7 @@ bool TerminalTab::canClose() {
 }
 
 void TerminalTab::connectTerminal(TerminalWidget* terminal) {
+  terminal->setInputScope(m_inputScope);
   connect(terminal, &TerminalWidget::focused, this,
           [this, terminal] { setActive(terminal); });
   connect(terminal, &TerminalWidget::titleChanged, this,

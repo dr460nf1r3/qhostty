@@ -49,6 +49,10 @@ class MainWindow final : public QMainWindow {
 
   int addTab(const ghostty_surface_config_s* baseConfig = nullptr);
   int adoptTab(TerminalTab* tab, const QString& title);
+  // A tab from TerminalTab::saveLayout.
+  int openTab(const QJsonObject& state);
+  // Input in one terminal goes to all terminals in all tabs.
+  void setInputShared(bool shared);
   [[nodiscard]] std::optional<bool> handleAction(
       TerminalWidget* source,
       const ghostty_action_s& action);
@@ -143,4 +147,5 @@ class MainWindow final : public QMainWindow {
   bool m_quickTerminalAutohide = false;
   bool m_backgroundBlur = false;
   bool m_newTabAtEnd = false;
+  bool m_inputShared = false;
 };

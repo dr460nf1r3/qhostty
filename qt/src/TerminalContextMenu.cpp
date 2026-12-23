@@ -2,15 +2,20 @@
 
 #include "EmbeddedTabs.h"
 #include "GhosttyApp.h"
+#include "Layouts.h"
+#include "MainWindow.h"
 #include "OpenWith.h"
 #include "OutputMonitor.h"
 #include "Presets.h"
+#include "ShareMenu.h"
 #include "SleepInhibitor.h"
+#include "TerminalTab.h"
 #include "TerminalText.h"
 #include "TerminalWidget.h"
 #include "WebShortcuts.h"
 
 #include <QAction>
+#include <QActionGroup>
 
 #include <utility>
 
@@ -31,6 +36,7 @@ TerminalContextMenu::TerminalContextMenu(GhosttyApp* app,
   addSplitMenu();
   addTabMenu();
   addWindowMenu();
+  addInputMenu();
   addSeparator();
   addConfigMenu();
 
@@ -121,6 +127,7 @@ void TerminalContextMenu::addTabMenu() {
   if (standalone) {
     qhostty::addPresetMenu(tabMenu, m_terminal);
     qhostty::addSshMenu(tabMenu, m_terminal);
+    qhostty::addLayoutMenu(tabMenu, m_terminal);
   }
   addBindingAction(tabMenu, tr("Close Tab"), QStringLiteral("close_tab"));
   if (standalone) {
@@ -147,6 +154,44 @@ void TerminalContextMenu::addWindowMenu() {
     addBindingAction(windowMenu, tr("Close Window"),
                      QStringLiteral("close_window"));
   }
+}
+
+void TerminalContextMenu::addInputMenu() {
+  using Scope = TerminalTab::InputScope;
+  QMenu* inputMenu = addMenu(tr("Type In"));
+  inputMenu->setObjectName(QStringLiteral("qhostty-context-input-menu"));
+  auto* group = new QActionGroup(inputMenu);
+  const auto add = [this, inputMenu, group](const QString& label,
+                                            Scope scope) {
+    QAction* action = inputMenu->addAction(label);
+    action->setCheckable(true);
+    group->addAction(action);
+    connect(action, &QAction::triggered, this,
+            [this, scope] { setInputScope(scope); });
+    connect(inputMenu, &QMenu::aboutToShow, action, [this, action, scope] {
+      const TerminalTab* tab = TerminalTab::tabOf(m_terminal);
+      action->setChecked(tab != nullptr && tab->inputScope() == scope);
+    });
+  };
+  add(tr("This Terminal"), Scope::Terminal);
+  add(tr("All Splits of This Tab"), Scope::Tab);
+  if (!m_app->isEmbedded()) {
+    add(tr("All Tabs of This Window"), Scope::Window);
+  }
+}
+
+void TerminalContextMenu::setInputScope(TerminalTab::InputScope scope) {
+  TerminalTab* tab = TerminalTab::tabOf(m_terminal);
+  if (tab == nullptr) {
+    return;
+  }
+  auto* window = qobject_cast<MainWindow*>(m_terminal->window());
+  if (window != nullptr && (scope == TerminalTab::InputScope::Window ||
+                            tab->inputScope() ==
+                                TerminalTab::InputScope::Window)) {
+    window->setInputShared(scope == TerminalTab::InputScope::Window);
+  }
+  tab->setInputScope(scope);
 }
 
 void TerminalContextMenu::addConfigMenu() {
@@ -190,9 +235,9 @@ void TerminalContextMenu::addBindingAction(QMenu* menu,
 void TerminalContextMenu::updateActions() {
   m_keepAwakeAction->setVisible(SleepInhibitor::isAvailable());
   delete m_webShortcutsMenu;
+  const QString selection = qhostty::selectionText(m_terminal->surface());
   m_webShortcutsMenu =
-      qhostty::addWebShortcuts(this, m_notifyNextCommandAction,
-                               qhostty::selectionText(m_terminal->surface()));
+      qhostty::addWebShortcuts(this, m_notifyNextCommandAction, selection);
   if (const EmbeddedTabs* tabs = EmbeddedTabs::of(m_terminal)) {
     addActions(tabs->hostActions());
   }
@@ -202,6 +247,8 @@ void TerminalContextMenu::updateActions() {
   m_openAtLineAction->setVisible(m_file.line > 0);
   m_openAtLineAction->setText(tr("Open at Line %1").arg(m_file.line));
   m_openWith = qhostty::addOpenWith(this, path);
+  delete m_shareMenu;
+  m_shareMenu = qhostty::addShareMenu(this, path, selection);
   m_showInFileManagerAction->setData(
       path.isEmpty() ? m_terminal->currentDirectory() : path);
   m_showInFileManagerAction->setText(path.isEmpty()
