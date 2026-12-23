@@ -614,14 +614,17 @@ void TerminalTab::endZoom() {
   }
 }
 
-bool TerminalTab::canClose() {
+bool TerminalTab::hasRunningProcess() const {
   const QList<TerminalWidget*> all = terminals();
-  const bool running =
-      std::any_of(all.cbegin(), all.cend(), [](const TerminalWidget* terminal) {
+  return std::any_of(
+      all.cbegin(), all.cend(), [](const TerminalWidget* terminal) {
         return terminal->surface() != nullptr &&
                ghostty_surface_needs_confirm_quit(terminal->surface());
       });
-  return !running ||
+}
+
+bool TerminalTab::canClose() {
+  return !hasRunningProcess() ||
          qhostty::confirmClose(
              this, tr("Close tab?"),
              tr("One or more processes are still running in this tab."));

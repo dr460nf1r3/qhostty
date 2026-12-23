@@ -1,11 +1,13 @@
 #include "MainWindow.h"
 
 #include "BackgroundBlur.h"
+#include "CloseQuestion.h"
 #include "CommandPalette.h"
 #include "ConfigReader.h"
 #include "DragMime.h"
 #include "GhosttyApp.h"
 #include "GlobalMenu.h"
+#include "QuickTerminalDialogs.h"
 #include "RecentTabSwitcher.h"
 #include "TabBar.h"
 #include "TabColors.h"
@@ -17,6 +19,7 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QCursor>
+#include <QDialog>
 #include <QDir>
 #include <QDrag>
 #include <QDropEvent>
@@ -30,8 +33,11 @@
 #include <QStackedWidget>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QWindow>
 
+#include <algorithm>
 #include <chrono>
+#include <utility>
 
 namespace {
 using namespace std::chrono_literals;
@@ -105,6 +111,9 @@ MainWindow::MainWindow(GhosttyApp* app,
   if (m_role == Role::Normal) {
     applyStartupState(m_app->config());
     qhostty::addGlobalMenu(this, m_app);
+  } else {
+    hideOnFocusLoss();
+    new QuickTerminalDialogs(this);
   }
   if (createInitialTab) {
     addTab(baseConfig);
@@ -394,17 +403,18 @@ void MainWindow::focusCurrentTerminal() {
   }
 }
 
-bool MainWindow::canClose() {
-  const QPointer<MainWindow> self = this;
-  // Other tabs can close during a question.
+bool MainWindow::hasRunningProcess() const {
   const QList<TerminalTab*> all = tabs();
-  const QList<QPointer<TerminalTab>> open = {all.cbegin(), all.cend()};
-  for (const QPointer<TerminalTab>& tab : open) {
-    if (tab != nullptr && !tab->canClose() && tab != nullptr) {
-      return false;
-    }
-  }
-  return self != nullptr;
+  return std::any_of(all.cbegin(), all.cend(), [](const TerminalTab* tab) {
+    return tab->hasRunningProcess();
+  });
+}
+
+bool MainWindow::canClose() {
+  return !hasRunningProcess() ||
+         qhostty::confirmClose(
+             this, tr("Close window?"),
+             tr("One or more processes are still running in this window."));
 }
 
 void MainWindow::closeConfirmed() {
@@ -420,14 +430,40 @@ void MainWindow::changeEvent(QEvent* event) {
       updateTabColor(tab);
     }
   }
-  if (event->type() == QEvent::ActivationChange && isQuickTerminal() &&
-      m_quickTerminalAutohide && isVisible() && !isActiveWindow()) {
-    QTimer::singleShot(autohideDelay, this, [this] {
-      if (isVisible() && !isActiveWindow()) {
-        hide();
-      }
-    });
+}
+
+bool MainWindow::ownsFocus() const {
+  if (QApplication::activePopupWidget() != nullptr) {
+    return true;
   }
+  // The window of a file dialog can be in another process.
+  const QList<QDialog*> dialogs = findChildren<QDialog*>();
+  if (std::any_of(dialogs.cbegin(), dialogs.cend(), [](const QDialog* dialog) {
+        return dialog->isModal() && dialog->isVisible();
+      })) {
+    return true;
+  }
+  const QWindow* focused = QGuiApplication::focusWindow();
+  while (focused != nullptr && focused != windowHandle()) {
+    focused = focused->transientParent();
+  }
+  return focused != nullptr;
+}
+
+void MainWindow::hideOnFocusLoss() {
+  connect(qGuiApp, &QGuiApplication::focusWindowChanged, this,
+          [this, hadFocus = false]() mutable {
+            const bool hasFocus = ownsFocus();
+            if (!std::exchange(hadFocus, hasFocus) || hasFocus) {
+              return;
+            }
+            // For a moment, no window has the focus when it moves to a dialog.
+            QTimer::singleShot(autohideDelay, this, [this] {
+              if (m_quickTerminalAutohide && isVisible() && !ownsFocus()) {
+                hide();
+              }
+            });
+          });
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
@@ -457,7 +493,7 @@ void MainWindow::closeTab(int index) {
 void MainWindow::closeTabs(ghostty_action_close_tab_mode_e mode,
                            TerminalTab* source) {
   const int sourceIndex = m_stack->indexOf(source);
-  // More tabs can close during each question.
+  // Tabs can close during the question.
   QList<QPointer<TerminalTab>> closing;
   for (TerminalTab* tab : tabs()) {
     const bool other = tab != source;
@@ -468,10 +504,18 @@ void MainWindow::closeTabs(ghostty_action_close_tab_mode_e mode,
       closing.prepend(tab);
     }
   }
-  const QPointer<MainWindow> self = this;
-  for (const QPointer<TerminalTab>& tab : closing) {
-    if (self != nullptr && tab != nullptr) {
-      closeTab(m_stack->indexOf(tab));
+  const bool running = std::any_of(
+      closing.cbegin(), closing.cend(),
+      [](const TerminalTab* tab) { return tab->hasRunningProcess(); });
+  if (running &&
+      !qhostty::confirmClose(
+          this, tr("Close tabs?"),
+          tr("One or more processes are still running in these tabs."))) {
+    return;
+  }
+  for (const QPointer<TerminalTab>& tab : std::as_const(closing)) {
+    if (tab != nullptr) {
+      removeTab(tab);
     }
   }
 }

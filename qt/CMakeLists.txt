@@ -140,6 +140,8 @@ qt_add_library(qhostty_frontend STATIC
   src/Presets.h
   src/QuickTerminal.cpp
   src/QuickTerminal.h
+  src/QuickTerminalDialogs.cpp
+  src/QuickTerminalDialogs.h
   src/QuitTimer.cpp
   src/QuitTimer.h
   src/RecentTabSwitcher.cpp
@@ -158,6 +160,8 @@ qt_add_library(qhostty_frontend STATIC
   src/SleepInhibitor.h
   src/SplitAlgorithms.cpp
   src/SplitAlgorithms.h
+  src/SplitHandle.cpp
+  src/SplitHandle.h
   src/SshHosts.cpp
   src/SshHosts.h
   src/SshLink.cpp
@@ -601,3 +605,8 @@ foreach(size 16 32 64 128 256 512)
     DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps"
     RENAME "${QHOSTTY_APP_ID}.png")
 endforeach()
+
+set(CPACK_GENERATOR TGZ)
+set(CPACK_PACKAGE_FILE_NAME
+  "qhostty-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
+include(CPack)
