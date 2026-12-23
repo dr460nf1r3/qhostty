@@ -451,15 +451,44 @@ if(BUILD_TESTING)
   )
   set_tests_properties(qhostty_settings PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+  # These use the whole frontend.
+  add_library(qhostty_test_support STATIC
+    tests/TestSupport.cpp
+    tests/TestSupport.h
+  )
+  target_link_libraries(qhostty_test_support PUBLIC
+    qhostty_frontend
+    Qt6::Test
+  )
+  qhostty_add_test(desktop
+    SOURCES
+      tests/tst_Desktop.cpp
+    LIBRARIES
+      qhostty_test_support
+  )
+  qhostty_add_test(tabs
+    SOURCES
+      tests/tst_Tabs.cpp
+    LIBRARIES
+      qhostty_test_support
+  )
+  qhostty_add_test(terminal
+    SOURCES
+      tests/tst_Terminal.cpp
+    LIBRARIES
+      qhostty_test_support
+  )
   qhostty_add_test(window_actions
     SOURCES
       tests/tst_WindowActions.cpp
     LIBRARIES
-      qhostty_frontend
+      qhostty_test_support
   )
-  set_tests_properties(qhostty_window_actions PROPERTIES
-    ENVIRONMENT
-      "QT_QPA_PLATFORM=offscreen;QHOSTTY_DISABLE_GLOBAL_SHORTCUTS=1")
+  set_tests_properties(
+    qhostty_desktop qhostty_tabs qhostty_terminal qhostty_window_actions
+    PROPERTIES
+      ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;QHOSTTY_DISABLE_GLOBAL_SHORTCUTS=1")
 endif()
 
 set(QHOSTTY_APP_ID "io.github.dr460nf1r3.qhostty")

@@ -72,8 +72,8 @@ class TerminalAccessible final : public QAccessibleWidget,
 
   QString text(int start, int end) const override {
     const QString all = content()->text();
-    start = std::clamp(start, 0, int(all.size()));
-    end = std::clamp(end, start, int(all.size()));
+    start = std::clamp(start, 0, static_cast<int>(all.size()));
+    end = std::clamp(end, start, static_cast<int>(all.size()));
     return all.mid(start, end - start);
   }
 
@@ -138,18 +138,18 @@ class TerminalAccessible final : public QAccessibleWidget,
     if (all.isEmpty()) {
       return {};
     }
-    offset = std::clamp(offset, 0, int(all.size()));
+    offset = std::clamp(offset, 0, static_cast<int>(all.size()));
 
     const auto unitAt = [&](int position) -> std::pair<int, int> {
       if (type == QAccessible::NoBoundary) {
-        return {0, int(all.size())};
+        return {0, static_cast<int>(all.size())};
       }
       if (type == QAccessible::LineBoundary ||
           type == QAccessible::ParagraphBoundary) {
         const int first =
             position == 0 ? 0 : int(all.lastIndexOf(u'\n', position - 1)) + 1;
         int last = int(all.indexOf(u'\n', position));
-        last = last < 0 ? int(all.size()) : last + 1;
+        last = last < 0 ? static_cast<int>(all.size()) : last + 1;
         return {first, last};
       }
       QTextBoundaryFinder::BoundaryType finderType =
@@ -161,18 +161,20 @@ class TerminalAccessible final : public QAccessibleWidget,
       }
       QTextBoundaryFinder finder(finderType, all);
       finder.setPosition(position);
-      const int first = finder.isAtBoundary()
-                            ? position
-                            : std::max(0, int(finder.toPreviousBoundary()));
+      const int first =
+          finder.isAtBoundary()
+              ? position
+              : (std::max)(0, static_cast<int>(finder.toPreviousBoundary()));
       finder.setPosition(position);
       int last = int(finder.toNextBoundary());
       if (last < 0) {
-        last = int(all.size());
+        last = static_cast<int>(all.size());
       }
       return {first, last};
     };
 
-    auto [first, last] = unitAt(std::min(offset, int(all.size()) - 1));
+    auto [first, last] =
+        unitAt((std::min)(offset, static_cast<int>(all.size()) - 1));
     if (direction < 0) {
       if (first == 0) {
         return {};

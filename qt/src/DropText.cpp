@@ -26,8 +26,8 @@ QString ghosttyDropText(const QMimeData& mime) {
   if (mime.hasUrls()) {
     QStringList parts;
     for (const QUrl& url : mime.urls()) {
-      parts.append(ghosttyShellEscape(
-          url.isLocalFile() ? url.toLocalFile() : url.toString()));
+      parts.append(ghosttyShellEscape(url.isLocalFile() ? url.toLocalFile()
+                                                        : url.toString()));
     }
     return parts.join(QLatin1Char(' '));
   }

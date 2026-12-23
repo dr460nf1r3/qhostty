@@ -25,5 +25,5 @@ class LauncherProgress final : public QObject {
 
   const bool m_enabled;
   QHash<const void*, int> m_percent;
-  std::optional<double> m_sent;
+  std::optional<double> m_sent = std::nullopt;
 };

@@ -21,7 +21,7 @@ QString readText(ghostty_surface_t surface,
   }
   const ghostty_selection_s range{
       .top_left = from, .bottom_right = to, .rectangle = false};
-  ghostty_text_s text{};
+  ghostty_text_s text = {};
   if (!ghostty_surface_read_text(surface, range, &text)) {
     return {};
   }
@@ -53,7 +53,7 @@ QString selectionText(ghostty_surface_t surface) {
   if (surface == nullptr || !ghostty_surface_has_selection(surface)) {
     return {};
   }
-  ghostty_text_s text{};
+  ghostty_text_s text = {};
   if (!ghostty_surface_read_selection(surface, &text)) {
     return {};
   }
