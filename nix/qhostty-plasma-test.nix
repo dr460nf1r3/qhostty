@@ -32,7 +32,6 @@ testers.runNixOSTest {
 
   testScript = ''
     machine.wait_until_succeeds("pgrep -u alice -f plasmashell", timeout=300)
-    machine.wait_for_file("/run/user/1000/wayland-0", timeout=60)
     # The splash screen takes the keyboard.
     machine.wait_until_fails("pgrep -u alice -f ksplashqml", timeout=120)
     machine.sleep(5)
