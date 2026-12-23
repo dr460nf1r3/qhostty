@@ -1,0 +1,195 @@
+#include "TerminalContextMenu.h"
+
+#include "EmbeddedTabs.h"
+#include "GhosttyApp.h"
+#include "OpenWith.h"
+#include "OutputMonitor.h"
+#include "Presets.h"
+#include "SleepInhibitor.h"
+#include "TerminalText.h"
+#include "TerminalWidget.h"
+#include "WebShortcuts.h"
+
+#include <QAction>
+
+#include <utility>
+
+TerminalContextMenu::TerminalContextMenu(GhosttyApp* app,
+                                         TerminalWidget* terminal,
+                                         OutputMonitor* monitor)
+    : QMenu(terminal), m_app(app), m_terminal(terminal) {
+  setObjectName(QStringLiteral("qhostty-context-menu"));
+
+  addBindingAction(this, tr("Copy"), QStringLiteral("copy_to_clipboard"));
+  addBindingAction(this, tr("Paste"), QStringLiteral("paste_from_clipboard"));
+  addMonitorActions(monitor);
+  addSeparator();
+  addBindingAction(this, tr("Clear"), QStringLiteral("clear_screen"));
+  addBindingAction(this, tr("Reset"), QStringLiteral("reset"));
+
+  addSeparator();
+  addSplitMenu();
+  addTabMenu();
+  addWindowMenu();
+  addSeparator();
+  addConfigMenu();
+
+  connect(this, &QMenu::aboutToShow, this, &TerminalContextMenu::updateActions);
+  connect(this, &QMenu::aboutToHide, m_terminal,
+          [this] { m_terminal->setFocus(Qt::PopupFocusReason); });
+}
+
+void TerminalContextMenu::popupAt(const QPoint& globalPosition) {
+  m_position = globalPosition;
+  popup(globalPosition);
+}
+
+bool TerminalContextMenu::takeNotifyNextCommand() {
+  const bool notify = m_notifyNextCommandAction->isChecked();
+  m_notifyNextCommandAction->setChecked(false);
+  return notify;
+}
+
+void TerminalContextMenu::addMonitorActions(OutputMonitor* monitor) {
+  m_notifyNextCommandAction = addAction(tr("Notify on Next Command Finish"));
+  m_notifyNextCommandAction->setObjectName(
+      QStringLiteral("qhostty-notify-next-command"));
+  m_notifyNextCommandAction->setCheckable(true);
+  QAction* monitorActivity = addAction(tr("Monitor for Activity"));
+  monitorActivity->setCheckable(true);
+  connect(monitorActivity, &QAction::toggled, monitor,
+          &OutputMonitor::setActivityEnabled);
+  QAction* monitorSilence = addAction(tr("Monitor for Silence"));
+  monitorSilence->setCheckable(true);
+  connect(monitorSilence, &QAction::toggled, monitor,
+          &OutputMonitor::setSilenceEnabled);
+
+  m_keepAwakeAction = addAction(tr("Keep Computer Awake During Commands"));
+  m_keepAwakeAction->setObjectName(QStringLiteral("qhostty-keep-awake"));
+  m_keepAwakeAction->setCheckable(true);
+  connect(m_keepAwakeAction, &QAction::triggered, this, [this](bool checked) {
+    m_app->sleepInhibitor()->setWatched(m_terminal, checked);
+  });
+  m_showInFileManagerAction = addAction(QString());
+  m_showInFileManagerAction->setObjectName(
+      QStringLiteral("qhostty-show-in-file-manager"));
+  connect(m_showInFileManagerAction, &QAction::triggered, this, [this] {
+    qhostty::showInFileManager(m_showInFileManagerAction->data().toString());
+  });
+}
+
+void TerminalContextMenu::addSplitMenu() {
+  QMenu* splitMenu = addMenu(tr("Split"));
+  splitMenu->setObjectName(QStringLiteral("qhostty-context-split-menu"));
+  addBindingAction(splitMenu, tr("Change Title…"),
+                   QStringLiteral("prompt_surface_title"));
+  addBindingAction(splitMenu, tr("Split Up"), QStringLiteral("new_split:up"));
+  addBindingAction(splitMenu, tr("Split Down"),
+                   QStringLiteral("new_split:down"));
+  addBindingAction(splitMenu, tr("Split Left"),
+                   QStringLiteral("new_split:left"));
+  addBindingAction(splitMenu, tr("Split Right"),
+                   QStringLiteral("new_split:right"));
+  addBindingAction(splitMenu, tr("Split Automatically"),
+                   QStringLiteral("new_split:auto"));
+  QAction* moveToTab = splitMenu->addAction(tr("Move Split to New Tab"));
+  moveToTab->setObjectName(QStringLiteral("qhostty-move-split-to-tab"));
+  // After the menu closes, because this moves the parent of the menu.
+  connect(moveToTab, &QAction::triggered, m_terminal,
+          &TerminalWidget::newTabRequested, Qt::QueuedConnection);
+  connect(splitMenu, &QMenu::aboutToShow, moveToTab, [this, moveToTab] {
+    moveToTab->setEnabled(m_terminal->splitCount() > 1);
+  });
+  addBindingAction(splitMenu, tr("Close Split"),
+                   QStringLiteral("close_surface"));
+}
+
+void TerminalContextMenu::addTabMenu() {
+  QMenu* tabMenu = addMenu(tr("Tab"));
+  tabMenu->setObjectName(QStringLiteral("qhostty-context-tab-menu"));
+  // Some actions need a window of Qhostty.
+  const bool standalone = !m_app->isEmbedded();
+  if (standalone) {
+    addBindingAction(tabMenu, tr("Change Tab Title…"),
+                     QStringLiteral("prompt_tab_title"));
+  }
+  addBindingAction(tabMenu, tr("New Tab"), QStringLiteral("new_tab"));
+  if (standalone) {
+    qhostty::addPresetMenu(tabMenu, m_terminal);
+  }
+  addBindingAction(tabMenu, tr("Close Tab"), QStringLiteral("close_tab"));
+  if (standalone) {
+    addBindingAction(tabMenu, tr("Tab Overview"),
+                     QStringLiteral("toggle_tab_overview"));
+    tabMenu->addSeparator();
+    QAction* lastUsed =
+        tabMenu->addAction(tr("Ctrl+Tab Switches in Last-Used Order"));
+    lastUsed->setObjectName(QStringLiteral("qhostty-last-used-tab-order"));
+    lastUsed->setCheckable(true);
+    connect(lastUsed, &QAction::triggered, this,
+            [](bool checked) { GhosttyApp::setLastUsedTabOrder(checked); });
+    connect(tabMenu, &QMenu::aboutToShow, lastUsed, [lastUsed] {
+      lastUsed->setChecked(GhosttyApp::lastUsedTabOrder());
+    });
+  }
+}
+
+void TerminalContextMenu::addWindowMenu() {
+  QMenu* windowMenu = addMenu(tr("Window"));
+  windowMenu->setObjectName(QStringLiteral("qhostty-context-window-menu"));
+  addBindingAction(windowMenu, tr("New Window"), QStringLiteral("new_window"));
+  if (!m_app->isEmbedded()) {
+    addBindingAction(windowMenu, tr("Close Window"),
+                     QStringLiteral("close_window"));
+  }
+}
+
+void TerminalContextMenu::addConfigMenu() {
+  QMenu* configMenu = addMenu(tr("Config"));
+  configMenu->setObjectName(QStringLiteral("qhostty-context-config-menu"));
+  connect(configMenu->addAction(tr("Settings…")), &QAction::triggered, this,
+          [this] { m_app->showSettings(); });
+  QAction* desktopColors = configMenu->addAction(tr("Colors from Desktop"));
+  desktopColors->setObjectName(QStringLiteral("qhostty-desktop-colors"));
+  desktopColors->setCheckable(true);
+  // After the menu closes, because this changes its palette.
+  connect(desktopColors, &QAction::triggered, m_app,
+          &GhosttyApp::setUsesDesktopColors, Qt::QueuedConnection);
+  connect(configMenu, &QMenu::aboutToShow, desktopColors,
+          [this, desktopColors] {
+            desktopColors->setChecked(m_app->usesDesktopColors());
+          });
+  addBindingAction(configMenu, tr("Open Configuration"),
+                   QStringLiteral("open_config"));
+  addBindingAction(configMenu, tr("Reload Configuration"),
+                   QStringLiteral("reload_config"));
+}
+
+void TerminalContextMenu::addBindingAction(QMenu* menu,
+                                           const QString& label,
+                                           const QString& binding) {
+  QAction* action = menu->addAction(label);
+  action->setData(binding);
+  connect(action, &QAction::triggered, m_terminal,
+          [this, binding] { m_terminal->runBindingAction(binding); });
+}
+
+void TerminalContextMenu::updateActions() {
+  m_keepAwakeAction->setVisible(SleepInhibitor::isAvailable());
+  delete m_webShortcutsMenu;
+  m_webShortcutsMenu =
+      qhostty::addWebShortcuts(this, m_notifyNextCommandAction,
+                               qhostty::selectionText(m_terminal->surface()));
+  if (const EmbeddedTabs* tabs = EmbeddedTabs::of(m_terminal)) {
+    addActions(tabs->hostActions());
+  }
+  delete m_openWith;
+  const QString path =
+      m_terminal->pathAt(m_terminal->mapFromGlobal(m_position));
+  m_openWith = qhostty::addOpenWith(this, path);
+  m_showInFileManagerAction->setData(
+      path.isEmpty() ? m_terminal->currentDirectory() : path);
+  m_showInFileManagerAction->setText(path.isEmpty()
+                                         ? tr("Open Folder in File Manager")
+                                         : tr("Show in File Manager"));
+}

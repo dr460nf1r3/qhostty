@@ -1,11 +1,6 @@
 #include "InputCoordinates.h"
 
-QPointF ghosttySurfaceMousePosition(const QPointF& logicalPosition,
-                                    qreal devicePixelRatio) {
-  Q_ASSERT(devicePixelRatio > 0);
-  Q_UNUSED(devicePixelRatio);
-  return logicalPosition;
-}
+#include <QWheelEvent>
 
 GhosttyScroll ghosttyScroll(QPoint pixelDelta,
                             QPoint angleDelta,
@@ -16,5 +11,7 @@ GhosttyScroll ghosttyScroll(QPoint pixelDelta,
     constexpr qreal touchpadMultiplier = 10.0;
     return {QPointF(pixelDelta) * devicePixelRatio * touchpadMultiplier, true};
   }
-  return {QPointF(angleDelta) / 120.0 * devicePixelRatio, false};
+  return {QPointF(angleDelta) / QWheelEvent::DefaultDeltasPerStep *
+              devicePixelRatio,
+          false};
 }
