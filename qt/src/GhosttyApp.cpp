@@ -2,6 +2,7 @@
 
 #include "CgroupScope.h"
 #include "GlobalShortcuts.h"
+#include "LauncherProgress.h"
 #include "MainWindow.h"
 #include "Notifications.h"
 #include "settings/SettingsWindow.h"
@@ -171,7 +172,8 @@ ActivationOptions parseActivation(const QStringList& arguments,
 GhosttyApp::GhosttyApp(QObject* parent)
     : QObject(parent),
       m_quitTimer(new QTimer(this)),
-      m_notifications(new Notifications(this)) {
+      m_notifications(new Notifications(this)),
+      m_launcherProgress(new LauncherProgress(this)) {
   m_quitTimer->setSingleShot(true);
   connect(m_quitTimer, &QTimer::timeout, this, [this]() {
     if (m_quitDelayRemainingNs > m_quitTimerChunkNs) {
@@ -574,6 +576,7 @@ void GhosttyApp::registerSurface(TerminalWidget* widget) {
 void GhosttyApp::unregisterSurface(TerminalWidget* widget) {
   m_surfaces.remove(widget);
   m_notifications->dismiss(widget);
+  m_launcherProgress->set(widget, std::nullopt);
 }
 
 void GhosttyApp::wakeupCallback(void* userdata) {

@@ -7,6 +7,7 @@
 #include "InputCoordinates.h"
 #include "InspectorWindow.h"
 #include "KeyEventTranslation.h"
+#include "LauncherProgress.h"
 #include "MainWindow.h"
 #include "Notifications.h"
 #include "OpenWith.h"
@@ -206,7 +207,10 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
   m_progressTimer = new QTimer(this);
   m_progressTimer->setSingleShot(true);
   m_progressTimer->setInterval(15000);
-  connect(m_progressTimer, &QTimer::timeout, m_progressBar, &QWidget::hide);
+  connect(m_progressTimer, &QTimer::timeout, this, [this]() {
+    m_progressBar->hide();
+    m_app->launcherProgress()->set(this, std::nullopt);
+  });
 
   m_scrollBar = new QScrollBar(Qt::Vertical, this);
   m_scrollBar->setObjectName(QStringLiteral("qhostty-scrollbar"));
@@ -1646,6 +1650,7 @@ void TerminalWidget::updateProgress(
   if (!enabled || progress.state == GHOSTTY_PROGRESS_STATE_REMOVE) {
     m_progressTimer->stop();
     m_progressBar->hide();
+    m_app->launcherProgress()->set(this, std::nullopt);
     return;
   }
 
@@ -1660,11 +1665,13 @@ void TerminalWidget::updateProgress(
       (progress.progress < 0 &&
        progress.state != GHOSTTY_PROGRESS_STATE_PAUSE)) {
     m_progressBar->setRange(0, 0);
+    m_app->launcherProgress()->set(this, std::nullopt);
   } else {
     m_progressBar->setRange(0, 100);
     m_progressBar->setValue(progress.progress < 0
                                 ? 100
                                 : std::clamp<int>(progress.progress, 0, 100));
+    m_app->launcherProgress()->set(this, m_progressBar->value());
   }
   m_progressBar->show();
   m_progressBar->raise();
