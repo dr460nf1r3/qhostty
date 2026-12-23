@@ -80,4 +80,12 @@ QColor tabColor(const QString& id) {
   return {};
 }
 
+QColor tabAlertColor() {
+#if defined(QHOSTTY_HAS_KCOLORSCHEME)
+  return tabColor(QStringLiteral("active"));
+#else
+  return tabColor(QStringLiteral("accent"));
+#endif
+}
+
 }  // namespace qhostty

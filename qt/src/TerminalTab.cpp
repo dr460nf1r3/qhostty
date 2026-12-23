@@ -63,6 +63,13 @@ void TerminalTab::setColorRole(const QString& role) {
   }
 }
 
+void TerminalTab::setOutputAlert(bool alert) {
+  if (m_outputAlert != alert) {
+    m_outputAlert = alert;
+    emit outputAlertChanged(alert);
+  }
+}
+
 bool TerminalTab::present(TerminalWidget* terminal) {
   if (terminal == nullptr || !terminals().contains(terminal)) {
     return false;
@@ -354,6 +361,12 @@ void TerminalTab::connectTerminal(TerminalWidget* terminal) {
           });
   connect(terminal, &TerminalWidget::bellChanged, this,
           [this]() { emit titleChanged(title()); });
+  connect(terminal, &TerminalWidget::outputAlerted, this, [this]() {
+    // Only a background tab: the user sees the others.
+    if (!isVisible()) {
+      setOutputAlert(true);
+    }
+  });
   connect(terminal, &TerminalWidget::tabTitleChanged, this,
           [this](const QString& title) { setTitleOverride(title); });
   connect(terminal, &TerminalWidget::closeRequested, this,

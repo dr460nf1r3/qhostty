@@ -1809,6 +1809,7 @@ void TerminalWidget::alertOutput(const QString& title, const QString& body) {
     return;
   }
   m_app->sendNotification(this, title, body);
+  emit outputAlerted();
 }
 
 QString TerminalWidget::accessibleText() const {
