@@ -25,6 +25,8 @@ class TerminalTab final : public QWidget {
   // TabColors.h. Empty means none.
   [[nodiscard]] QString colorRole() const { return m_colorRole; }
   void setColorRole(const QString& role);
+  [[nodiscard]] bool outputAlert() const { return m_outputAlert; }
+  void setOutputAlert(bool alert);
   bool present(TerminalWidget* terminal);
 
   TerminalWidget* newSplit(TerminalWidget* source,
@@ -44,6 +46,7 @@ class TerminalTab final : public QWidget {
  signals:
   void titleChanged(const QString& title);
   void colorRoleChanged(const QString& role);
+  void outputAlertChanged(bool alert);
   void closeRequested(TerminalTab* tab);
   void configChanged(ghostty_config_t config);
   void emptied(TerminalTab* tab);
@@ -67,5 +70,6 @@ class TerminalTab final : public QWidget {
   TerminalWidget* m_active = nullptr;
   QString m_titleOverride;
   QString m_colorRole;
+  bool m_outputAlert = false;
   bool m_zoomed = false;
 };

@@ -77,6 +77,7 @@ MainWindow::MainWindow(GhosttyApp* app,
   connect(m_tabBar, &QTabBar::currentChanged, this, [this](int) {
     updateWindowTitle();
     if (TerminalTab* tab = currentTab(); tab != nullptr) {
+      tab->setOutputAlert(false);
       if (tab->activeTerminal() != nullptr) {
         tab->activeTerminal()->setFocus(Qt::OtherFocusReason);
       }
@@ -683,6 +684,8 @@ void MainWindow::connectTab(TerminalTab* tab) {
           [this, tab](const QString& title) { updateTabTitle(tab, title); });
   connect(tab, &TerminalTab::colorRoleChanged, this,
           [this, tab]() { updateTabColor(tab); });
+  connect(tab, &TerminalTab::outputAlertChanged, this,
+          [this, tab]() { updateTabColor(tab); });
   connect(tab, &TerminalTab::closeRequested, this,
           [this](TerminalTab* page) { closeTab(m_stack->indexOf(page)); });
   connect(tab, &TerminalTab::configChanged, this, &MainWindow::applyConfig);
@@ -741,6 +744,8 @@ void MainWindow::updateTabColor(TerminalTab* tab) {
   if (index >= 0) {
     const QColor color = qhostty::tabColor(tab->colorRole());
     m_tabBar->setTabIcon(index, color.isValid() ? colorIcon(color) : QIcon());
+    m_tabBar->setTabTextColor(
+        index, tab->outputAlert() ? qhostty::tabAlertColor() : QColor());
   }
 }
 
