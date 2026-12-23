@@ -5,7 +5,9 @@
 #include <QString>
 #include <QStringList>
 
+#include <cstdint>
 #include <functional>
+#include <optional>
 
 class QObject;
 
@@ -18,11 +20,23 @@ using ConfigValues = QHash<QString, QStringList>;
 // Parses "key = value" lines as +show-config prints them.
 [[nodiscard]] ConfigValues parseConfigValues(const QByteArray& text);
 
-// Runs this executable with +show-config, with --default for the default
-// values, and calls done with the result. Ghostty prints the values, so
-// they always match the running version.
-void loadConfigValues(bool defaults,
+enum class ValueSource : std::uint8_t {
+  // The values of Ghostty without a configuration.
+  Defaults,
+  // The values with all files of the user.
+  Current,
+};
+
+// Runs this executable with a Ghostty command and calls done with the
+// output, or with nothing on failure. It does not call done after the
+// context is gone.
+void runGhosttyCommand(const QStringList& arguments,
+                       QObject* context,
+                       std::function<void(std::optional<QByteArray>)> done);
+
+// Ghostty itself prints the values, so they always match the version.
+void loadConfigValues(ValueSource source,
                       QObject* context,
-                      std::function<void(ConfigValues)> done);
+                      std::function<void(std::optional<ConfigValues>)> done);
 
 }  // namespace qhostty

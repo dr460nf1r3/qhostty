@@ -16,6 +16,8 @@ class GhosttyConfig final {
   // The files of the user and the command line. The overrides are options
   // that win over them. Null on failure.
   [[nodiscard]] static GhosttyConfig load(const QByteArray& overrides = {});
+  // Only this file and its includes.
+  [[nodiscard]] static GhosttyConfig loadFile(const QString& path);
   [[nodiscard]] static GhosttyConfig clone(ghostty_config_t config);
 
   explicit operator bool() const { return m_handle != nullptr; }

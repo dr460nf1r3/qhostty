@@ -5,35 +5,35 @@
     <name>ClipboardBridge</name>
     <message>
         <source>Cleared clipboard</source>
-        <translation type="unfinished">Zwischenablage geleert</translation>
+        <translation>Zwischenablage geleert</translation>
     </message>
     <message>
         <source>Copied to clipboard</source>
-        <translation type="unfinished">In die Zwischenablage kopiert</translation>
+        <translation>In die Zwischenablage kopiert</translation>
     </message>
     <message>
         <source>Clipboard confirmation</source>
-        <translation type="unfinished">Zugriff auf die Zwischenablage</translation>
+        <translation>Zugriff auf die Zwischenablage</translation>
     </message>
     <message>
         <source>Paste clipboard contents into the terminal?</source>
-        <translation type="unfinished">Inhalt der Zwischenablage in das Terminal einfügen?</translation>
+        <translation>Inhalt der Zwischenablage in das Terminal einfügen?</translation>
     </message>
     <message>
         <source>Allow the terminal to write to the clipboard?</source>
-        <translation type="unfinished">Dem Terminal erlauben, in die Zwischenablage zu schreiben?</translation>
+        <translation>Dem Terminal erlauben, in die Zwischenablage zu schreiben?</translation>
     </message>
     <message>
         <source>Allow the terminal to read the clipboard?</source>
-        <translation type="unfinished">Dem Terminal erlauben, die Zwischenablage zu lesen?</translation>
+        <translation>Dem Terminal erlauben, die Zwischenablage zu lesen?</translation>
     </message>
     <message>
         <source>Request from %1</source>
-        <translation type="unfinished">Anfrage von %1</translation>
+        <translation>Anfrage von %1</translation>
     </message>
     <message>
         <source>Remember for this session</source>
-        <translation type="unfinished">Für diese Sitzung merken</translation>
+        <translation>Für diese Sitzung merken</translation>
     </message>
 </context>
 <context>
@@ -47,39 +47,39 @@
     <name>CommandNotification</name>
     <message>
         <source>%1 h</source>
-        <translation type="unfinished">%1 h</translation>
+        <translation>%1 h</translation>
     </message>
     <message>
         <source>%1 min</source>
-        <translation type="unfinished">%1 min</translation>
+        <translation>%1 min</translation>
     </message>
     <message>
         <source>%1 s</source>
-        <translation type="unfinished">%1 s</translation>
+        <translation>%1 s</translation>
     </message>
     <message>
         <source>%1 ms</source>
-        <translation type="unfinished">%1 ms</translation>
+        <translation>%1 ms</translation>
     </message>
     <message>
         <source>Command Finished</source>
-        <translation type="unfinished">Befehl abgeschlossen</translation>
+        <translation>Befehl abgeschlossen</translation>
     </message>
     <message>
         <source>Command Succeeded</source>
-        <translation type="unfinished">Befehl erfolgreich</translation>
+        <translation>Befehl erfolgreich</translation>
     </message>
     <message>
         <source>Command Failed</source>
-        <translation type="unfinished">Befehl fehlgeschlagen</translation>
+        <translation>Befehl fehlgeschlagen</translation>
     </message>
     <message>
         <source>Command took %1.</source>
-        <translation type="unfinished">Der Befehl dauerte %1.</translation>
+        <translation>Der Befehl dauerte %1.</translation>
     </message>
     <message>
         <source>Command took %1 and exited with code %2.</source>
-        <translation type="unfinished">Der Befehl dauerte %1 und endete mit Code %2.</translation>
+        <translation>Der Befehl dauerte %1 und endete mit Code %2.</translation>
     </message>
 </context>
 <context>
@@ -126,6 +126,33 @@
     <message>
         <source>Reload Configuration</source>
         <translation>Konfiguration neu laden</translation>
+    </message>
+</context>
+<context>
+    <name>ConfigStore</name>
+    <message>
+        <source>Cannot read %1: %2</source>
+        <translation>%1 kann nicht gelesen werden: %2</translation>
+    </message>
+    <message>
+        <source>%1 is not valid UTF-8 text.</source>
+        <translation>%1 ist kein gültiger UTF-8-Text.</translation>
+    </message>
+    <message>
+        <source>Another program changed %1 in the configuration file. Open the settings again to continue.</source>
+        <translation>Ein anderes Programm hat %1 in der Konfigurationsdatei geändert. Öffnen Sie die Einstellungen erneut, um fortzufahren.</translation>
+    </message>
+    <message>
+        <source>Cannot write %1: %2</source>
+        <translation>%1 kann nicht geschrieben werden: %2</translation>
+    </message>
+    <message>
+        <source>Cannot check the settings: %1</source>
+        <translation>Die Einstellungen können nicht geprüft werden: %1</translation>
+    </message>
+    <message>
+        <source>Not saved: some settings are not valid.</source>
+        <translation>Nicht gespeichert: Einige Einstellungen sind ungültig.</translation>
     </message>
 </context>
 <context>
@@ -310,23 +337,30 @@
     <name>Keys</name>
     <message>
         <source>Ctrl</source>
-        <translation type="unfinished">Strg</translation>
+        <translation>Strg</translation>
     </message>
     <message>
         <source>Alt</source>
-        <translation type="unfinished">Alt</translation>
+        <translation>Alt</translation>
     </message>
     <message>
         <source>Shift</source>
-        <translation type="unfinished">Umschalt</translation>
+        <translation>Umschalt</translation>
     </message>
     <message>
         <source>Meta</source>
-        <translation type="unfinished">Meta</translation>
+        <translation>Meta</translation>
     </message>
     <message>
         <source>Key %1</source>
-        <translation type="unfinished">Taste %1</translation>
+        <translation>Taste %1</translation>
+    </message>
+</context>
+<context>
+    <name>LinesEditor</name>
+    <message>
+        <source>One value per line</source>
+        <translation>Ein Wert pro Zeile</translation>
     </message>
 </context>
 <context>
@@ -382,27 +416,27 @@
     <name>SearchBar</name>
     <message>
         <source>Search</source>
-        <translation type="unfinished">Suchen</translation>
+        <translation>Suchen</translation>
     </message>
     <message>
         <source>Previous</source>
-        <translation type="unfinished">Zurück</translation>
+        <translation>Zurück</translation>
     </message>
     <message>
         <source>Next</source>
-        <translation type="unfinished">Weiter</translation>
+        <translation>Weiter</translation>
     </message>
     <message>
         <source>Close</source>
-        <translation type="unfinished">Schließen</translation>
+        <translation>Schließen</translation>
     </message>
     <message>
         <source>%1/%2</source>
-        <translation type="unfinished">%1/%2</translation>
+        <translation>%1/%2</translation>
     </message>
     <message>
         <source>–/%1</source>
-        <translation type="unfinished">–/%1</translation>
+        <translation>–/%1</translation>
     </message>
 </context>
 <context>
@@ -501,162 +535,162 @@
     <name>TerminalContextMenu</name>
     <message>
         <source>Copy</source>
-        <translation type="unfinished">Kopieren</translation>
+        <translation>Kopieren</translation>
     </message>
     <message>
         <source>Paste</source>
-        <translation type="unfinished">Einfügen</translation>
+        <translation>Einfügen</translation>
     </message>
     <message>
         <source>Clear</source>
-        <translation type="unfinished">Leeren</translation>
+        <translation>Leeren</translation>
     </message>
     <message>
         <source>Reset</source>
-        <translation type="unfinished">Zurücksetzen</translation>
+        <translation>Zurücksetzen</translation>
     </message>
     <message>
         <source>Notify on Next Command Finish</source>
-        <translation type="unfinished">Nach Befehlsende melden</translation>
+        <translation>Nach Befehlsende melden</translation>
     </message>
     <message>
         <source>Monitor for Activity</source>
-        <translation type="unfinished">Auf Aktivität überwachen</translation>
+        <translation>Auf Aktivität überwachen</translation>
     </message>
     <message>
         <source>Monitor for Silence</source>
-        <translation type="unfinished">Auf Stille überwachen</translation>
+        <translation>Auf Stille überwachen</translation>
     </message>
     <message>
         <source>Keep Computer Awake During Commands</source>
-        <translation type="unfinished">Ruhezustand während Befehlen verhindern</translation>
+        <translation>Ruhezustand während Befehlen verhindern</translation>
     </message>
     <message>
         <source>Split</source>
-        <translation type="unfinished"></translation>
+        <translation>Teilen</translation>
     </message>
     <message>
         <source>Change Title…</source>
-        <translation type="unfinished">Bereichtitel ändern…</translation>
+        <translation>Bereichtitel ändern…</translation>
     </message>
     <message>
         <source>Split Up</source>
-        <translation type="unfinished">Nach oben teilen</translation>
+        <translation>Nach oben teilen</translation>
     </message>
     <message>
         <source>Split Down</source>
-        <translation type="unfinished">Nach unten teilen</translation>
+        <translation>Nach unten teilen</translation>
     </message>
     <message>
         <source>Split Left</source>
-        <translation type="unfinished">Nach links teilen</translation>
+        <translation>Nach links teilen</translation>
     </message>
     <message>
         <source>Split Right</source>
-        <translation type="unfinished">Nach rechts teilen</translation>
+        <translation>Nach rechts teilen</translation>
     </message>
     <message>
         <source>Split Automatically</source>
-        <translation type="unfinished">Automatisch teilen</translation>
+        <translation>Automatisch teilen</translation>
     </message>
     <message>
         <source>Move Split to New Tab</source>
-        <translation type="unfinished">Bereich in neuen Tab verschieben</translation>
+        <translation>Bereich in neuen Tab verschieben</translation>
     </message>
     <message>
         <source>Close Split</source>
-        <translation type="unfinished">Bereich schließen</translation>
+        <translation>Bereich schließen</translation>
     </message>
     <message>
         <source>Tab</source>
-        <translation type="unfinished">Tab</translation>
+        <translation>Tab</translation>
     </message>
     <message>
         <source>Change Tab Title…</source>
-        <translation type="unfinished">Tabtitel ändern…</translation>
+        <translation>Tabtitel ändern…</translation>
     </message>
     <message>
         <source>New Tab</source>
-        <translation type="unfinished">Neuer Tab</translation>
+        <translation>Neuer Tab</translation>
     </message>
     <message>
         <source>Close Tab</source>
-        <translation type="unfinished">Tab schließen</translation>
+        <translation>Tab schließen</translation>
     </message>
     <message>
         <source>Tab Overview</source>
-        <translation type="unfinished">Tab-Übersicht</translation>
+        <translation>Tab-Übersicht</translation>
     </message>
     <message>
         <source>Ctrl+Tab Switches in Last-Used Order</source>
-        <translation type="unfinished">Strg+Tab wechselt in der zuletzt benutzten Reihenfolge</translation>
+        <translation>Strg+Tab wechselt in der zuletzt benutzten Reihenfolge</translation>
     </message>
     <message>
         <source>Window</source>
-        <translation type="unfinished">Fenster</translation>
+        <translation>Fenster</translation>
     </message>
     <message>
         <source>New Window</source>
-        <translation type="unfinished">Neues Fenster</translation>
+        <translation>Neues Fenster</translation>
     </message>
     <message>
         <source>Close Window</source>
-        <translation type="unfinished">Fenster schließen</translation>
+        <translation>Fenster schließen</translation>
     </message>
     <message>
         <source>Config</source>
-        <translation type="unfinished">Konfiguration</translation>
+        <translation>Konfiguration</translation>
     </message>
     <message>
         <source>Settings…</source>
-        <translation type="unfinished"></translation>
+        <translation>Einstellungen …</translation>
     </message>
     <message>
         <source>Colors from Desktop</source>
-        <translation type="unfinished">Farben der Arbeitsfläche</translation>
+        <translation>Farben der Arbeitsfläche</translation>
     </message>
     <message>
         <source>Open Configuration</source>
-        <translation type="unfinished">Konfiguration öffnen</translation>
+        <translation>Konfiguration öffnen</translation>
     </message>
     <message>
         <source>Reload Configuration</source>
-        <translation type="unfinished">Konfiguration neu laden</translation>
+        <translation>Konfiguration neu laden</translation>
     </message>
     <message>
         <source>Open Folder in File Manager</source>
-        <translation type="unfinished">Ordner in Dateiverwaltung öffnen</translation>
+        <translation>Ordner in Dateiverwaltung öffnen</translation>
     </message>
     <message>
         <source>Show in File Manager</source>
-        <translation type="unfinished">In Dateiverwaltung anzeigen</translation>
+        <translation>In Dateiverwaltung anzeigen</translation>
     </message>
 </context>
 <context>
     <name>TerminalOverlays</name>
     <message>
         <source>Drag to move this split</source>
-        <translation type="unfinished">Ziehen, um diesen Bereich zu verschieben</translation>
+        <translation>Ziehen, um diesen Bereich zu verschieben</translation>
     </message>
     <message>
         <source>Read-only</source>
-        <translation type="unfinished">Schreibgeschützt</translation>
+        <translation>Schreibgeschützt</translation>
     </message>
     <message>
         <source>The terminal renderer stopped unexpectedly.</source>
-        <translation type="unfinished">Der Terminal-Renderer wurde unerwartet beendet.</translation>
+        <translation>Der Terminal-Renderer wurde unerwartet beendet.</translation>
     </message>
     <message>
         <source>The shell exited with status %1.</source>
-        <translation type="unfinished">Die Shell wurde mit Status %1 beendet.</translation>
+        <translation>Die Shell wurde mit Status %1 beendet.</translation>
     </message>
     <message>
         <source>Table: %1</source>
-        <translation type="unfinished">Tabelle: %1</translation>
+        <translation>Tabelle: %1</translation>
     </message>
     <message>
         <source>Sequence: %1</source>
-        <translation type="unfinished">Sequenz: %1</translation>
+        <translation>Sequenz: %1</translation>
     </message>
 </context>
 <context>
@@ -718,10 +752,28 @@
     </message>
 </context>
 <context>
+    <name>TextEditor</name>
+    <message>
+        <source>Choose a color</source>
+        <translation>Farbe auswählen</translation>
+    </message>
+    <message>
+        <source>Choose a file</source>
+        <translation>Datei auswählen</translation>
+    </message>
+</context>
+<context>
     <name>WebShortcuts</name>
     <message>
         <source>Search for &apos;%1&apos; with</source>
         <translation>Nach „%1“ suchen mit</translation>
+    </message>
+</context>
+<context>
+    <name>qhostty::ChoiceEditor</name>
+    <message>
+        <source>(not set)</source>
+        <translation>(nicht gesetzt)</translation>
     </message>
 </context>
 <context>
@@ -806,22 +858,6 @@
     <message>
         <source>Reset to the default value</source>
         <translation>Auf den Standardwert zurücksetzen</translation>
-    </message>
-    <message>
-        <source>One value per line</source>
-        <translation>Ein Wert pro Zeile</translation>
-    </message>
-    <message>
-        <source>(not set)</source>
-        <translation>(nicht gesetzt)</translation>
-    </message>
-    <message>
-        <source>Choose a color</source>
-        <translation>Farbe auswählen</translation>
-    </message>
-    <message>
-        <source>Choose a file</source>
-        <translation>Datei auswählen</translation>
     </message>
 </context>
 <context>
@@ -927,14 +963,6 @@
     <message>
         <source>Cannot find the configuration file.</source>
         <translation>Die Konfigurationsdatei wurde nicht gefunden.</translation>
-    </message>
-    <message>
-        <source>Not saved: some settings are not valid.</source>
-        <translation>Nicht gespeichert: Einige Einstellungen sind ungültig.</translation>
-    </message>
-    <message>
-        <source>Cannot write %1: %2</source>
-        <translation>%1 kann nicht geschrieben werden: %2</translation>
     </message>
     <message>
         <source>Saved to %1.</source>
