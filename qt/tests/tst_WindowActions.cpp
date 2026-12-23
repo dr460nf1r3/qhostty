@@ -95,6 +95,7 @@ class WindowActionsTest final : public QObject {
   void endsZoomOnNavigation();
   void keepsZoomOnNavigationWhenConfigured();
   void colorsTabs();
+  void movesSplitToNewTab();
   void sumsLauncherProgress();
   void handlesTabBarClicks();
   void stylesTabBar();
@@ -998,6 +999,31 @@ void WindowActionsTest::sumsLauncherProgress() {
   QCOMPARE(progress.total().value(), 0.6);
   progress.set(&second, std::nullopt);
   QVERIFY(!progress.total().has_value());
+}
+
+void WindowActionsTest::movesSplitToNewTab() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
+  TerminalTab* tab = window.currentTab();
+  TerminalWidget* first = tab->activeTerminal();
+
+  // The only terminal of a tab stays.
+  emit first->newTabRequested();
+  QCOMPARE(tabBar->count(), 1);
+
+  TerminalWidget* second = tab->newSplit(first, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  emit second->newTabRequested();
+  QCOMPARE(tabBar->count(), 2);
+  QCOMPARE(tab->terminals(), QList<TerminalWidget*>{first});
+  QVERIFY(window.currentTab() != tab);
+  QCOMPARE(window.currentTab()->terminals(), QList<TerminalWidget*>{second});
+
+  // The new tab handles the terminal, and the old one does not.
+  second->setTitle(QStringLiteral("moved"));
+  QCOMPARE(tabBar->tabText(1), QStringLiteral("moved"));
+  QVERIFY(tabBar->tabText(0) != QStringLiteral("moved"));
 }
 
 int main(int argc, char** argv) {

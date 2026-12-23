@@ -776,6 +776,13 @@ void MainWindow::connectTab(TerminalTab* tab) {
   connect(tab, &TerminalTab::closeRequested, this,
           [this](TerminalTab* page) { closeTab(m_stack->indexOf(page)); });
   connect(tab, &TerminalTab::configChanged, this, &MainWindow::applyConfig);
+  connect(tab, &TerminalTab::newTabRequested, this,
+          [this](TerminalWidget* terminal) {
+            if (TerminalTab* moved =
+                    TerminalTab::moveToNewTab(m_app, terminal, m_stack)) {
+              adoptTab(moved, moved->title());
+            }
+          });
   connect(tab, &TerminalTab::emptied, this, [this](TerminalTab* page) {
     // The last split moved to another tab.
     if (TerminalTab* taken = takeTab(m_stack->indexOf(page), nullptr)) {
