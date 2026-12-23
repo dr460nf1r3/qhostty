@@ -58,6 +58,8 @@ qt_add_library(qhostty_frontend STATIC
   src/GlobalShortcuts.h
   src/MainWindow.cpp
   src/MainWindow.h
+  src/OpenWith.cpp
+  src/OpenWith.h
   src/QuickTerminal.cpp
   src/QuickTerminal.h
   src/SingleInstance.cpp
@@ -200,9 +202,12 @@ if(TARGET KF6::ColorScheme)
   target_compile_definitions(qhostty_frontend PRIVATE
     QHOSTTY_HAS_KCOLORSCHEME=1)
 endif()
-# KDE web shortcuts in the context menu.
-if(TARGET KF6::KIOGui AND TARGET KF6::ConfigCore)
-  target_link_libraries(qhostty_frontend PRIVATE KF6::KIOGui KF6::ConfigCore)
+# KDE web shortcuts and "Open With" in the context menu.
+if(TARGET KF6::KIOWidgets AND TARGET KF6::ConfigCore)
+  target_link_libraries(qhostty_frontend PRIVATE
+    KF6::KIOGui
+    KF6::KIOWidgets
+    KF6::ConfigCore)
   target_compile_definitions(qhostty_frontend PRIVATE QHOSTTY_HAS_KIO=1)
 endif()
 if(TARGET KF6::GlobalAccel)

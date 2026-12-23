@@ -6,6 +6,7 @@
 #include "InputCoordinates.h"
 #include "InspectorWindow.h"
 #include "MainWindow.h"
+#include "OpenWith.h"
 #include "QuickTerminal.h"
 #include "TabColors.h"
 #include "TerminalTab.h"
@@ -103,6 +104,7 @@ class WindowActionsTest final : public QObject {
   void routesWindowActions();
   void splitsSpaceEvenly();
   void buildsDropText();
+  void findsLocalPaths();
   void previewsClipboardText();
   void opensForwardedTabsAndWindows();
   void insertsNewTabs();
@@ -412,6 +414,43 @@ void WindowActionsTest::previewsClipboardText() {
   QVERIFY(cut.startsWith(QString(500, u'x') + u'\n'));
   QVERIFY(cut.contains(u'3'));
   QVERIFY(clipboardPreview(QString(100, u'\n')).count(u'\n') < 20);
+}
+
+void WindowActionsTest::findsLocalPaths() {
+  QTemporaryDir directory;
+  const QString root = QFileInfo(directory.path()).canonicalFilePath();
+  QVERIFY(QDir(root).mkpath(QStringLiteral("src")));
+  const QStringList names{QStringLiteral("src/a.cpp"),
+                          QStringLiteral("two words.txt")};
+  for (const QString& name : names) {
+    QFile file(root + u'/' + name);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+  }
+  const auto at = [&root](const QString& text, const QString& marker) {
+    return qhostty::localPathAt(text, text.indexOf(marker), root);
+  };
+  const QString source = root + QStringLiteral("/src/a.cpp");
+  const QString words = root + QStringLiteral("/two words.txt");
+
+  QCOMPARE(at(QStringLiteral("x\nin src/a.cpp:12:3: error\ny"),
+              QStringLiteral("a.cpp")),
+           source);
+  QCOMPARE(at(QStringLiteral("(see src/a.cpp)."), QStringLiteral("src")),
+           source);
+  QCOMPARE(at(QStringLiteral("--file=src/a.cpp"), QStringLiteral("cpp")),
+           source);
+  QCOMPARE(at(QUrl::fromLocalFile(source).toString(), QStringLiteral("a.cpp")),
+           source);
+  QCOMPARE(at(QStringLiteral("'two words.txt'  src"), QStringLiteral("words")),
+           words);
+  QCOMPARE(at(QStringLiteral("cat two\\ words.txt"), QStringLiteral("words")),
+           words);
+  QCOMPARE(qhostty::localPath(QStringLiteral("two words.txt"), root), words);
+
+  QVERIFY(at(QStringLiteral("in src/b.cpp"), QStringLiteral("b.cpp")).isEmpty());
+  QVERIFY(at(QStringLiteral("a src"), QStringLiteral(" ")).isEmpty());
+  QVERIFY(qhostty::localPathAt(QStringLiteral("src"), -1, root).isEmpty());
+  QVERIFY(qhostty::localPath(QStringLiteral("src"), {}).isEmpty());
 }
 
 void WindowActionsTest::enumeratesGlobalBindings() {
