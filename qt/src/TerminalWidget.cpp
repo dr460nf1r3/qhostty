@@ -1,5 +1,6 @@
 #include "TerminalWidget.h"
 
+#include "ClipboardPreview.h"
 #include "DragMime.h"
 #include "DropText.h"
 #include "GhosttyApp.h"
@@ -454,7 +455,9 @@ void TerminalWidget::confirmReadClipboard(
       break;
   }
   if (confirm->name != nullptr) {
-    operation = tr("Request from %1").arg(QString::fromUtf8(confirm->name)) +
+    operation = tr("Request from %1")
+                    .arg(qhostty::clipboardPreview(
+                        QString::fromUtf8(confirm->name))) +
                 QStringLiteral("\n") + operation;
   }
 
@@ -469,8 +472,11 @@ void TerminalWidget::confirmReadClipboard(
   }
 
   QMessageBox box(QMessageBox::Question, tr("Clipboard confirmation"),
-                  operation + QStringLiteral("\n\n") + preview.left(500),
+                  operation + QStringLiteral("\n\n") +
+                      qhostty::clipboardPreview(preview),
                   QMessageBox::Yes | QMessageBox::No, this);
+  // Never show the text as HTML.
+  box.setTextFormat(Qt::PlainText);
   box.setDefaultButton(QMessageBox::No);
   if (confirm->can_remember) {
     box.setCheckBox(new QCheckBox(tr("Remember for this session")));
@@ -511,12 +517,13 @@ void TerminalWidget::writeClipboard(ghostty_clipboard_e location,
   }
 
   if (confirm) {
-    const auto answer = QMessageBox::question(
-        this, tr("Clipboard confirmation"),
-        tr("Allow the terminal to write to the clipboard?\n\n%1")
-            .arg(plainText.left(500)),
-        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-    if (answer != QMessageBox::Yes) {
+    QMessageBox box(QMessageBox::Question, tr("Clipboard confirmation"),
+                    tr("Allow the terminal to write to the clipboard?\n\n%1")
+                        .arg(qhostty::clipboardPreview(plainText)),
+                    QMessageBox::Yes | QMessageBox::No, this);
+    box.setTextFormat(Qt::PlainText);
+    box.setDefaultButton(QMessageBox::No);
+    if (box.exec() != QMessageBox::Yes) {
       return;
     }
   }

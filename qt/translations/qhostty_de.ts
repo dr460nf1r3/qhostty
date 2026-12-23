@@ -637,4 +637,11 @@
         <translation>Heller Modus</translation>
     </message>
 </context>
+<context>
+    <name>ClipboardPreview</name>
+    <message>
+        <source>Not shown: %1 more characters</source>
+        <translation>Nicht angezeigt: %1 weitere Zeichen</translation>
+    </message>
+</context>
 </TS>
