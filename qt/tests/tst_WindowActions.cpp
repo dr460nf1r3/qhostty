@@ -530,6 +530,7 @@ void WindowActionsTest::routesTerminalStateActions() {
            QStringLiteral("prompt_surface_title"),
            QStringLiteral("new_split:up"), QStringLiteral("new_split:down"),
            QStringLiteral("new_split:left"), QStringLiteral("new_split:right"),
+           QStringLiteral("new_split:auto"),
            QStringLiteral("close_surface"), QStringLiteral("prompt_tab_title"),
            QStringLiteral("new_tab"), QStringLiteral("close_tab"),
            QStringLiteral("new_window"), QStringLiteral("close_window"),
