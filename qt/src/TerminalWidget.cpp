@@ -70,6 +70,32 @@ constexpr auto imagePreviewDelay = 250ms;
 std::optional<qsizetype> matchNumber(qsizetype number) {
   return number < 0 ? std::nullopt : std::optional(number);
 }
+
+bool isCtrlTab(const QKeyEvent& event) {
+  return event.modifiers().testFlag(Qt::ControlModifier) &&
+         (event.key() == Qt::Key_Tab || event.key() == Qt::Key_Backtab);
+}
+
+// The text must live as long as the result.
+ghostty_input_key_s keyInput(const QKeyEvent& event,
+                             ghostty_input_action_e action,
+                             const QByteArray& text) {
+  const uint32_t unshifted = ghosttyUnshiftedCodepoint(event);
+  const std::u32string codepoints = QString::fromUtf8(text).toStdU32String();
+  const bool shiftConsumed = event.modifiers().testFlag(Qt::ShiftModifier) &&
+                             unshifted != 0 && !codepoints.empty() &&
+                             codepoints.front() != unshifted;
+
+  ghostty_input_key_s key = {};
+  key.action = action;
+  key.mods = ghosttyModifiers(event);
+  key.consumed_mods = shiftConsumed ? GHOSTTY_MODS_SHIFT : GHOSTTY_MODS_NONE;
+  key.keycode = event.nativeScanCode();
+  key.text = text.isEmpty() ? nullptr : text.constData();
+  key.unshifted_codepoint = unshifted;
+  key.logical_key = ghosttyLogicalKey(event);
+  return key;
+}
 }  // namespace
 
 TerminalWidget::TerminalWidget(GhosttyApp* app,
@@ -191,6 +217,8 @@ void TerminalWidget::connectSearchBar() {
   connect(search, &SearchBar::previousRequested, this,
           run("navigate_search:previous"));
   connect(search, &SearchBar::closeRequested, this, run("end_search"));
+  connect(search, &SearchBar::unusedKeyPressed, this,
+          &TerminalWidget::runKeybind);
 }
 
 void TerminalWidget::requestClose(bool processAlive) {
@@ -1085,23 +1113,10 @@ bool TerminalWidget::sendKey(QKeyEvent* event, ghostty_input_action_e action) {
     return false;
   }
 
-  const uint32_t unshifted = ghosttyUnshiftedCodepoint(*event);
-  const QByteArray text = ghosttyKeyText(*event, unshifted);
-
-  const std::u32string codepoints = QString::fromUtf8(text).toStdU32String();
-  const bool shiftConsumed = event->modifiers().testFlag(Qt::ShiftModifier) &&
-                             unshifted != 0 && !codepoints.empty() &&
-                             codepoints.front() != unshifted;
-
-  ghostty_input_key_s key = {};
-  key.action = action;
-  key.mods = ghosttyModifiers(*event);
-  key.consumed_mods = shiftConsumed ? GHOSTTY_MODS_SHIFT : GHOSTTY_MODS_NONE;
-  key.keycode = event->nativeScanCode();
-  key.text = text.isEmpty() ? nullptr : text.constData();
-  key.unshifted_codepoint = unshifted;
+  const QByteArray text =
+      ghosttyKeyText(*event, ghosttyUnshiftedCodepoint(*event));
+  ghostty_input_key_s key = keyInput(*event, action, text);
   key.composing = m_composing;
-  key.logical_key = ghosttyLogicalKey(*event);
 
   const QList<QPointer<TerminalWidget>> peers = inputPeers();
   ghostty_binding_flags_e flags = {};
@@ -1111,9 +1126,7 @@ bool TerminalWidget::sendKey(QKeyEvent* event, ghostty_input_action_e action) {
 
   // The key can close this terminal.
   const QPointer<TerminalWidget> self = this;
-  m_handlesCtrlTab =
-      event->modifiers().testFlag(Qt::ControlModifier) &&
-      (event->key() == Qt::Key_Tab || event->key() == Qt::Key_Backtab);
+  m_handlesCtrlTab = isCtrlTab(*event);
   m_runsUserInput = true;
   const bool handled = ghostty_surface_key(m_surface, key);
   if (self != nullptr) {
@@ -1138,6 +1151,43 @@ bool TerminalWidget::sendKey(QKeyEvent* event, ghostty_input_action_e action) {
     }
   }
   return handled;
+}
+
+void TerminalWidget::runKeybind(QKeyEvent* event) {
+  if (m_surface == nullptr) {
+    return;
+  }
+  const QByteArray text =
+      ghosttyKeyText(*event, ghosttyUnshiftedCodepoint(*event));
+  const ghostty_input_key_s key = keyInput(
+      *event,
+      event->isAutoRepeat() ? GHOSTTY_ACTION_REPEAT : GHOSTTY_ACTION_PRESS,
+      text);
+
+  ghostty_binding_flags_e flags = {};
+  if (!ghostty_surface_key_is_binding(m_surface, key, &flags)) {
+    return;
+  }
+  // Ghostty also types the key if the keybind is "unconsumed:", or if it is
+  // "performable:" and does nothing.
+  const bool canType = (flags & GHOSTTY_BINDING_FLAGS_CONSUMED) == 0 ||
+                       (flags & GHOSTTY_BINDING_FLAGS_PERFORMABLE) != 0;
+  const bool wasReadOnly =
+      canType && ghostty_surface_set_readonly(m_surface, true);
+
+  // The keybind can close this terminal.
+  const QPointer<TerminalWidget> self = this;
+  m_handlesCtrlTab = isCtrlTab(*event);
+  m_runsUserInput = true;
+  ghostty_surface_key(m_surface, key);
+  if (self == nullptr) {
+    return;
+  }
+  m_handlesCtrlTab = false;
+  m_runsUserInput = false;
+  if (canType && m_surface != nullptr) {
+    ghostty_surface_set_readonly(m_surface, wasReadOnly);
+  }
 }
 
 QList<QPointer<TerminalWidget>> TerminalWidget::inputPeers() const {
