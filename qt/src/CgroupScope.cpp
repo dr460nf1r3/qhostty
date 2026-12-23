@@ -88,8 +88,7 @@ QDBusMessage startScope(const char* name,
       QStringLiteral("org.freedesktop.systemd1.Manager"),
       QStringLiteral("StartTransientUnit"));
   message << QString::fromUtf8(name) << QStringLiteral("fail")
-          << QVariant::fromValue(properties)
-          << QVariant::fromValue(AuxUnits{});
+          << QVariant::fromValue(properties) << QVariant::fromValue(AuxUnits{});
   return QDBusConnection::sessionBus().call(message, QDBus::Block, 1000);
 }
 
@@ -102,24 +101,27 @@ bool createScope(void*,
   QDBusMessage reply;
   // A pidfd names the process even if its PID is reused before systemd
   // reads it. systemd 253 and newer accept PIDFDs.
-  const int pidfd = static_cast<int>(
-      syscall(SYS_pidfd_open, static_cast<pid_t>(pid), 0));
+  const int pidfd =
+      static_cast<int>(syscall(SYS_pidfd_open, static_cast<pid_t>(pid), 0));
   if (pidfd >= 0) {
     const QDBusUnixFileDescriptor descriptor(pidfd);
     close(pidfd);
-    reply = startScope(
-        name, memoryHigh, tasksMax,
-        {QStringLiteral("PIDFDs"),
-         QDBusVariant(QVariant::fromValue(
-             QList<QDBusUnixFileDescriptor>{descriptor}))});
+    reply = startScope(name, memoryHigh, tasksMax,
+                       {QStringLiteral("PIDFDs"),
+                        QDBusVariant(QVariant::fromValue(
+                            QList<QDBusUnixFileDescriptor>{descriptor}))});
   }
-  if (pidfd < 0 || (reply.type() == QDBusMessage::ErrorMessage &&
-                    reply.errorName() ==
-                        QStringLiteral("org.freedesktop.DBus.Error.InvalidArgs"))) {
-    reply = startScope(
-        name, memoryHigh, tasksMax,
-        {QStringLiteral("PIDs"),
-         QDBusVariant(QVariant::fromValue(QList<uint>{pid}))});
+  // Older versions do not know the property.
+  const bool unknownProperty =
+      reply.type() == QDBusMessage::ErrorMessage &&
+      (reply.errorName() ==
+           QStringLiteral("org.freedesktop.DBus.Error.PropertyReadOnly") ||
+       reply.errorName() ==
+           QStringLiteral("org.freedesktop.DBus.Error.InvalidArgs"));
+  if (pidfd < 0 || unknownProperty) {
+    reply = startScope(name, memoryHigh, tasksMax,
+                       {QStringLiteral("PIDs"),
+                        QDBusVariant(QVariant::fromValue(QList<uint>{pid}))});
   }
   if (reply.type() != QDBusMessage::ReplyMessage) {
     qWarning().noquote() << "Cannot create systemd scope" << name << ":"

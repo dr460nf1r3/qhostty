@@ -1,5 +1,6 @@
 #include "BackgroundBlur.h"
 
+#include <QByteArrayView>
 #include <QGuiApplication>
 #include <QHash>
 #include <QPlatformSurfaceEvent>
@@ -10,8 +11,6 @@
 
 #include "ext-background-effect-v1-client-protocol.h"
 
-#include <cstdlib>
-#include <cstring>
 #include <limits>
 
 namespace qhostty {
@@ -21,18 +20,22 @@ namespace {
 // wl_surface of a window at any time, so the effect object follows the
 // surface signals of Qt, as in KWindowSystem.
 class WaylandBlur final : public QObject {
- public:
-  wl_display* display = nullptr;
-  wl_event_queue* queue = nullptr;
-  ext_background_effect_manager_v1* manager = nullptr;
-  uint32_t capabilities = 0;
+  Q_DISABLE_COPY_MOVE(WaylandBlur)
 
-  bool set(QWindow* window, bool enabled) {
+ public:
+  // Returns null without Wayland.
+  static WaylandBlur* instance() {
+    static WaylandBlur* blur = create();
+    return blur;
+  }
+
+  ~WaylandBlur() override = default;
+
+  void set(QWindow* window, bool enabled) {
     State& state = m_windows[window];
     state.enabled = enabled;
     track(window, state);
     install(window);
-    return true;
   }
 
   void forget(QWindow* window) {
@@ -81,6 +84,69 @@ class WaylandBlur final : public QObject {
     QMetaObject::Connection surfaceDestroyed;
   };
 
+  explicit WaylandBlur(wl_display* display)
+      : m_display(display), m_queue(wl_display_create_queue(display)) {}
+
+  static WaylandBlur* create() {
+    auto* wayland =
+        qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
+    if (wayland == nullptr || wayland->display() == nullptr) {
+      return nullptr;
+    }
+    auto* blur = new WaylandBlur(wayland->display());
+    blur->setParent(qGuiApp);
+    blur->bind();
+    return blur;
+  }
+
+  // Binds the protocol on a private event queue, so that Qt's queue does not
+  // dispatch our events.
+  void bind() {
+    auto* wrapper =
+        static_cast<wl_display*>(wl_proxy_create_wrapper(m_display));
+    wl_proxy_set_queue(reinterpret_cast<wl_proxy*>(wrapper), m_queue);
+    wl_registry* registry = wl_display_get_registry(wrapper);
+    wl_proxy_wrapper_destroy(wrapper);
+    wl_registry_add_listener(registry, &registryListener, this);
+    // The first roundtrip gets the globals, the second the capabilities.
+    wl_display_roundtrip_queue(m_display, m_queue);
+    wl_display_roundtrip_queue(m_display, m_queue);
+    wl_registry_destroy(registry);
+  }
+
+  static void onCapabilities(void* data,
+                             ext_background_effect_manager_v1*,
+                             uint32_t flags) {
+    static_cast<WaylandBlur*>(data)->m_capabilities = flags;
+  }
+
+  static void onGlobal(void* data,
+                       wl_registry* registry,
+                       uint32_t name,
+                       const char* interface,
+                       uint32_t) {
+    if (QByteArrayView(interface) !=
+        ext_background_effect_manager_v1_interface.name) {
+      return;
+    }
+    auto* blur = static_cast<WaylandBlur*>(data);
+    blur->m_manager =
+        static_cast<ext_background_effect_manager_v1*>(wl_registry_bind(
+            registry, name, &ext_background_effect_manager_v1_interface, 1));
+    ext_background_effect_manager_v1_add_listener(blur->m_manager,
+                                                  &managerListener, blur);
+  }
+
+  static void onGlobalRemove(void*, wl_registry*, uint32_t) {}
+
+  static constexpr ext_background_effect_manager_v1_listener managerListener = {
+      .capabilities = onCapabilities,
+  };
+  static constexpr wl_registry_listener registryListener = {
+      .global = onGlobal,
+      .global_remove = onGlobalRemove,
+  };
+
   void track(QWindow* window, State& state) {
     if (!state.windowDestroyed) {
       window->installEventFilter(this);
@@ -92,8 +158,9 @@ class WaylandBlur final : public QObject {
           window->nativeInterface<QNativeInterface::Private::QWaylandWindow>();
       if (native != nullptr) {
         state.surfaceDestroyed = connect(
-            native, &QNativeInterface::Private::QWaylandWindow::surfaceDestroyed,
-            this, [this, window]() {
+            native,
+            &QNativeInterface::Private::QWaylandWindow::surfaceDestroyed, this,
+            [this, window]() {
               auto it = m_windows.find(window);
               if (it != m_windows.end()) {
                 resetEffect(*it);
@@ -107,7 +174,7 @@ class WaylandBlur final : public QObject {
     if (state.effect != nullptr) {
       ext_background_effect_surface_v1_destroy(state.effect);
       state.effect = nullptr;
-      wl_display_flush(display);
+      wl_display_flush(m_display);
     }
   }
 
@@ -116,14 +183,14 @@ class WaylandBlur final : public QObject {
     if (it == m_windows.end()) {
       return;
     }
-    wl_display_dispatch_queue_pending(display, queue);
+    wl_display_dispatch_queue_pending(m_display, m_queue);
 
     auto* native =
         window->nativeInterface<QNativeInterface::Private::QWaylandWindow>();
     wl_surface* surface = native == nullptr ? nullptr : native->surface();
     const bool supported =
-        manager != nullptr &&
-        (capabilities & EXT_BACKGROUND_EFFECT_MANAGER_V1_CAPABILITY_BLUR);
+        m_manager != nullptr &&
+        (m_capabilities & EXT_BACKGROUND_EFFECT_MANAGER_V1_CAPABILITY_BLUR);
     if (surface == nullptr || !supported) {
       return;
     }
@@ -134,90 +201,26 @@ class WaylandBlur final : public QObject {
     }
 
     if (it->effect == nullptr) {
-      it->effect =
-          ext_background_effect_manager_v1_get_background_effect(manager,
-                                                                 surface);
+      it->effect = ext_background_effect_manager_v1_get_background_effect(
+          m_manager, surface);
     }
     auto* wayland =
         qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
     wl_region* region = wl_compositor_create_region(wayland->compositor());
     // The compositor clips the region to the surface size.
-    wl_region_add(region, 0, 0, std::numeric_limits<int32_t>::max(),
-                  std::numeric_limits<int32_t>::max());
+    wl_region_add(region, 0, 0, (std::numeric_limits<int32_t>::max)(),
+                  (std::numeric_limits<int32_t>::max)());
     ext_background_effect_surface_v1_set_blur_region(it->effect, region);
     wl_region_destroy(region);
-    wl_display_flush(display);
+    wl_display_flush(m_display);
   }
 
+  wl_display* m_display;
+  wl_event_queue* m_queue;
+  ext_background_effect_manager_v1* m_manager = nullptr;
+  uint32_t m_capabilities = 0;
   QHash<QWindow*, State> m_windows;
 };
-
-void onCapabilities(void* data,
-                    ext_background_effect_manager_v1*,
-                    uint32_t flags) {
-  static_cast<WaylandBlur*>(data)->capabilities = flags;
-}
-
-const ext_background_effect_manager_v1_listener managerListener = {
-    .capabilities = onCapabilities,
-};
-
-void onGlobal(void* data,
-              wl_registry* registry,
-              uint32_t name,
-              const char* interface,
-              uint32_t) {
-  auto* blur = static_cast<WaylandBlur*>(data);
-  if (std::strcmp(interface, ext_background_effect_manager_v1_interface.name) ==
-      0) {
-    blur->manager = static_cast<ext_background_effect_manager_v1*>(
-        wl_registry_bind(registry, name,
-                         &ext_background_effect_manager_v1_interface, 1));
-    ext_background_effect_manager_v1_add_listener(blur->manager,
-                                                  &managerListener, blur);
-  }
-}
-
-void onGlobalRemove(void*, wl_registry*, uint32_t) {}
-
-const wl_registry_listener registryListener = {
-    .global = onGlobal,
-    .global_remove = onGlobalRemove,
-};
-
-// Binds the protocol on a private event queue, so that Qt's queue does not
-// dispatch our events.
-WaylandBlur* waylandBlur() {
-  static WaylandBlur* blur = []() -> WaylandBlur* {
-    auto* wayland =
-        qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
-    if (wayland == nullptr || wayland->display() == nullptr) {
-      return nullptr;
-    }
-
-    auto* result = new WaylandBlur;
-    result->setParent(qGuiApp);
-    result->display = wayland->display();
-    result->queue = wl_display_create_queue(result->display);
-    auto* wrapper = static_cast<wl_display*>(
-        wl_proxy_create_wrapper(result->display));
-    wl_proxy_set_queue(reinterpret_cast<wl_proxy*>(wrapper), result->queue);
-    wl_registry* registry = wl_display_get_registry(wrapper);
-    wl_proxy_wrapper_destroy(wrapper);
-    wl_registry_add_listener(registry, &registryListener, result);
-    // The first roundtrip gets the globals, the second the capabilities.
-    wl_display_roundtrip_queue(result->display, result->queue);
-    wl_display_roundtrip_queue(result->display, result->queue);
-    wl_registry_destroy(registry);
-    return result;
-  }();
-  return blur;
-}
-
-bool setWaylandBlur(QWindow* window, bool enabled) {
-  WaylandBlur* blur = waylandBlur();
-  return blur != nullptr && blur->set(window, enabled);
-}
 
 }  // namespace
 
@@ -225,13 +228,16 @@ void setBackgroundBlur(QWindow* window, bool enabled) {
   if (window == nullptr || window->handle() == nullptr) {
     return;
   }
-  if (!setWaylandBlur(window, enabled)) {
+  if (WaylandBlur* blur = WaylandBlur::instance(); blur != nullptr) {
+    blur->set(window, enabled);
+  } else {
     detail::setX11Blur(window, enabled);
   }
 }
 
 void forgetBackgroundBlur(QWindow* window) {
-  if (WaylandBlur* blur = waylandBlur(); blur != nullptr && window != nullptr) {
+  if (WaylandBlur* blur = WaylandBlur::instance();
+      blur != nullptr && window != nullptr) {
     blur->forget(window);
   }
 }

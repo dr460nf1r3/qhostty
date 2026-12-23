@@ -2,6 +2,8 @@
 
 #include <QString>
 
+#include <optional>
+
 #include <ghostty.h>
 
 namespace qhostty {
@@ -9,9 +11,12 @@ namespace qhostty {
 // The process ID of the shell in the terminal, or 0 if it is not known.
 [[nodiscard]] int shellPid(ghostty_surface_t surface);
 
-// The process ID of the command that runs in the shell, or -1 if only the
-// shell runs.
-[[nodiscard]] int commandPid(ghostty_surface_t surface);
+// The process ID of the command that runs in the shell. Nothing if only the
+// shell runs, or if the processes are not known.
+[[nodiscard]] std::optional<int> commandPid(ghostty_surface_t surface);
+
+// True if the shell waits for a command. False if that is not known.
+[[nodiscard]] bool isShellIdle(ghostty_surface_t surface);
 
 [[nodiscard]] QString processName(int pid);
 
