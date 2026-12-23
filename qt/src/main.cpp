@@ -18,8 +18,11 @@
 #include <QSurfaceFormat>
 #include <QTranslator>
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
+#include <vector>
 
 #if defined(Q_OS_LINUX)
 #include <unistd.h>
@@ -113,7 +116,21 @@ int main(int argc, char** argv) {
     --argc;
   }
 
-  if (ghostty_init(static_cast<uintptr_t>(argc), argv) != 0) {
+  // X11 session managers start Qhostty with "-session id". Qt needs these
+  // arguments, but Ghostty does not know them.
+  std::vector<char*> ghosttyArguments(argv, argv + argc);
+  if (const auto session = std::find_if(
+          ghosttyArguments.begin(), ghosttyArguments.end(),
+          [](const char* argument) {
+            return std::strcmp(argument, "-session") == 0;
+          });
+      std::distance(session, ghosttyArguments.end()) >= 2) {
+    ghosttyArguments.erase(session, session + 2);
+  }
+  ghosttyArguments.push_back(nullptr);
+
+  if (ghostty_init(ghosttyArguments.size() - 1, ghosttyArguments.data()) !=
+      0) {
     return EXIT_FAILURE;
   }
   ghostty_cli_try_action();
@@ -230,6 +247,8 @@ int main(int argc, char** argv) {
     ghostty.showSettings();
   } else if (openAction == QStringLiteral("+toggle-quick-terminal")) {
     ghostty.toggleQuickTerminal();
+  } else if (initialWindow && application.arguments().size() == 1) {
+    ghostty.openFirstWindow();
   } else if (initialWindow) {
     ghostty.createWindow();
   }

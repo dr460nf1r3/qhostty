@@ -7,6 +7,7 @@
 #include "Notifications.h"
 #include "settings/SettingsWindow.h"
 #include "QuickTerminal.h"
+#include "SessionStore.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 
@@ -36,6 +37,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 #include <optional>
 
 namespace {
@@ -257,6 +259,12 @@ bool GhosttyApp::initialize() {
             }
           });
 
+#if QT_CONFIG(sessionmanager)
+  // X11 session managers.
+  connect(qGuiApp, &QGuiApplication::commitDataRequest, this,
+          &GhosttyApp::saveAllWindows, Qt::DirectConnection);
+#endif
+
   ghostty_app_set_focus(m_app,
                         qGuiApp->applicationState() == Qt::ApplicationActive);
   applyWindowTheme();
@@ -451,6 +459,71 @@ MainWindow* GhosttyApp::createWindow(
   return window;
 }
 
+MainWindow* GhosttyApp::openFirstWindow() {
+  MainWindow* first = nullptr;
+  if (!std::exchange(m_firstWindowOpened, true)) {
+    QJsonArray saved =
+        qhostty::SessionStore(QGuiApplication::desktopFileName()).take();
+    if (qhostty::SessionStore::mode(m_config) ==
+        qhostty::SessionStore::Mode::Never) {
+      saved = {};
+    }
+    for (const QJsonValue& value : std::as_const(saved)) {
+      const QJsonObject state = value.toObject();
+      if (!MainWindow::hasTabs(state)) {
+        continue;
+      }
+      auto* window = new MainWindow(this, nullptr, nullptr, false);
+      window->restoreState(state);
+      window->show();
+      first = first == nullptr ? window : first;
+    }
+  }
+  return first != nullptr ? first : createWindow();
+}
+
+void GhosttyApp::saveAllWindows() {
+  if (qhostty::SessionStore::mode(m_config) ==
+      qhostty::SessionStore::Mode::Never) {
+    return;
+  }
+  QJsonArray windows;
+  for (const MainWindow* window : m_windows) {
+    if (window != nullptr && !window->isQuickTerminal()) {
+      windows.append(window->saveState());
+    }
+  }
+  // The other windows are already closed.
+  if (windows.size() < m_savedWindows) {
+    return;
+  }
+  qhostty::SessionStore(QGuiApplication::desktopFileName()).save(windows);
+  m_savedWindows = windows.size();
+}
+
+void GhosttyApp::saveSession(const MainWindow* closing) {
+  using qhostty::SessionStore;
+  if (SessionStore::desktopSessionEnds()) {
+    saveAllWindows();
+    return;
+  }
+  if (m_quitting) {
+    return;
+  }
+  // The logout was canceled, or there was none.
+  m_savedWindows = 0;
+  const bool last = std::none_of(
+      m_windows.cbegin(), m_windows.cend(), [closing](MainWindow* window) {
+        return window != nullptr && window != closing &&
+               !window->isQuickTerminal();
+      });
+  if (last && SessionStore::mode(m_config) == SessionStore::Mode::Always) {
+    saveAllWindows();
+  } else if (last) {
+    SessionStore(QGuiApplication::desktopFileName()).remove();
+  }
+}
+
 void GhosttyApp::toggleQuickTerminal() {
   if (m_quickTerminal != nullptr && m_quickTerminal->isVisible()) {
     m_quickTerminal->hide();
@@ -562,6 +635,7 @@ MainWindow* GhosttyApp::activate(const QStringList& arguments,
 void GhosttyApp::registerWindow(MainWindow* window) {
   if (!m_windows.contains(window)) {
     m_windows.append(window);
+    m_savedWindows = 0;
   }
 }
 
@@ -665,6 +739,16 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
       for (MainWindow* candidate : windows) {
         if (candidate != nullptr && !candidate->canClose()) {
           return false;
+        }
+      }
+      if (action.tag == GHOSTTY_ACTION_QUIT) {
+        m_quitting = true;
+        if (qhostty::SessionStore::mode(m_config) ==
+            qhostty::SessionStore::Mode::Always) {
+          m_savedWindows = 0;
+          saveAllWindows();
+        } else if (!qhostty::SessionStore::desktopSessionEnds()) {
+          qhostty::SessionStore(QGuiApplication::desktopFileName()).remove();
         }
       }
       for (MainWindow* candidate : windows) {

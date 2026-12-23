@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QList>
 #include <QMainWindow>
 #include <QPointer>
@@ -55,6 +56,10 @@ class MainWindow final : public QMainWindow {
     m_quickTerminalAutohide = enabled;
   }
   void applyConfig(ghostty_config_t config);
+  // The size, state and tabs, for the next session.
+  [[nodiscard]] QJsonObject saveState() const;
+  void restoreState(const QJsonObject& state);
+  [[nodiscard]] static bool hasTabs(const QJsonObject& state);
   void showToast(const QString& message);
   // Returns the window that holds the tab, or nullptr.
   [[nodiscard]] static MainWindow* ownerOf(const TerminalTab* tab);
