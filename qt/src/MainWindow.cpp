@@ -4,6 +4,7 @@
 #include "CommandPalette.h"
 #include "DragMime.h"
 #include "GhosttyApp.h"
+#include "GlobalMenu.h"
 #include "TabColors.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
@@ -113,6 +114,7 @@ MainWindow::MainWindow(GhosttyApp* app,
   m_app->registerWindow(this);
   if (m_role == Role::Normal) {
     applyStartupState(m_app->config());
+    qhostty::addGlobalMenu(this, m_app);
   }
   if (createInitialTab) {
     addTab(baseConfig);
