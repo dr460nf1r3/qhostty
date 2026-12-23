@@ -1,6 +1,7 @@
 #include "KRunnerPlugin.h"
 
 #include "ActivationToken.h"
+#include "ActivityTracker.h"
 #include "GhosttyApp.h"
 #include "MainWindow.h"
 #include "Presets.h"
@@ -28,6 +29,7 @@ constexpr int categoryRelevance = 50;
 constexpr qsizetype minimumQueryLength = 3;
 constexpr double titleRelevance = 0.8;
 constexpr double detailRelevance = 0.5;
+constexpr double otherActivityFactor = 0.5;
 
 bool containsAll(const QString& text, const QStringList& words) {
   return std::all_of(words.cbegin(), words.cend(),
@@ -121,8 +123,12 @@ QList<RunnerMatch> KRunnerPlugin::Match(const QString& query) {
       const QString directory =
           terminal == nullptr ? QString() : terminal->currentDirectory();
       if (containsAll(tab->title() + u' ' + directory, words)) {
-        matches.append(makeMatch(tabId(tab), tab->title(), directory,
-                                 tr("Terminal Tabs")));
+        RunnerMatch match =
+            makeMatch(tabId(tab), tab->title(), directory, tr("Terminal Tabs"));
+        if (!m_app->activities()->isInCurrentActivity(window)) {
+          match.relevance *= otherActivityFactor;
+        }
+        matches.append(match);
       }
     }
   }

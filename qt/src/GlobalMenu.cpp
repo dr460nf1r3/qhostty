@@ -3,6 +3,7 @@
 #include "GhosttyApp.h"
 #include "Layouts.h"
 #include "MainWindow.h"
+#include "OutputMenu.h"
 #include "Presets.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
@@ -44,6 +45,7 @@ void addGlobalMenu(MainWindow* window, GhosttyApp* app) {
   add(file, QT_TRANSLATE_NOOP("GlobalMenu", "New Window"), "new_window");
   add(file, QT_TRANSLATE_NOOP("GlobalMenu", "New Tab"), "new_tab");
   addPresetMenu(file, window);
+  addPlacesMenu(file, window);
   addSshMenu(file, window);
   addLayoutMenu(file, window);
   file->addSeparator();
@@ -57,6 +59,8 @@ void addGlobalMenu(MainWindow* window, GhosttyApp* app) {
   add(edit, QT_TRANSLATE_NOOP("GlobalMenu", "Select All"), "select_all");
   edit->addSeparator();
   add(edit, QT_TRANSLATE_NOOP("GlobalMenu", "Find…"), "start_search");
+
+  addOutputMenu(edit, window);
 
   QMenu* view = bar->addMenu(label(QT_TRANSLATE_NOOP("GlobalMenu", "View")));
   add(view, QT_TRANSLATE_NOOP("GlobalMenu", "Increase Font Size"),
@@ -74,8 +78,7 @@ void addGlobalMenu(MainWindow* window, GhosttyApp* app) {
       "toggle_command_palette");
 
   QMenu* split = bar->addMenu(label(QT_TRANSLATE_NOOP("GlobalMenu", "Split")));
-  add(split, QT_TRANSLATE_NOOP("GlobalMenu", "Split Right"),
-      "new_split:right");
+  add(split, QT_TRANSLATE_NOOP("GlobalMenu", "Split Right"), "new_split:right");
   add(split, QT_TRANSLATE_NOOP("GlobalMenu", "Split Down"), "new_split:down");
   add(split, QT_TRANSLATE_NOOP("GlobalMenu", "Split Automatically"),
       "new_split:auto");

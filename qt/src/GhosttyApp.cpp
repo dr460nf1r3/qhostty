@@ -1,5 +1,6 @@
 #include "GhosttyApp.h"
 
+#include "ActivityTracker.h"
 #include "CgroupScope.h"
 #include "ClipboardBridge.h"
 #include "ConfigErrorDialog.h"
@@ -16,6 +17,8 @@
 #include "QuitTimer.h"
 #include "SleepInhibitor.h"
 #include "SshLink.h"
+#include "TabColorRules.h"
+#include "TabColorRulesDialog.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 #include "settings/SettingsWindow.h"
@@ -77,7 +80,13 @@ GhosttyApp::GhosttyApp(QObject* parent, Mode mode)
       m_paletteTimer(new QTimer(this)),
       m_notifications(new Notifications(this)),
       m_launcherProgress(new LauncherProgress(mode == Mode::Standalone, this)),
-      m_sleepInhibitor(new SleepInhibitor(this)) {
+      m_sleepInhibitor(new SleepInhibitor(this)),
+      m_activities(new ActivityTracker(this)),
+      m_tabColorRules(new qhostty::TabColorRules(this)) {
+  // An embedded terminal shows no tab colors.
+  if (!isEmbedded()) {
+    m_tabColorRules->load();
+  }
   m_paletteTimer->setSingleShot(true);
   connect(m_paletteTimer, &QTimer::timeout, this,
           &GhosttyApp::updateDesktopConfig);
@@ -532,8 +541,10 @@ MainWindow* GhosttyApp::windowForNewTab() const {
     return active;
   }
   const auto last = std::find_if(
-      m_windows.crbegin(), m_windows.crend(),
-      [](const MainWindow* window) { return !window->isQuickTerminal(); });
+      m_windows.crbegin(), m_windows.crend(), [this](const MainWindow* window) {
+        return !window->isQuickTerminal() &&
+               m_activities->isInCurrentActivity(window);
+      });
   return last == m_windows.crend() ? nullptr : *last;
 }
 
@@ -580,15 +591,31 @@ MainWindow* GhosttyApp::openTab(ghostty_surface_config_s config) {
   return window;
 }
 
+void GhosttyApp::editTabColorRules(QWidget* parent) {
+  auto* dialog =
+      new qhostty::TabColorRulesDialog(m_tabColorRules->rules(), parent);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  connect(dialog, &QDialog::accepted, this, [this, dialog] {
+    if (!m_tabColorRules->save(dialog->rules())) {
+      if (auto* window = qobject_cast<MainWindow*>(dialog->parentWidget())) {
+        window->showToast(tr("Cannot save the tab color rules"));
+      }
+    }
+  });
+  dialog->open();
+}
+
 void GhosttyApp::registerWindow(MainWindow* window) {
   if (!m_windows.contains(window)) {
     m_windows.append(window);
+    m_activities->add(window);
     m_session.windowOpened();
   }
 }
 
 void GhosttyApp::unregisterWindow(MainWindow* window) {
   m_windows.removeAll(window);
+  m_activities->remove(window);
 }
 
 void GhosttyApp::registerSurface(TerminalWidget* widget) {

@@ -10,8 +10,8 @@
 #include "EmbeddedTabs.h"
 #include "FileDrop.h"
 #include "GhosttyApp.h"
-#include "InputCoordinates.h"
 #include "ImagePreview.h"
+#include "InputCoordinates.h"
 #include "InspectorWindow.h"
 #include "KeyEventTranslation.h"
 #include "LauncherProgress.h"
@@ -26,6 +26,7 @@
 #include "TerminalProcess.h"
 #include "TerminalTab.h"
 #include "TerminalText.h"
+#include "TouchInput.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -48,6 +49,7 @@
 #include <QSaveFile>
 #include <QShowEvent>
 #include <QTimer>
+#include <QTouchEvent>
 #include <QUrl>
 #include <QWheelEvent>
 #include <QWindow>
@@ -82,7 +84,8 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
       m_outputMonitor(new OutputMonitor(this)),
       m_contextMenu(new TerminalContextMenu(app, this, m_outputMonitor)),
       m_imagePreview(new ImagePreview(this)),
-      m_imagePreviewTimer(new QTimer(this)) {
+      m_imagePreviewTimer(new QTimer(this)),
+      m_touchInput(new TouchInput(this)) {
   if (app->isEmbedded()) {
     setFormat(surfaceFormat());
   }
@@ -117,6 +120,7 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
     m_imagePreview->show(fileUnder(mapFromGlobal(position)).path, position);
   });
 
+  connectTouchInput();
   connectSearchBar();
   connect(m_overlays, &TerminalOverlays::dragStarted, this,
           &TerminalWidget::dragRequested);
@@ -683,10 +687,7 @@ void TerminalWidget::wheelEvent(QWheelEvent* event) {
     const int steps = m_zoomDelta / QWheelEvent::DefaultDeltasPerStep;
     m_zoomDelta %= QWheelEvent::DefaultDeltasPerStep;
     if (steps != 0) {
-      runBindingAction(QStringLiteral("%1_font_size:%2")
-                           .arg(steps > 0 ? QStringLiteral("increase")
-                                          : QStringLiteral("decrease"))
-                           .arg(std::abs(steps)));
+      zoom(steps);
     }
     event->accept();
     return;
@@ -875,7 +876,62 @@ void TerminalWidget::hideEvent(QHideEvent* event) {
   QOpenGLWidget::hideEvent(event);
 }
 
+void TerminalWidget::connectTouchInput() {
+  setAttribute(Qt::WA_AcceptTouchEvents);
+  connect(m_touchInput, &TouchInput::tapped, this,
+          [this](const QPointF& position) {
+            const QPointF global = mapToGlobal(position);
+            QMouseEvent press(QEvent::MouseButtonPress, position, global,
+                              Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(this, &press);
+            QMouseEvent release(QEvent::MouseButtonRelease, position, global,
+                                Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(this, &release);
+          });
+  connect(m_touchInput, &TouchInput::longPressed, this,
+          [this](const QPointF& position) {
+            setFocus(Qt::MouseFocusReason);
+            m_contextMenu->popupAt(mapToGlobal(position).toPoint());
+          });
+  connect(m_touchInput, &TouchInput::scrolled, this,
+          [this](const QPointF& position, const QPointF& delta) {
+            if (m_surface != nullptr) {
+              // The text follows the finger.
+              sendMousePosition(position, Qt::NoModifier);
+              ghostty_surface_mouse_scroll(m_surface, 0,
+                                           delta.y() * devicePixelRatioF(), 1);
+            }
+          });
+  connect(m_touchInput, &TouchInput::zoomed, this, &TerminalWidget::zoom);
+}
+
+bool TerminalWidget::handleTouch(QTouchEvent* event) {
+  // Qt then sends mouse events to the scrollbar, the search bar or a button.
+  const bool isOnChild =
+      event->type() == QEvent::TouchBegin &&
+      childAt(event->points().constFirst().position().toPoint()) != nullptr;
+  const bool handled = !isOnChild && m_touchInput->handle(*event);
+  event->setAccepted(handled);
+  return handled;
+}
+
+void TerminalWidget::zoom(int steps) {
+  runBindingAction(QStringLiteral("%1_font_size:%2")
+                       .arg(steps > 0 ? QStringLiteral("increase")
+                                      : QStringLiteral("decrease"))
+                       .arg(std::abs(steps)));
+}
+
 bool TerminalWidget::event(QEvent* event) {
+  switch (event->type()) {
+    case QEvent::TouchBegin:
+    case QEvent::TouchUpdate:
+    case QEvent::TouchEnd:
+    case QEvent::TouchCancel:
+      return handleTouch(static_cast<QTouchEvent*>(event));
+    default:
+      break;
+  }
   if (event->type() == QEvent::DevicePixelRatioChange && m_surface != nullptr) {
     syncSurfaceMetrics();
   }

@@ -5,6 +5,7 @@
 #include "Layouts.h"
 #include "MainWindow.h"
 #include "OpenWith.h"
+#include "OutputMenu.h"
 #include "OutputMonitor.h"
 #include "Presets.h"
 #include "ShareMenu.h"
@@ -37,6 +38,7 @@ TerminalContextMenu::TerminalContextMenu(GhosttyApp* app,
   addTabMenu();
   addWindowMenu();
   addInputMenu();
+  qhostty::addOutputMenu(this, m_terminal);
   addSeparator();
   addConfigMenu();
 
@@ -126,6 +128,7 @@ void TerminalContextMenu::addTabMenu() {
   addBindingAction(tabMenu, tr("New Tab"), QStringLiteral("new_tab"));
   if (standalone) {
     qhostty::addPresetMenu(tabMenu, m_terminal);
+    qhostty::addPlacesMenu(tabMenu, m_terminal);
     qhostty::addSshMenu(tabMenu, m_terminal);
     qhostty::addLayoutMenu(tabMenu, m_terminal);
   }
@@ -161,8 +164,7 @@ void TerminalContextMenu::addInputMenu() {
   QMenu* inputMenu = addMenu(tr("Type In"));
   inputMenu->setObjectName(QStringLiteral("qhostty-context-input-menu"));
   auto* group = new QActionGroup(inputMenu);
-  const auto add = [this, inputMenu, group](const QString& label,
-                                            Scope scope) {
+  const auto add = [this, inputMenu, group](const QString& label, Scope scope) {
     QAction* action = inputMenu->addAction(label);
     action->setCheckable(true);
     group->addAction(action);
@@ -186,9 +188,9 @@ void TerminalContextMenu::setInputScope(TerminalTab::InputScope scope) {
     return;
   }
   auto* window = qobject_cast<MainWindow*>(m_terminal->window());
-  if (window != nullptr && (scope == TerminalTab::InputScope::Window ||
-                            tab->inputScope() ==
-                                TerminalTab::InputScope::Window)) {
+  if (window != nullptr &&
+      (scope == TerminalTab::InputScope::Window ||
+       tab->inputScope() == TerminalTab::InputScope::Window)) {
     window->setInputShared(scope == TerminalTab::InputScope::Window);
   }
   tab->setInputScope(scope);
@@ -217,6 +219,10 @@ void TerminalContextMenu::addConfigMenu() {
   connect(configMenu, &QMenu::aboutToShow, desktopFont, [this, desktopFont] {
     desktopFont->setChecked(m_app->usesDesktopFont());
   });
+  if (!m_app->isEmbedded()) {
+    connect(configMenu->addAction(tr("Tab Color Rules…")), &QAction::triggered,
+            this, [this] { m_app->editTabColorRules(m_terminal->window()); });
+  }
   addBindingAction(configMenu, tr("Open Configuration"),
                    QStringLiteral("open_config"));
   addBindingAction(configMenu, tr("Reload Configuration"),
