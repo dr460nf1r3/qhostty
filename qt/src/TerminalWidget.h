@@ -76,6 +76,8 @@ class TerminalWidget final : public QOpenGLWidget {
   [[nodiscard]] std::optional<bool> handleAction(
       const ghostty_action_s& action);
   bool runBindingAction(const QString& action);
+  // True while Ghostty handles Ctrl+Tab or Ctrl+Shift+Tab.
+  [[nodiscard]] bool handlesCtrlTab() const { return m_handlesCtrlTab; }
   [[nodiscard]] bool bellTitle() const { return m_bellTitle; }
   void setSplitDimmed(bool dimmed);
   void setSplitCount(int count);
@@ -235,6 +237,7 @@ class TerminalWidget final : public QOpenGLWidget {
   QPoint m_contextMenuPosition;
   bool m_contextMenuPending = false;
   int m_zoomDelta = 0;
+  bool m_handlesCtrlTab = false;
   QStringList m_keySequence;
   QStringList m_keyTables;
   uint64_t m_scrollMaximum = 0;

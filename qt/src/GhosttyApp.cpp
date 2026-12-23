@@ -27,6 +27,7 @@
 #include <QInputMethod>
 #include <QMetaObject>
 #include <QPalette>
+#include <QSettings>
 #include <QStyleHints>
 #include <QTemporaryFile>
 #include <QTimer>
@@ -460,6 +461,18 @@ void GhosttyApp::toggleQuickTerminal() {
   }
   showQuickTerminal(m_quickTerminal,
                     QuickTerminalSettings::fromConfig(m_config));
+}
+
+namespace {
+const QString lastUsedTabOrderKey = QStringLiteral("LastUsedTabOrder");
+}  // namespace
+
+bool GhosttyApp::lastUsedTabOrder() {
+  return QSettings().value(lastUsedTabOrderKey, false).toBool();
+}
+
+void GhosttyApp::setLastUsedTabOrder(bool enabled) {
+  QSettings().setValue(lastUsedTabOrderKey, enabled);
 }
 
 bool GhosttyApp::performBindingAction(const QString& action) {
