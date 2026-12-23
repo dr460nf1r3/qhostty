@@ -471,6 +471,10 @@
         <source>Split Automatically</source>
         <translation>Automatisch teilen</translation>
     </message>
+    <message>
+        <source>Ctrl+Tab Switches in Last-Used Order</source>
+        <translation>Strg+Tab wechselt in der zuletzt benutzten Reihenfolge</translation>
+    </message>
 </context>
 <context>
     <name>WebShortcuts</name>

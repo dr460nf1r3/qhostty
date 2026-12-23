@@ -23,6 +23,7 @@
 #include <QPointer>
 #include <QProgressBar>
 #include <QScrollBar>
+#include <QSettings>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTabBar>
@@ -110,6 +111,7 @@ class WindowActionsTest final : public QObject {
   void opensForwardedTabsAndWindows();
   void insertsNewTabs();
   void focusesTabAfterClose();
+  void switchesTabsInLastUsedOrder();
 };
 
 void WindowActionsTest::focusesTabAfterClose() {
@@ -836,6 +838,58 @@ void WindowActionsTest::colorsTabsWithOutputAlerts() {
 
   tabBar->setCurrentIndex(0);
   QVERIFY(!tabBar->tabTextColor(0).isValid());
+}
+
+void WindowActionsTest::switchesTabsInLastUsedOrder() {
+  QTemporaryDir settings;
+  QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope,
+                     settings.path());
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  window.addTab();
+  window.addTab();
+  auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
+  if (window.currentTab()->activeTerminal()->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  const auto key = [&window](QEvent::Type type, int code, quint32 scanCode,
+                             Qt::KeyboardModifiers modifiers) {
+    QKeyEvent event(type, code, modifiers, scanCode, 0, 0);
+    QCoreApplication::sendEvent(window.currentTab()->activeTerminal(), &event);
+  };
+  const auto ctrlTab = [&key](Qt::KeyboardModifiers extra = {}) {
+    key(QEvent::KeyPress, extra ? Qt::Key_Backtab : Qt::Key_Tab, 23,
+        Qt::ControlModifier | extra);
+  };
+  const auto releaseCtrl = [&key]() {
+    key(QEvent::KeyRelease, Qt::Key_Control, 37, Qt::ControlModifier);
+  };
+
+  // Off by default: the order of the tab bar.
+  QVERIFY(!GhosttyApp::lastUsedTabOrder());
+  tabBar->setCurrentIndex(0);
+  ctrlTab();
+  QCOMPARE(tabBar->currentIndex(), 1);
+  releaseCtrl();
+
+  GhosttyApp::setLastUsedTabOrder(true);
+  tabBar->setCurrentIndex(2);
+  tabBar->setCurrentIndex(0);  // Last used: 0, 2, 1.
+  ctrlTab();
+  QCOMPARE(tabBar->currentIndex(), 2);
+  releaseCtrl();
+  ctrlTab();
+  QCOMPARE(tabBar->currentIndex(), 0);
+  ctrlTab();
+  QCOMPARE(tabBar->currentIndex(), 1);
+  ctrlTab(Qt::ShiftModifier);
+  QCOMPARE(tabBar->currentIndex(), 0);
+  releaseCtrl();
+  ctrlTab();
+  QCOMPARE(tabBar->currentIndex(), 2);
+  releaseCtrl();
 }
 
 int main(int argc, char** argv) {

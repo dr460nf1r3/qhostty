@@ -300,6 +300,16 @@ void TerminalWidget::setupContextMenu() {
                    QStringLiteral("prompt_tab_title"));
   addBindingAction(tabMenu, tr("New Tab"), QStringLiteral("new_tab"));
   addBindingAction(tabMenu, tr("Close Tab"), QStringLiteral("close_tab"));
+  tabMenu->addSeparator();
+  QAction* lastUsed =
+      tabMenu->addAction(tr("Ctrl+Tab Switches in Last-Used Order"));
+  lastUsed->setObjectName(QStringLiteral("qhostty-last-used-tab-order"));
+  lastUsed->setCheckable(true);
+  connect(lastUsed, &QAction::triggered, this,
+          [](bool checked) { GhosttyApp::setLastUsedTabOrder(checked); });
+  connect(tabMenu, &QMenu::aboutToShow, lastUsed, [lastUsed]() {
+    lastUsed->setChecked(GhosttyApp::lastUsedTabOrder());
+  });
 
   QMenu* windowMenu = m_contextMenu->addMenu(tr("Window"));
   windowMenu->setObjectName(QStringLiteral("qhostty-context-window-menu"));
@@ -1409,7 +1419,17 @@ bool TerminalWidget::sendKey(QKeyEvent* event, ghostty_input_action_e action) {
   key.unshifted_codepoint = unshifted;
   key.composing = m_composing;
   key.logical_key = ghosttyLogicalKey(*event);
-  return ghostty_surface_key(m_surface, key);
+
+  // The key can close this terminal.
+  const QPointer<TerminalWidget> self = this;
+  m_handlesCtrlTab =
+      event->modifiers().testFlag(Qt::ControlModifier) &&
+      (event->key() == Qt::Key_Tab || event->key() == Qt::Key_Backtab);
+  const bool handled = ghostty_surface_key(m_surface, key);
+  if (self != nullptr) {
+    m_handlesCtrlTab = false;
+  }
+  return handled;
 }
 
 void TerminalWidget::sendMousePosition(
