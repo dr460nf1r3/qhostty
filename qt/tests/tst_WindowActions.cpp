@@ -1,5 +1,6 @@
 #include "ClipboardPreview.h"
 #include "CommandPalette.h"
+#include "DesktopColors.h"
 #include "DropText.h"
 #include "EmbeddedTabs.h"
 #include "FileDrop.h"
@@ -40,6 +41,8 @@
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
+#include <QPalette>
+#include <QScopeGuard>
 #include <QtTest>
 
 #include <cmath>
@@ -128,6 +131,7 @@ class WindowActionsTest final : public QObject {
   void splitsSpaceEvenly();
   void buildsDropText();
   void changesToDroppedFolder();
+  void takesColorsFromDesktop();
   void findsLocalPaths();
   void previewsClipboardText();
   void opensForwardedTabsAndWindows();
@@ -439,6 +443,25 @@ void WindowActionsTest::previewsClipboardText() {
   QVERIFY(cut.startsWith(QString(500, u'x') + u'\n'));
   QVERIFY(cut.contains(u'3'));
   QVERIFY(clipboardPreview(QString(100, u'\n')).count(u'\n') < 20);
+}
+
+void WindowActionsTest::takesColorsFromDesktop() {
+  const QPalette previous = QApplication::palette();
+  const auto restore =
+      qScopeGuard([&previous] { QApplication::setPalette(previous); });
+  QPalette palette = previous;
+  palette.setColor(QPalette::Base, QColor(0x10, 0x20, 0x30));
+  QApplication::setPalette(palette);
+
+  ghostty_config_t config = configFromText(qhostty::desktopColorConfig());
+  QVERIFY(config != nullptr);
+  const auto free = qScopeGuard([config] { ghostty_config_free(config); });
+  QCOMPARE(ghostty_config_diagnostics_count(config), 0U);
+  ghostty_config_color_s background = {};
+  QVERIFY(ghostty_config_get(config, &background, "background",
+                             qstrlen("background")));
+  QCOMPARE(QColor(background.r, background.g, background.b),
+           palette.color(QPalette::Base));
 }
 
 void WindowActionsTest::changesToDroppedFolder() {

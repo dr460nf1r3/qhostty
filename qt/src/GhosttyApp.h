@@ -1,9 +1,13 @@
 #pragma once
 
+#include "Notifications.h"
+
+#include <QByteArray>
 #include <QList>
 #include <QObject>
 #include <QPointer>
 #include <QSet>
+#include <QSettings>
 #include <QStringList>
 
 #include <atomic>
@@ -13,10 +17,11 @@
 class GlobalShortcuts;
 class LauncherProgress;
 class MainWindow;
-class Notifications;
+class QDialog;
 class QMediaPlayer;
 class QMessageBox;
 class QTimer;
+class SleepInhibitor;
 class TerminalWidget;
 namespace qhostty {
 class SettingsWindow;
@@ -66,12 +71,21 @@ class GhosttyApp final : public QObject {
   [[nodiscard]] static bool lastUsedTabOrder();
   static void setLastUsedTabOrder(bool enabled);
   void showSettings();
+  // Qhostty's own option, because Ghostty has none: the terminal colors
+  // follow the color scheme of the desktop.
+  [[nodiscard]] bool usesDesktopColors() const;
+  void setUsesDesktopColors(bool enabled);
+  // Call when a widget gets a new palette.
+  void paletteChanged();
+  // Opens a tab in the last window, or a new window.
+  MainWindow* openTab(ghostty_surface_config_s config);
   // True after set_window_theme with a theme other than "config".
   [[nodiscard]] bool overridesWindowTheme() const {
     return m_windowTheme != GHOSTTY_ACTION_WINDOW_THEME_CONFIG;
   }
   bool performBindingAction(const QString& action);
-  void sendNotification(TerminalWidget* source,
+  void sendNotification(Notifications::Event event,
+                        TerminalWidget* source,
                         const QString& title,
                         const QString& body);
   [[nodiscard]] Notifications* notifications() const {
@@ -79,6 +93,17 @@ class GhosttyApp final : public QObject {
   }
   [[nodiscard]] LauncherProgress* launcherProgress() const {
     return m_launcherProgress;
+  }
+  [[nodiscard]] const QList<MainWindow*>& windows() const {
+    return m_windows;
+  }
+  // The window for a new tab, or null. Never the quick terminal.
+  [[nodiscard]] MainWindow* windowForNewTab() const;
+  // Asks before it connects. Returns null for an invalid link, or if a
+  // question is already open.
+  QDialog* openSshLink(const QString& link);
+  [[nodiscard]] SleepInhibitor* sleepInhibitor() const {
+    return m_sleepInhibitor;
   }
   void registerWindow(MainWindow* window);
   void unregisterWindow(MainWindow* window);
@@ -124,6 +149,9 @@ class GhosttyApp final : public QObject {
   ghostty_action_window_theme_e m_windowTheme =
       GHOSTTY_ACTION_WINDOW_THEME_CONFIG;
   void syncBackgroundOpacity();
+  bool applyConfigFiles();
+  void updateDesktopColors();
+  [[nodiscard]] QSettings openSettings() const;
   static void runStandalone(const QStringList& arguments,
                             const QString& directory = {});
 
@@ -134,6 +162,7 @@ class GhosttyApp final : public QObject {
   ghostty_app_t m_app = nullptr;
   GlobalShortcuts* m_globalShortcuts = nullptr;
   QTimer* m_quitTimer = nullptr;
+  QTimer* m_paletteTimer = nullptr;
   uint64_t m_quitDelayRemainingNs = 0;
   uint64_t m_quitTimerChunkNs = 0;
   void saveAllWindows();
@@ -146,6 +175,9 @@ class GhosttyApp final : public QObject {
   QSet<TerminalWidget*> m_surfaces;
   Notifications* m_notifications;
   LauncherProgress* m_launcherProgress;
+  SleepInhibitor* m_sleepInhibitor;
+  QByteArray m_desktopColors;
+  QPointer<QMessageBox> m_sshQuestion;
   QPointer<qhostty::SettingsWindow> m_settings;
   std::atomic_bool m_tickQueued = false;
   bool m_backgroundOpaque = false;

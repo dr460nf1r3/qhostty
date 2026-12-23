@@ -49,6 +49,7 @@ class MainWindow final : public QMainWindow {
       TerminalWidget* source,
       const ghostty_action_s& action);
   [[nodiscard]] TerminalTab* currentTab() const;
+  [[nodiscard]] QList<TerminalTab*> tabs() const;
   [[nodiscard]] bool canClose() const;
   [[nodiscard]] bool isQuickTerminal() const {
     return m_role == Role::QuickTerminal;

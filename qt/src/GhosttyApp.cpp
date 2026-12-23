@@ -3,6 +3,7 @@
 #include "CgroupScope.h"
 #include "DropText.h"
 #include "EmbeddedTabs.h"
+#include "DesktopColors.h"
 #include "GlobalShortcuts.h"
 #include "LauncherProgress.h"
 #include "MainWindow.h"
@@ -10,6 +11,8 @@
 #include "settings/SettingsWindow.h"
 #include "QuickTerminal.h"
 #include "SessionStore.h"
+#include "SleepInhibitor.h"
+#include "SshLink.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 
@@ -44,7 +47,19 @@
 #include <optional>
 
 namespace {
-ghostty_config_t loadConfig(const QByteArray& overridePath = {}) {
+// Ghostty reads configuration only from files.
+void loadConfigText(ghostty_config_t config, const QByteArray& text) {
+  QTemporaryFile file;
+  if (!file.open() || file.write(text) != text.size() || !file.flush()) {
+    qWarning() << "Cannot write a temporary configuration file:"
+               << file.errorString();
+    return;
+  }
+  ghostty_config_load_file(config, file.fileName().toUtf8().constData());
+}
+
+// The overrides win over the files of the user.
+ghostty_config_t loadConfig(const QByteArray& overrides) {
   ghostty_config_t config = ghostty_config_new();
   if (config == nullptr) {
     return nullptr;
@@ -53,25 +68,11 @@ ghostty_config_t loadConfig(const QByteArray& overridePath = {}) {
   ghostty_config_load_default_files(config);
   ghostty_config_load_cli_args(config);
   ghostty_config_load_recursive_files(config);
-  if (!overridePath.isEmpty()) {
-    ghostty_config_load_file(config, overridePath.constData());
+  if (!overrides.isEmpty()) {
+    loadConfigText(config, overrides);
   }
   ghostty_config_finalize(config);
   return config;
-}
-
-// The configuration with an opaque background, for toggle_background_opacity.
-ghostty_config_t loadOpaqueConfig() {
-  static QTemporaryFile* file = []() {
-    auto* result = new QTemporaryFile(qApp);
-    if (result->open()) {
-      result->write("background-opacity = 1\n");
-      result->flush();
-    }
-    return result;
-  }();
-  return file->fileName().isEmpty() ? nullptr
-                                    : loadConfig(file->fileName().toUtf8());
 }
 
 void logDiagnostics(ghostty_config_t config) {
@@ -173,8 +174,13 @@ GhosttyApp::GhosttyApp(QObject* parent, Mode mode)
     : QObject(parent),
       m_mode(mode),
       m_quitTimer(new QTimer(this)),
+      m_paletteTimer(new QTimer(this)),
       m_notifications(new Notifications(this)),
-      m_launcherProgress(new LauncherProgress(mode == Mode::Standalone, this)) {
+      m_launcherProgress(new LauncherProgress(mode == Mode::Standalone, this)),
+      m_sleepInhibitor(new SleepInhibitor(this)) {
+  m_paletteTimer->setSingleShot(true);
+  connect(m_paletteTimer, &QTimer::timeout, this,
+          &GhosttyApp::updateDesktopColors);
   m_quitTimer->setSingleShot(true);
   connect(m_quitTimer, &QTimer::timeout, this, [this]() {
     if (m_quitDelayRemainingNs > m_quitTimerChunkNs) {
@@ -214,7 +220,9 @@ GhosttyApp::~GhosttyApp() {
 }
 
 bool GhosttyApp::initialize() {
-  m_config = loadConfig();
+  m_desktopColors = usesDesktopColors() ? qhostty::desktopColorConfig()
+                                       : QByteArray();
+  m_config = loadConfig(m_desktopColors);
   if (m_config == nullptr) {
     qCritical() << "Failed to create Ghostty configuration";
     return false;
@@ -283,13 +291,20 @@ bool GhosttyApp::reloadConfig(bool soft) {
     return true;
   }
 
-  ghostty_config_t replacement = loadConfig();
+  if (!applyConfigFiles()) {
+    return false;
+  }
+  showReloadNotification(m_config);
+  return true;
+}
+
+bool GhosttyApp::applyConfigFiles() {
+  ghostty_config_t replacement = loadConfig(m_desktopColors);
   if (replacement == nullptr) {
     return false;
   }
   logDiagnostics(replacement);
   showConfigErrors(replacement);
-  showReloadNotification(replacement);
 
   ghostty_app_update_config(m_app, replacement);
   ghostty_config_free(replacement);
@@ -310,7 +325,7 @@ bool GhosttyApp::reloadConfig(TerminalWidget* widget, bool soft) {
     return true;
   }
 
-  ghostty_config_t replacement = loadConfig();
+  ghostty_config_t replacement = loadConfig(m_desktopColors);
   if (replacement == nullptr) {
     return false;
   }
@@ -344,7 +359,9 @@ void GhosttyApp::syncBackgroundOpacity() {
     m_opaqueConfig = nullptr;
   }
   if (m_backgroundOpaque) {
-    m_opaqueConfig = loadOpaqueConfig();
+    // For toggle_background_opacity.
+    m_opaqueConfig =
+        loadConfig(m_desktopColors + "background-opacity = 1\n");
   }
 
   for (TerminalWidget* widget : m_surfaces) {
@@ -541,6 +558,7 @@ void GhosttyApp::toggleQuickTerminal() {
 
 namespace {
 const QString lastUsedTabOrderKey = QStringLiteral("LastUsedTabOrder");
+const QString desktopColorsKey = QStringLiteral("ColorsFromDesktop");
 }  // namespace
 
 bool GhosttyApp::lastUsedTabOrder() {
@@ -579,6 +597,33 @@ void GhosttyApp::runStandalone(const QStringList& arguments,
   }
 }
 
+bool GhosttyApp::usesDesktopColors() const {
+  return openSettings().value(desktopColorsKey, false).toBool();
+}
+
+void GhosttyApp::setUsesDesktopColors(bool enabled) {
+  openSettings().setValue(desktopColorsKey, enabled);
+  updateDesktopColors();
+}
+
+void GhosttyApp::updateDesktopColors() {
+  const QByteArray colors =
+      usesDesktopColors() ? qhostty::desktopColorConfig() : QByteArray();
+  // The reload can change the palette again, so this ends the loop.
+  if (colors == m_desktopColors) {
+    return;
+  }
+  m_desktopColors = colors;
+  applyConfigFiles();
+}
+
+QSettings GhosttyApp::openSettings() const {
+  // The host has its own settings.
+  return isEmbedded() ? QSettings(QStringLiteral("dr460nf1r3"),
+                                  QStringLiteral("io.github.dr460nf1r3.qhostty"))
+                      : QSettings();
+}
+
 void GhosttyApp::showSettings() {
   if (isEmbedded()) {
     runStandalone({QStringLiteral("+settings")});
@@ -603,6 +648,10 @@ MainWindow* GhosttyApp::activate(const QStringList& arguments,
     toggleQuickTerminal();
     return nullptr;
   }
+  if (arguments.size() > 2 && arguments.at(1) == QStringLiteral("+open-ssh")) {
+    openSshLink(arguments.at(2));
+    return nullptr;
+  }
   const ActivationOptions options =
       parseActivation(arguments, workingDirectory);
   const QByteArray directory = options.workingDirectory.toUtf8();
@@ -618,27 +667,74 @@ MainWindow* GhosttyApp::activate(const QStringList& arguments,
   config.font_size = options.fontSize;
   config.wait_after_command = options.waitAfterCommand;
 
-  MainWindow* window = nullptr;
   if (options.newTab) {
-    window = qobject_cast<MainWindow*>(QApplication::activeWindow());
-    for (qsizetype index = m_windows.size() - 1;
-         index >= 0 && (window == nullptr || window->isQuickTerminal());
-         --index) {
-      window = m_windows.at(index);
-    }
-  }
-  if (window != nullptr && !window->isQuickTerminal()) {
-    config.context = GHOSTTY_SURFACE_CONTEXT_TAB;
-    window->addTab(&config);
+    MainWindow* window = openTab(config);
     if (!options.title.isEmpty()) {
       window->currentTab()->setTitleOverride(options.title);
     }
-    window->show();
-  } else {
+    return window;
+  }
+  MainWindow* window = createWindow(&config);
+  if (!options.title.isEmpty()) {
+    window->setWindowTitle(options.title);
+  }
+  window->raise();
+  window->activateWindow();
+  return window;
+}
+
+MainWindow* GhosttyApp::windowForNewTab() const {
+  auto* active = qobject_cast<MainWindow*>(QApplication::activeWindow());
+  if (active != nullptr && !active->isQuickTerminal()) {
+    return active;
+  }
+  const auto last = std::find_if(
+      m_windows.crbegin(), m_windows.crend(),
+      [](const MainWindow* window) { return !window->isQuickTerminal(); });
+  return last == m_windows.crend() ? nullptr : *last;
+}
+
+QDialog* GhosttyApp::openSshLink(const QString& link) {
+  const std::optional<qhostty::SshLink> target = qhostty::SshLink::parse(link);
+  if (!target) {
+    qWarning() << "Ignoring an invalid SSH link";
+    return nullptr;
+  }
+  if (m_sshQuestion != nullptr) {
+    return nullptr;
+  }
+  m_sshQuestion = new QMessageBox(
+      QMessageBox::Question, tr("Open SSH Connection"),
+      tr("Connect to %1?").arg(target->displayName()), QMessageBox::Cancel);
+  m_sshQuestion->setAttribute(Qt::WA_DeleteOnClose);
+  m_sshQuestion->setTextFormat(Qt::PlainText);
+  m_sshQuestion->setInformativeText(
+      tr("Another application or a web page opened this link."));
+  m_sshQuestion->addButton(tr("Connect"), QMessageBox::AcceptRole);
+  m_sshQuestion->setDefaultButton(QMessageBox::Cancel);
+  connect(m_sshQuestion, &QDialog::accepted, this,
+          [this, command = target->command().toUtf8()] {
+            ghostty_surface_config_s config = ghostty_surface_config_new();
+            config.command = command.constData();
+            // Keeps an error message of ssh on the screen.
+            config.wait_after_command = true;
+            openTab(config);
+          });
+  m_sshQuestion->show();
+  m_sshQuestion->raise();
+  m_sshQuestion->activateWindow();
+  return m_sshQuestion;
+}
+
+MainWindow* GhosttyApp::openTab(ghostty_surface_config_s config) {
+  MainWindow* window = windowForNewTab();
+  if (window == nullptr) {
+    config.context = GHOSTTY_SURFACE_CONTEXT_WINDOW;
     window = createWindow(&config);
-    if (!options.title.isEmpty()) {
-      window->setWindowTitle(options.title);
-    }
+  } else {
+    config.context = GHOSTTY_SURFACE_CONTEXT_TAB;
+    window->addTab(&config);
+    window->show();
   }
   window->raise();
   window->activateWindow();
@@ -664,6 +760,7 @@ void GhosttyApp::unregisterSurface(TerminalWidget* widget) {
   m_surfaces.remove(widget);
   m_notifications->dismiss(widget);
   m_launcherProgress->set(widget, std::nullopt);
+  m_sleepInhibitor->setWatched(widget, false);
 }
 
 void GhosttyApp::wakeupCallback(void* userdata) {
@@ -863,7 +960,7 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
       return true;
     case GHOSTTY_ACTION_DESKTOP_NOTIFICATION: {
       const auto& notification = action.action.desktop_notification;
-      sendNotification(widgetForTarget(target),
+      sendNotification(Notifications::Event::Program, widgetForTarget(target),
                        QString::fromUtf8(notification.title),
                        QString::fromUtf8(notification.body));
       return true;
@@ -963,10 +1060,16 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
   }
 }
 
-void GhosttyApp::sendNotification(TerminalWidget* source,
+void GhosttyApp::paletteChanged() {
+  // Each terminal reports the same change.
+  m_paletteTimer->start(0);
+}
+
+void GhosttyApp::sendNotification(Notifications::Event event,
+                                  TerminalWidget* source,
                                   const QString& title,
                                   const QString& body) {
-  m_notifications->send(source, title, body);
+  m_notifications->send(event, source, title, body);
 }
 
 void GhosttyApp::scheduleQuitTimer() {

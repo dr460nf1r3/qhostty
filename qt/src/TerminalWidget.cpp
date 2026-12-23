@@ -17,6 +17,7 @@
 #include "Presets.h"
 #include "TerminalText.h"
 #include "WebShortcuts.h"
+#include "SleepInhibitor.h"
 #include "TerminalProcess.h"
 #include "TerminalTab.h"
 
@@ -235,10 +236,12 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
 
   m_outputMonitor = new OutputMonitor(this);
   connect(m_outputMonitor, &OutputMonitor::activity, this, [this]() {
-    alertOutput(tr("Activity"), tr("New output in %1").arg(displayName()));
+    alertOutput(Notifications::Event::Activity, tr("Activity"),
+                tr("New output in %1").arg(displayName()));
   });
   connect(m_outputMonitor, &OutputMonitor::silence, this, [this]() {
-    alertOutput(tr("Silence"), tr("No output in %1 for %2 seconds")
+    alertOutput(Notifications::Event::Silence, tr("Silence"),
+                tr("No output in %1 for %2 seconds")
                                    .arg(displayName())
                                    .arg(OutputMonitor::silenceSeconds));
   });
@@ -285,6 +288,13 @@ void TerminalWidget::setupContextMenu() {
   connect(monitorSilence, &QAction::toggled, m_outputMonitor,
           &OutputMonitor::setSilenceEnabled);
 
+  m_keepAwakeAction =
+      m_contextMenu->addAction(tr("Keep Computer Awake During Commands"));
+  m_keepAwakeAction->setObjectName(QStringLiteral("qhostty-keep-awake"));
+  m_keepAwakeAction->setCheckable(true);
+  connect(m_keepAwakeAction, &QAction::triggered, this, [this](bool checked) {
+    m_app->sleepInhibitor()->setWatched(this, checked);
+  });
   m_showInFileManagerAction = m_contextMenu->addAction(QString());
   m_showInFileManagerAction->setObjectName(
       QStringLiteral("qhostty-show-in-file-manager"));
@@ -361,6 +371,16 @@ void TerminalWidget::setupContextMenu() {
   configMenu->setObjectName(QStringLiteral("qhostty-context-config-menu"));
   connect(configMenu->addAction(tr("Settings…")), &QAction::triggered, this,
           [this]() { m_app->showSettings(); });
+  QAction* desktopColors = configMenu->addAction(tr("Colors from Desktop"));
+  desktopColors->setObjectName(QStringLiteral("qhostty-desktop-colors"));
+  desktopColors->setCheckable(true);
+  // After the menu closes, because this changes its palette.
+  connect(desktopColors, &QAction::triggered, m_app,
+          &GhosttyApp::setUsesDesktopColors, Qt::QueuedConnection);
+  connect(configMenu, &QMenu::aboutToShow, desktopColors,
+          [this, desktopColors] {
+            desktopColors->setChecked(m_app->usesDesktopColors());
+          });
   addBindingAction(configMenu, tr("Open Configuration"),
                    QStringLiteral("open_config"));
   addBindingAction(configMenu, tr("Reload Configuration"),
@@ -369,6 +389,7 @@ void TerminalWidget::setupContextMenu() {
   connect(m_contextMenu, &QMenu::aboutToHide, this,
           [this]() { setFocus(Qt::PopupFocusReason); });
   connect(m_contextMenu, &QMenu::aboutToShow, this, [this]() {
+    m_keepAwakeAction->setVisible(SleepInhibitor::isAvailable());
     delete m_webShortcutsMenu;
     m_webShortcutsMenu = qhostty::addWebShortcuts(
         m_contextMenu, m_notifyNextCommandAction,
@@ -1328,6 +1349,13 @@ void TerminalWidget::pasteText(const QString& text) {
                              static_cast<uintptr_t>(utf8.size()));
 }
 
+void TerminalWidget::changeEvent(QEvent* event) {
+  if (event->type() == QEvent::PaletteChange) {
+    m_app->paletteChanged();
+  }
+  QOpenGLWidget::changeEvent(event);
+}
+
 void TerminalWidget::leaveEvent(QEvent* event) {
   if (m_surface != nullptr && QGuiApplication::mouseButtons() == Qt::NoButton) {
     ghostty_surface_mouse_pos(m_surface, -1, -1,
@@ -1854,7 +1882,8 @@ void TerminalWidget::commandFinished(
                            : tr("Command took %1 and exited with code %2.")
                                  .arg(elapsed)
                                  .arg(command.exit_code);
-  m_app->sendNotification(this, title, body);
+  m_app->sendNotification(Notifications::Event::CommandFinished, this, title,
+                          body);
 }
 
 void TerminalWidget::updateScrollbar(
@@ -1940,6 +1969,10 @@ void TerminalWidget::ringBell() {
   if ((features & attention) != 0 && !window()->isActiveWindow()) {
     QApplication::alert(window());
   }
+  if (!hasFocus() || !window()->isActiveWindow()) {
+    m_app->sendNotification(Notifications::Event::Bell, this, tr("Bell"),
+                            displayName());
+  }
   if ((features & border) != 0) {
     m_bellBorder->show();
     m_bellBorder->raise();
@@ -1978,12 +2011,14 @@ QString TerminalWidget::displayName() const {
   return m_title.isEmpty() ? tr("Terminal") : m_title;
 }
 
-void TerminalWidget::alertOutput(const QString& title, const QString& body) {
+void TerminalWidget::alertOutput(Notifications::Event event,
+                                 const QString& title,
+                                 const QString& body) {
   if (hasFocus() && window()->isActiveWindow()) {
     m_outputMonitor->reset();
     return;
   }
-  m_app->sendNotification(this, title, body);
+  m_app->sendNotification(event, this, title, body);
   emit outputAlerted();
 }
 
