@@ -11,12 +11,23 @@
 #include <EGL/eglext.h>
 #endif
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 
 namespace {
 
-constexpr uint64_t kInvalidModifier = 0x00ffffffffffffffULL;
+constexpr uint64_t invalidModifier = 0x00ffffffffffffffULL;
+constexpr size_t maximumPlanes = 4;
+constexpr size_t bytesPerPixel = 4;
+
+void clearErrors(QOpenGLFunctions* gl) {
+  // A lost context reports errors without end.
+  constexpr int maximumErrors = 16;
+  for (int count = 0; count < maximumErrors && gl->glGetError() != GL_NO_ERROR;
+       ++count) {
+  }
+}
 
 }  // namespace
 
@@ -80,20 +91,25 @@ void FramePresenter::release() {
   m_framebuffer = 0;
   m_texture = 0;
   m_size = {};
+  m_dmabuf = false;
   m_context = nullptr;
+  m_display = nullptr;
+  m_createImage = nullptr;
+  m_destroyImage = nullptr;
+  m_imageTargetTexture = nullptr;
 }
 
 bool FramePresenter::update(ghostty_frame_s& frame) {
-  bool imported = true;
+  bool shown = true;
   if (m_context != nullptr) {
     if (frame.type == GHOSTTY_FRAME_DMABUF) {
-      imported = importDmabuf(frame);
+      shown = importDmabuf(frame);
     } else {
       uploadMemory(frame);
     }
   }
   ghostty_frame_free(&frame);
-  return imported;
+  return shown;
 }
 
 void FramePresenter::paint(unsigned int framebuffer, QSize size) {
@@ -108,8 +124,8 @@ void FramePresenter::paint(unsigned int framebuffer, QSize size) {
   // Frames arrive top row first, but OpenGL rows start at the bottom, so
   // the blit flips the frame. Keep the frame at the top-left corner while
   // the size of the frame and the widget differ.
-  const int width = qMin(m_size.width(), size.width());
-  const int height = qMin(m_size.height(), size.height());
+  const int width = (std::min)(m_size.width(), size.width());
+  const int height = (std::min)(m_size.height(), size.height());
   gl->glBindFramebuffer(GL_READ_FRAMEBUFFER, m_framebuffer);
   gl->glBlitFramebuffer(0, 0, width, height, 0, size.height(), width,
                         size.height() - height, GL_COLOR_BUFFER_BIT,
@@ -120,29 +136,29 @@ void FramePresenter::paint(unsigned int framebuffer, QSize size) {
 bool FramePresenter::importDmabuf(const ghostty_frame_s& frame) {
 #if QT_CONFIG(egl)
   if (m_createImage == nullptr || frame.plane_count == 0 ||
-      frame.plane_count > 4) {
+      frame.plane_count > maximumPlanes) {
     return false;
   }
 
-  static constexpr std::array<EGLint, 4> fdKeys = {
+  static constexpr std::array<EGLint, maximumPlanes> fdKeys = {
       EGL_DMA_BUF_PLANE0_FD_EXT, EGL_DMA_BUF_PLANE1_FD_EXT,
       EGL_DMA_BUF_PLANE2_FD_EXT, EGL_DMA_BUF_PLANE3_FD_EXT};
-  static constexpr std::array<EGLint, 4> offsetKeys = {
+  static constexpr std::array<EGLint, maximumPlanes> offsetKeys = {
       EGL_DMA_BUF_PLANE0_OFFSET_EXT, EGL_DMA_BUF_PLANE1_OFFSET_EXT,
       EGL_DMA_BUF_PLANE2_OFFSET_EXT, EGL_DMA_BUF_PLANE3_OFFSET_EXT};
-  static constexpr std::array<EGLint, 4> pitchKeys = {
+  static constexpr std::array<EGLint, maximumPlanes> pitchKeys = {
       EGL_DMA_BUF_PLANE0_PITCH_EXT, EGL_DMA_BUF_PLANE1_PITCH_EXT,
       EGL_DMA_BUF_PLANE2_PITCH_EXT, EGL_DMA_BUF_PLANE3_PITCH_EXT};
-  static constexpr std::array<EGLint, 4> modifierLowKeys = {
+  static constexpr std::array<EGLint, maximumPlanes> modifierLowKeys = {
       EGL_DMA_BUF_PLANE0_MODIFIER_LO_EXT, EGL_DMA_BUF_PLANE1_MODIFIER_LO_EXT,
       EGL_DMA_BUF_PLANE2_MODIFIER_LO_EXT, EGL_DMA_BUF_PLANE3_MODIFIER_LO_EXT};
-  static constexpr std::array<EGLint, 4> modifierHighKeys = {
+  static constexpr std::array<EGLint, maximumPlanes> modifierHighKeys = {
       EGL_DMA_BUF_PLANE0_MODIFIER_HI_EXT, EGL_DMA_BUF_PLANE1_MODIFIER_HI_EXT,
       EGL_DMA_BUF_PLANE2_MODIFIER_HI_EXT, EGL_DMA_BUF_PLANE3_MODIFIER_HI_EXT};
 
-  std::array<EGLint, 64> attributes{};
+  std::array<EGLint, 64> attributes = {};
   size_t count = 0;
-  const auto add = [&](EGLint key, EGLint value) {
+  const auto add = [&attributes, &count](EGLint key, EGLint value) {
     attributes[count++] = key;
     attributes[count++] = value;
   };
@@ -153,7 +169,7 @@ bool FramePresenter::importDmabuf(const ghostty_frame_s& frame) {
     add(fdKeys[plane], frame.fds[plane]);
     add(offsetKeys[plane], frame.offsets[plane]);
     add(pitchKeys[plane], frame.strides[plane]);
-    if (frame.modifier != kInvalidModifier) {
+    if (frame.modifier != invalidModifier) {
       add(modifierLowKeys[plane],
           static_cast<EGLint>(frame.modifier & 0xffffffffU));
       add(modifierHighKeys[plane], static_cast<EGLint>(frame.modifier >> 32));
@@ -161,23 +177,28 @@ bool FramePresenter::importDmabuf(const ghostty_frame_s& frame) {
   }
   attributes[count] = EGL_NONE;
 
-  void* image = m_createImage(m_display, EGL_NO_CONTEXT,
-                              EGL_LINUX_DMA_BUF_EXT, nullptr,
-                              attributes.data());
+  void* image = m_createImage(m_display, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT,
+                              nullptr, attributes.data());
   if (image == EGL_NO_IMAGE_KHR) {
     return false;
   }
 
   QOpenGLExtraFunctions* gl = m_context->extraFunctions();
   gl->glBindTexture(GL_TEXTURE_2D, m_texture);
+  // Only the errors of this call count.
+  clearErrors(gl);
   m_imageTargetTexture(GL_TEXTURE_2D, image);
+  const bool bound = gl->glGetError() == GL_NO_ERROR;
   gl->glBindTexture(GL_TEXTURE_2D, 0);
+  if (!bound) {
+    m_destroyImage(m_display, image);
+    return false;
+  }
   destroyImage();
   m_image = image;
   m_dmabuf = true;
-  attachTexture(QSize(static_cast<int>(frame.width),
-                      static_cast<int>(frame.height)));
-  return true;
+  return attachTexture(
+      QSize(static_cast<int>(frame.width), static_cast<int>(frame.height)));
 #else
   Q_UNUSED(frame);
   return false;
@@ -186,7 +207,7 @@ bool FramePresenter::importDmabuf(const ghostty_frame_s& frame) {
 
 void FramePresenter::uploadMemory(const ghostty_frame_s& frame) {
   if (frame.pixels == nullptr ||
-      frame.pixels_len < size_t{frame.width} * frame.height * 4) {
+      frame.pixels_len < size_t{frame.width} * frame.height * bytesPerPixel) {
     return;
   }
 
@@ -203,14 +224,16 @@ void FramePresenter::uploadMemory(const ghostty_frame_s& frame) {
   gl->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
   gl->glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
   gl->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<int>(frame.width),
-                   static_cast<int>(frame.height), 0, GL_RGBA,
-                   GL_UNSIGNED_BYTE, frame.pixels);
+                   static_cast<int>(frame.height), 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                   frame.pixels);
   gl->glBindTexture(GL_TEXTURE_2D, 0);
-  attachTexture(QSize(static_cast<int>(frame.width),
-                      static_cast<int>(frame.height)));
+  if (!attachTexture(QSize(static_cast<int>(frame.width),
+                           static_cast<int>(frame.height)))) {
+    qWarning("Cannot show a frame of the terminal");
+  }
 }
 
-void FramePresenter::attachTexture(QSize size) {
+bool FramePresenter::attachTexture(QSize size) {
   QOpenGLExtraFunctions* gl = m_context->extraFunctions();
   GLint previous = 0;
   gl->glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &previous);
@@ -221,6 +244,7 @@ void FramePresenter::attachTexture(QSize size) {
                         GL_FRAMEBUFFER_COMPLETE;
   gl->glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(previous));
   m_size = complete ? size : QSize();
+  return complete;
 }
 
 void FramePresenter::destroyImage() {

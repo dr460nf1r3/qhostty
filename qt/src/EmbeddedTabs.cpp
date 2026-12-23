@@ -130,7 +130,10 @@ int EmbeddedTabs::shellPid() const {
 
 int EmbeddedTabs::foregroundPid() const {
   const TerminalWidget* terminal = currentTerminal();
-  return terminal == nullptr ? -1 : qhostty::commandPid(terminal->surface());
+  // -1 is the value of the KParts interface.
+  return terminal == nullptr
+             ? -1
+             : qhostty::commandPid(terminal->surface()).value_or(-1);
 }
 
 QString EmbeddedTabs::foregroundName() const {
@@ -196,9 +199,8 @@ std::optional<bool> EmbeddedTabs::handleAction(TerminalWidget* source,
       return true;
     }
     case GHOSTTY_ACTION_GOTO_TAB: {
-      const int target =
-          TerminalTab::targetIndex(static_cast<int>(action.action.goto_tab),
-                                   currentIndex(), count());
+      const int target = TerminalTab::targetIndex(
+          static_cast<int>(action.action.goto_tab), currentIndex(), count());
       if (target < 0 || target == currentIndex()) {
         return false;
       }
@@ -210,9 +212,9 @@ std::optional<bool> EmbeddedTabs::handleAction(TerminalWidget* source,
         return false;
       }
       tabBar()->moveTab(
-          index, TerminalTab::movedIndex(
-                     index, static_cast<int>(action.action.move_tab.amount),
-                     count()));
+          index,
+          TerminalTab::movedIndex(
+              index, static_cast<int>(action.action.move_tab.amount), count()));
       return true;
     }
     case GHOSTTY_ACTION_PRESENT_TERMINAL:
@@ -254,15 +256,14 @@ void EmbeddedTabs::addTerminalTab(TerminalTab* tab) {
   connect(tab, &TerminalTab::configChanged, tab, &TerminalTab::applyConfig);
   connect(tab, &TerminalTab::newTabRequested, this,
           [this](TerminalWidget* terminal) {
-            if (TerminalTab* moved = TerminalTab::moveToNewTab(
-                    m_app.get(), terminal, this)) {
+            if (TerminalTab* moved =
+                    TerminalTab::moveToNewTab(m_app.get(), terminal, this)) {
               addTerminalTab(moved);
             }
           });
   // The last split moved to another tab.
-  connect(tab, &TerminalTab::emptied, this, [this](TerminalTab* page) {
-    removeTerminalTab(page);
-  });
+  connect(tab, &TerminalTab::emptied, this,
+          [this](TerminalTab* page) { removeTerminalTab(page); });
   connect(tab, &TerminalTab::workingDirectoryChanged, this,
           [this, tab](const QString& directory) {
             if (tab == currentWidget()) {

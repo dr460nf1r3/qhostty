@@ -1,5 +1,7 @@
 #include "SessionStore.h"
 
+#include "ConfigReader.h"
+
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDebug>
@@ -10,8 +12,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
-
-#include <cstring>
 
 namespace qhostty {
 namespace {
@@ -35,20 +35,11 @@ SessionStore::SessionStore(const QString& appId) {
 }
 
 SessionStore::Mode SessionStore::mode(ghostty_config_t config) {
-  const char* value = nullptr;
-  if (config != nullptr &&
-      ghostty_config_get(config, static_cast<void*>(&value),
-                         "window-save-state",
-                         std::strlen("window-save-state")) &&
-      value != nullptr) {
-    if (std::strcmp(value, "never") == 0) {
-      return Mode::Never;
-    }
-    if (std::strcmp(value, "always") == 0) {
-      return Mode::Always;
-    }
+  const QByteArrayView value = configText(config, "window-save-state");
+  if (value == "never") {
+    return Mode::Never;
   }
-  return Mode::Default;
+  return value == "always" ? Mode::Always : Mode::Default;
 }
 
 bool SessionStore::desktopSessionEnds() {
@@ -66,7 +57,11 @@ void SessionStore::save(const QJsonArray& windows) const {
   if (m_path.isEmpty() || windows.isEmpty()) {
     return;
   }
-  QDir().mkpath(QFileInfo(m_path).path());
+  const QString directory = QFileInfo(m_path).path();
+  if (!QDir().mkpath(directory)) {
+    qWarning().noquote() << "Cannot create the folder" << directory;
+    return;
+  }
   // The titles and folders are private.
   QSaveFile file(m_path);
   if (!file.open(QIODevice::WriteOnly) ||
@@ -86,15 +81,24 @@ QJsonArray SessionStore::take() const {
   if (!file.open(QIODevice::ReadOnly)) {
     return {};
   }
-  const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+  QJsonParseError error;
+  const QJsonDocument document =
+      QJsonDocument::fromJson(file.readAll(), &error);
   file.close();
+  if (error.error != QJsonParseError::NoError) {
+    qWarning().noquote() << "Cannot read the last session:"
+                         << error.errorString();
+  }
   remove();
   return document.object().value(windowsKey).toArray();
 }
 
 void SessionStore::remove() const {
-  if (!m_path.isEmpty()) {
-    QFile::remove(m_path);
+  QFile file(m_path);
+  // Else the windows would come back again.
+  if (!m_path.isEmpty() && file.exists() && !file.remove()) {
+    qWarning().noquote() << "Cannot remove the last session:"
+                         << file.errorString();
   }
 }
 

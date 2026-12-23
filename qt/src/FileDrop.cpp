@@ -39,22 +39,25 @@ QList<QAction*> terminalActions(TerminalWidget* terminal,
       urls.size() == 1 ? label(QT_TRANSLATE_NOOP("FileDrop", "Paste Path"))
                        : label(QT_TRANSLATE_NOOP("FileDrop", "Paste Paths")),
       parent);
-  QObject::connect(paste, &QAction::triggered, terminal,
-                   [terminal, text = ghosttyDropText(mime)] {
-                     terminal->pasteText(text);
-                   });
+  QObject::connect(
+      paste, &QAction::triggered, terminal,
+      [terminal, text = ghosttyDropText(mime)] { terminal->pasteText(text); });
   QList<QAction*> actions{paste};
 
   const QString path = urls.first().toLocalFile();
   const QString input = changeDirectoryInput(path);
   // A running program would get the command as its input.
   if (urls.size() == 1 && QFileInfo(path).isDir() && !input.isEmpty() &&
-      commandPid(terminal->surface()) < 0) {
+      isShellIdle(terminal->surface())) {
     auto* change = new QAction(
         QIcon::fromTheme(QStringLiteral("folder-open")),
         label(QT_TRANSLATE_NOOP("FileDrop", "Change to This Folder")), parent);
-    QObject::connect(change, &QAction::triggered, terminal,
-                     [terminal, input] { terminal->writeInput(input); });
+    QObject::connect(change, &QAction::triggered, terminal, [terminal, input] {
+      // A program can start while the menu is open.
+      if (isShellIdle(terminal->surface())) {
+        terminal->writeInput(input);
+      }
+    });
     actions.append(change);
   }
   return actions;
@@ -71,7 +74,10 @@ QString changeDirectoryInput(const QString& path) {
     return {};
   }
   // Ctrl+E and Ctrl+U remove a command that is not finished.
-  return QStringLiteral("\x05\x15" " cd ") + ghosttyShellQuote(path) + u'\r';
+  return QStringLiteral(
+             "\x05\x15"
+             " cd ") +
+         ghosttyShellQuote(path) + u'\r';
 }
 
 bool hasOnlyLocalFiles(const QMimeData& mime) {

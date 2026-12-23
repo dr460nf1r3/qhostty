@@ -52,11 +52,16 @@ int shellPid(ghostty_surface_t surface) {
   return leader;
 }
 
-int commandPid(ghostty_surface_t surface) {
+std::optional<int> commandPid(ghostty_surface_t surface) {
   const int shell = shellPid(surface);
   const int foreground = foregroundPid(surface);
-  return shell == 0 || foreground <= 0 || foreground == shell ? -1
-                                                              : foreground;
+  return shell > 0 && foreground != shell ? std::optional(foreground)
+                                          : std::nullopt;
+}
+
+bool isShellIdle(ghostty_surface_t surface) {
+  const int shell = shellPid(surface);
+  return shell > 0 && foregroundPid(surface) == shell;
 }
 
 QString processName(int pid) {
