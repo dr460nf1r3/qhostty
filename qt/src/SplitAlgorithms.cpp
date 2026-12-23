@@ -5,6 +5,10 @@
 #include <limits>
 
 namespace qhostty {
+namespace {
+// The distance in the direction counts before the sideways offset.
+constexpr qint64 primaryWeight = 100000;
+}  // namespace
 
 int directionalNeighbor(const QList<QPoint>& centers,
                         int current,
@@ -14,7 +18,7 @@ int directionalNeighbor(const QList<QPoint>& centers,
   }
 
   int best = -1;
-  qint64 bestScore = std::numeric_limits<qint64>::max();
+  qint64 bestScore = (std::numeric_limits<qint64>::max)();
   for (int index = 0; index < centers.size(); ++index) {
     if (index == current) {
       continue;
@@ -33,7 +37,7 @@ int directionalNeighbor(const QList<QPoint>& centers,
                             direction == GHOSTTY_GOTO_SPLIT_RIGHT;
     const qint64 primary = horizontal ? std::abs(dx) : std::abs(dy);
     const qint64 secondary = horizontal ? std::abs(dy) : std::abs(dx);
-    const qint64 score = primary * 100000 + secondary;
+    const qint64 score = primary * primaryWeight + secondary;
     if (score < bestScore) {
       bestScore = score;
       best = index;
@@ -42,7 +46,12 @@ int directionalNeighbor(const QList<QPoint>& centers,
   return best;
 }
 
-bool resizeAdjacent(QList<int>& sizes, int index, bool positive, int amount) {
+bool resizeAdjacent(QList<int>& sizes,
+                    int index,
+                    ghostty_action_resize_split_direction_e direction,
+                    int amount) {
+  const bool positive = direction == GHOSTTY_RESIZE_SPLIT_RIGHT ||
+                        direction == GHOSTTY_RESIZE_SPLIT_DOWN;
   if (index < 0 || index >= sizes.size() || amount <= 0) {
     return false;
   }
@@ -66,7 +75,7 @@ bool resizeAdjacent(QList<int>& sizes, int index, bool positive, int amount) {
   }
 
   const int donor = activeDelta > 0 ? neighbor : index;
-  const int appliedAmount = std::min(amount, sizes.at(donor) - 1);
+  const int appliedAmount = (std::min)(amount, sizes.at(donor) - 1);
   if (appliedAmount <= 0) {
     return false;
   }

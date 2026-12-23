@@ -2,6 +2,13 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="de">
 <context>
+    <name>ClipboardPreview</name>
+    <message>
+        <source>Not shown: %1 more characters</source>
+        <translation>Nicht angezeigt: %1 weitere Zeichen</translation>
+    </message>
+</context>
+<context>
     <name>CommandPalette</name>
     <message>
         <source>Command Palette</source>
@@ -29,10 +36,14 @@
     </message>
 </context>
 <context>
-    <name>GhosttyApp</name>
+    <name>ConfigErrorDialog</name>
     <message>
         <source>Configuration Errors</source>
         <translation>Konfigurationsfehler</translation>
+    </message>
+    <message>
+        <source>One or more configuration errors were found. Fix the errors and reload the configuration, or ignore them.</source>
+        <translation>Die Konfiguration enthält Fehler. Beheben Sie die Fehler und laden Sie die Konfiguration neu, oder ignorieren Sie sie.</translation>
     </message>
     <message>
         <source>Ignore</source>
@@ -42,10 +53,31 @@
         <source>Reload Configuration</source>
         <translation>Konfiguration neu laden</translation>
     </message>
+</context>
+<context>
+    <name>DBusNotificationBackend</name>
     <message>
-        <source>One or more configuration errors were found. Fix the errors and reload the configuration, or ignore them.</source>
-        <translation>Die Konfiguration enthält Fehler. Beheben Sie die Fehler und laden Sie die Konfiguration neu, oder ignorieren Sie sie.</translation>
+        <source>Show Terminal</source>
+        <translation>Terminal anzeigen</translation>
     </message>
+</context>
+<context>
+    <name>FileDrop</name>
+    <message>
+        <source>Paste Path</source>
+        <translation>Pfad einfügen</translation>
+    </message>
+    <message>
+        <source>Paste Paths</source>
+        <translation>Pfade einfügen</translation>
+    </message>
+    <message>
+        <source>Change to This Folder</source>
+        <translation>In diesen Ordner wechseln</translation>
+    </message>
+</context>
+<context>
+    <name>GhosttyApp</name>
     <message>
         <source>Reloaded the configuration</source>
         <translation>Konfiguration wurde neu geladen</translation>
@@ -68,10 +100,136 @@
     </message>
 </context>
 <context>
+    <name>GlobalMenu</name>
+    <message>
+        <source>File</source>
+        <translation>Datei</translation>
+    </message>
+    <message>
+        <source>New Window</source>
+        <translation>Neues Fenster</translation>
+    </message>
+    <message>
+        <source>New Tab</source>
+        <translation>Neuer Tab</translation>
+    </message>
+    <message>
+        <source>Close Tab</source>
+        <translation>Tab schließen</translation>
+    </message>
+    <message>
+        <source>Close Window</source>
+        <translation>Fenster schließen</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>Beenden</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Bearbeiten</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopieren</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Einfügen</translation>
+    </message>
+    <message>
+        <source>Select All</source>
+        <translation>Alles auswählen</translation>
+    </message>
+    <message>
+        <source>Find…</source>
+        <translation>Suchen …</translation>
+    </message>
+    <message>
+        <source>View</source>
+        <translation>Ansicht</translation>
+    </message>
+    <message>
+        <source>Increase Font Size</source>
+        <translation>Schrift vergrößern</translation>
+    </message>
+    <message>
+        <source>Decrease Font Size</source>
+        <translation>Schrift verkleinern</translation>
+    </message>
+    <message>
+        <source>Reset Font Size</source>
+        <translation>Schriftgröße zurücksetzen</translation>
+    </message>
+    <message>
+        <source>Full Screen</source>
+        <translation>Vollbild</translation>
+    </message>
+    <message>
+        <source>Command Palette</source>
+        <translation>Befehlspalette</translation>
+    </message>
+    <message>
+        <source>Split</source>
+        <translation>Teilen</translation>
+    </message>
+    <message>
+        <source>Split Right</source>
+        <translation>Nach rechts teilen</translation>
+    </message>
+    <message>
+        <source>Split Down</source>
+        <translation>Nach unten teilen</translation>
+    </message>
+    <message>
+        <source>Split Automatically</source>
+        <translation>Automatisch teilen</translation>
+    </message>
+    <message>
+        <source>Zoom Split</source>
+        <translation>Bereich vergrößern</translation>
+    </message>
+    <message>
+        <source>Equalize Splits</source>
+        <translation>Bereiche angleichen</translation>
+    </message>
+    <message>
+        <source>Close Split</source>
+        <translation>Bereich schließen</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>Settings…</source>
+        <translation>Einstellungen …</translation>
+    </message>
+    <message>
+        <source>Open Configuration</source>
+        <translation>Konfiguration öffnen</translation>
+    </message>
+    <message>
+        <source>Reload Configuration</source>
+        <translation>Konfiguration neu laden</translation>
+    </message>
+    <message>
+        <source>Tab Overview</source>
+        <translation>Tab-Übersicht</translation>
+    </message>
+</context>
+<context>
     <name>InspectorWindow</name>
     <message>
         <source>Terminal Inspector</source>
         <translation>Terminalinspektor</translation>
+    </message>
+</context>
+<context>
+    <name>KdeNotificationBackend</name>
+    <message>
+        <source>Show Terminal</source>
+        <translation>Terminal anzeigen</translation>
     </message>
 </context>
 <context>
@@ -102,10 +260,25 @@
     </message>
 </context>
 <context>
-    <name>Notifications</name>
+    <name>Presets</name>
     <message>
-        <source>Show Terminal</source>
-        <translation>Terminal anzeigen</translation>
+        <source>New Tab from Preset</source>
+        <translation>Neuer Tab aus Vorlage</translation>
+    </message>
+    <message>
+        <source>Edit Presets…</source>
+        <translation>Vorlagen bearbeiten…</translation>
+    </message>
+    <message>
+        <source>Cannot save the presets</source>
+        <translation>Die Vorlagen können nicht gespeichert werden</translation>
+    </message>
+</context>
+<context>
+    <name>QhosttyPart</name>
+    <message>
+        <source>Ghostty cannot start.</source>
+        <translation>Ghostty kann nicht starten.</translation>
     </message>
 </context>
 <context>
@@ -156,6 +329,13 @@
     </message>
 </context>
 <context>
+    <name>SleepInhibitor</name>
+    <message>
+        <source>A command is running</source>
+        <translation>Ein Befehl wird ausgeführt</translation>
+    </message>
+</context>
+<context>
     <name>TabColors</name>
     <message>
         <source>Accent</source>
@@ -184,6 +364,13 @@
     <message>
         <source>Visited</source>
         <translation>Besucht</translation>
+    </message>
+</context>
+<context>
+    <name>TabOverview</name>
+    <message>
+        <source>Search tabs</source>
+        <translation>Tabs suchen</translation>
     </message>
 </context>
 <context>
@@ -547,6 +734,17 @@
     </message>
 </context>
 <context>
+    <name>qhostty::KRunnerPlugin</name>
+    <message>
+        <source>Terminal Tabs</source>
+        <translation>Terminal-Tabs</translation>
+    </message>
+    <message>
+        <source>Terminal Presets</source>
+        <translation>Terminal-Vorlagen</translation>
+    </message>
+</context>
+<context>
     <name>qhostty::KeybindEditor</name>
     <message>
         <source>Trigger</source>
@@ -632,204 +830,6 @@
     </message>
 </context>
 <context>
-    <name>qhostty::SettingsWindow</name>
-    <message>
-        <source>Settings</source>
-        <translation>Einstellungen</translation>
-    </message>
-    <message>
-        <source>Search settings</source>
-        <translation>Einstellungen durchsuchen</translation>
-    </message>
-    <message>
-        <source>Loading the configuration…</source>
-        <translation>Konfiguration wird geladen…</translation>
-    </message>
-    <message>
-        <source>Cannot read the configuration.</source>
-        <translation>Die Konfiguration kann nicht gelesen werden.</translation>
-    </message>
-    <message>
-        <source>Cannot find the configuration file.</source>
-        <translation>Die Konfigurationsdatei wurde nicht gefunden.</translation>
-    </message>
-    <message>
-        <source>Not saved: some settings are not valid.</source>
-        <translation>Nicht gespeichert: Einige Einstellungen sind ungültig.</translation>
-    </message>
-    <message>
-        <source>Cannot write %1: %2</source>
-        <translation>%1 kann nicht geschrieben werden: %2</translation>
-    </message>
-    <message>
-        <source>Saved to %1.</source>
-        <translation>In %1 gespeichert.</translation>
-    </message>
-    <message>
-        <source>Unsaved changes</source>
-        <translation>Ungespeicherte Änderungen</translation>
-    </message>
-    <message>
-        <source>Save the changed settings before closing?</source>
-        <translation>Die geänderten Einstellungen vor dem Schließen speichern?</translation>
-    </message>
-</context>
-<context>
-    <name>qhostty::ThemeEditor</name>
-    <message>
-        <source>Use a different theme in dark mode</source>
-        <translation>Im dunklen Modus ein anderes Design verwenden</translation>
-    </message>
-    <message>
-        <source>Light mode</source>
-        <translation>Heller Modus</translation>
-    </message>
-</context>
-<context>
-    <name>ClipboardPreview</name>
-    <message>
-        <source>Not shown: %1 more characters</source>
-        <translation>Nicht angezeigt: %1 weitere Zeichen</translation>
-    </message>
-</context>
-<context>
-    <name>GlobalMenu</name>
-    <message>
-        <source>File</source>
-        <translation>Datei</translation>
-    </message>
-    <message>
-        <source>New Window</source>
-        <translation>Neues Fenster</translation>
-    </message>
-    <message>
-        <source>New Tab</source>
-        <translation>Neuer Tab</translation>
-    </message>
-    <message>
-        <source>Close Tab</source>
-        <translation>Tab schließen</translation>
-    </message>
-    <message>
-        <source>Close Window</source>
-        <translation>Fenster schließen</translation>
-    </message>
-    <message>
-        <source>Quit</source>
-        <translation>Beenden</translation>
-    </message>
-    <message>
-        <source>Edit</source>
-        <translation>Bearbeiten</translation>
-    </message>
-    <message>
-        <source>Copy</source>
-        <translation>Kopieren</translation>
-    </message>
-    <message>
-        <source>Paste</source>
-        <translation>Einfügen</translation>
-    </message>
-    <message>
-        <source>Select All</source>
-        <translation>Alles auswählen</translation>
-    </message>
-    <message>
-        <source>Find…</source>
-        <translation>Suchen …</translation>
-    </message>
-    <message>
-        <source>View</source>
-        <translation>Ansicht</translation>
-    </message>
-    <message>
-        <source>Increase Font Size</source>
-        <translation>Schrift vergrößern</translation>
-    </message>
-    <message>
-        <source>Decrease Font Size</source>
-        <translation>Schrift verkleinern</translation>
-    </message>
-    <message>
-        <source>Reset Font Size</source>
-        <translation>Schriftgröße zurücksetzen</translation>
-    </message>
-    <message>
-        <source>Full Screen</source>
-        <translation>Vollbild</translation>
-    </message>
-    <message>
-        <source>Command Palette</source>
-        <translation>Befehlspalette</translation>
-    </message>
-    <message>
-        <source>Split</source>
-        <translation>Teilen</translation>
-    </message>
-    <message>
-        <source>Split Right</source>
-        <translation>Nach rechts teilen</translation>
-    </message>
-    <message>
-        <source>Split Down</source>
-        <translation>Nach unten teilen</translation>
-    </message>
-    <message>
-        <source>Split Automatically</source>
-        <translation>Automatisch teilen</translation>
-    </message>
-    <message>
-        <source>Zoom Split</source>
-        <translation>Bereich vergrößern</translation>
-    </message>
-    <message>
-        <source>Equalize Splits</source>
-        <translation>Bereiche angleichen</translation>
-    </message>
-    <message>
-        <source>Close Split</source>
-        <translation>Bereich schließen</translation>
-    </message>
-    <message>
-        <source>Settings</source>
-        <translation>Einstellungen</translation>
-    </message>
-    <message>
-        <source>Settings…</source>
-        <translation>Einstellungen …</translation>
-    </message>
-    <message>
-        <source>Open Configuration</source>
-        <translation>Konfiguration öffnen</translation>
-    </message>
-    <message>
-        <source>Reload Configuration</source>
-        <translation>Konfiguration neu laden</translation>
-    </message>
-    <message>
-        <source>Tab Overview</source>
-        <translation>Tab-Übersicht</translation>
-    </message>
-</context>
-<context>
-    <name>TabOverview</name>
-    <message>
-        <source>Search tabs</source>
-        <translation>Tabs suchen</translation>
-    </message>
-</context>
-<context>
-    <name>Presets</name>
-    <message>
-        <source>New Tab from Preset</source>
-        <translation>Neuer Tab aus Vorlage</translation>
-    </message>
-    <message>
-        <source>Edit Presets…</source>
-        <translation>Vorlagen bearbeiten…</translation>
-    </message>
-</context>
-<context>
     <name>qhostty::PresetDialog</name>
     <message>
         <source>Remove</source>
@@ -897,43 +897,57 @@
     </message>
 </context>
 <context>
-    <name>QhosttyPart</name>
+    <name>qhostty::SettingsWindow</name>
     <message>
-        <source>Ghostty cannot start.</source>
-        <translation>Ghostty kann nicht starten.</translation>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>Search settings</source>
+        <translation>Einstellungen durchsuchen</translation>
+    </message>
+    <message>
+        <source>Loading the configuration…</source>
+        <translation>Konfiguration wird geladen…</translation>
+    </message>
+    <message>
+        <source>Cannot read the configuration.</source>
+        <translation>Die Konfiguration kann nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <source>Cannot find the configuration file.</source>
+        <translation>Die Konfigurationsdatei wurde nicht gefunden.</translation>
+    </message>
+    <message>
+        <source>Not saved: some settings are not valid.</source>
+        <translation>Nicht gespeichert: Einige Einstellungen sind ungültig.</translation>
+    </message>
+    <message>
+        <source>Cannot write %1: %2</source>
+        <translation>%1 kann nicht geschrieben werden: %2</translation>
+    </message>
+    <message>
+        <source>Saved to %1.</source>
+        <translation>In %1 gespeichert.</translation>
+    </message>
+    <message>
+        <source>Unsaved changes</source>
+        <translation>Ungespeicherte Änderungen</translation>
+    </message>
+    <message>
+        <source>Save the changed settings before closing?</source>
+        <translation>Die geänderten Einstellungen vor dem Schließen speichern?</translation>
     </message>
 </context>
 <context>
-    <name>FileDrop</name>
+    <name>qhostty::ThemeEditor</name>
     <message>
-        <source>Paste Path</source>
-        <translation>Pfad einfügen</translation>
+        <source>Use a different theme in dark mode</source>
+        <translation>Im dunklen Modus ein anderes Design verwenden</translation>
     </message>
     <message>
-        <source>Paste Paths</source>
-        <translation>Pfade einfügen</translation>
-    </message>
-    <message>
-        <source>Change to This Folder</source>
-        <translation>In diesen Ordner wechseln</translation>
-    </message>
-</context>
-<context>
-    <name>SleepInhibitor</name>
-    <message>
-        <source>A command is running</source>
-        <translation>Ein Befehl wird ausgeführt</translation>
-    </message>
-</context>
-<context>
-    <name>qhostty::KRunnerPlugin</name>
-    <message>
-        <source>Terminal Tabs</source>
-        <translation>Terminal-Tabs</translation>
-    </message>
-    <message>
-        <source>Terminal Presets</source>
-        <translation>Terminal-Vorlagen</translation>
+        <source>Light mode</source>
+        <translation>Heller Modus</translation>
     </message>
 </context>
 </TS>

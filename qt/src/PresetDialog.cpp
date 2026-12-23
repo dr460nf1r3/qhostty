@@ -9,10 +9,11 @@
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QPixmap>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace qhostty {
 
@@ -40,11 +41,10 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
   m_command->setToolTip(
       tr("With a command, the tab stays open after the command ends."));
   m_directory->setPlaceholderText(tr("Folder of the current tab"));
-  m_color->addItem(tr("None"), QString());
-  for (const TabColorRole& role : tabColorRoles()) {
-    QPixmap pixmap(16, 16);
-    pixmap.fill(tabColor(role.id));
-    m_color->addItem(QIcon(pixmap), role.label, role.id);
+  m_color->addItem(tr("None"), QVariant::fromValue(TabColorRole::None));
+  for (const TabColorRole role : tabColorRoles()) {
+    m_color->addItem(tabColorIcon(role), tabColorLabel(role),
+                     QVariant::fromValue(role));
   }
 
   auto* browse = new QPushButton(tr("Browse…"), m_form);
@@ -117,7 +117,7 @@ QList<Preset> PresetDialog::presets() const {
 }
 
 void PresetDialog::add() {
-  m_presets.append({tr("New Preset"), {}, {}, {}});
+  m_presets.append({tr("New Preset"), {}, {}, TabColorRole::None});
   m_list->addItem(m_presets.constLast().name);
   m_list->setCurrentRow(m_list->count() - 1);
   m_name->setFocus();
@@ -163,7 +163,8 @@ void PresetDialog::showCurrent() {
     m_name->setText(preset.name);
     m_command->setText(preset.command);
     m_directory->setText(preset.directory);
-    m_color->setCurrentIndex(qMax(0, m_color->findData(preset.colorRole)));
+    m_color->setCurrentIndex((std::max)(
+        0, m_color->findData(QVariant::fromValue(preset.colorRole))));
   }
   m_form->setEnabled(row >= 0);
   m_remove->setEnabled(row >= 0);
@@ -178,7 +179,7 @@ void PresetDialog::storeCurrent() {
   }
   m_presets[row] = {m_name->text(), m_command->text().trimmed(),
                     m_directory->text().trimmed(),
-                    m_color->currentData().toString()};
+                    m_color->currentData().value<TabColorRole>()};
   m_list->item(row)->setText(m_name->text());
 }
 

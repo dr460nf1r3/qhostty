@@ -1,37 +1,41 @@
 #pragma once
 
+#include <QByteArrayView>
 #include <QJsonObject>
 #include <QList>
 #include <QMainWindow>
 #include <QPointer>
+#include <QSize>
+#include <QString>
 
 #include <ghostty_ext.h>
 
+#include <cstdint>
 #include <optional>
 
 class CommandPalette;
 class GhosttyApp;
-class QMenu;
 class QCloseEvent;
 class QDragEnterEvent;
 class QDragMoveEvent;
 class QDropEvent;
 class QEvent;
-class QLabel;
-class QTimer;
+class QMenu;
 class QShowEvent;
 class QStackedWidget;
-class QTabBar;
 class QVBoxLayout;
+class RecentTabSwitcher;
+class TabBar;
 class TabOverview;
 class TerminalTab;
 class TerminalWidget;
+class Toast;
 
 class MainWindow final : public QMainWindow {
   Q_OBJECT
 
  public:
-  enum class Role {
+  enum class Role : std::uint8_t {
     Normal,
     QuickTerminal,
   };
@@ -50,7 +54,9 @@ class MainWindow final : public QMainWindow {
       const ghostty_action_s& action);
   [[nodiscard]] TerminalTab* currentTab() const;
   [[nodiscard]] QList<TerminalTab*> tabs() const;
-  [[nodiscard]] bool canClose() const;
+  // Asks for each tab with a running process. The window can be deleted
+  // during a question; the result is then false.
+  [[nodiscard]] bool canClose();
   [[nodiscard]] bool isQuickTerminal() const {
     return m_role == Role::QuickTerminal;
   }
@@ -66,11 +72,12 @@ class MainWindow final : public QMainWindow {
   // Returns the window that holds the tab, or nullptr.
   [[nodiscard]] static MainWindow* ownerOf(const TerminalTab* tab);
   void closeConfirmed();
+  // The first call sets the size that reset_window_size restores.
+  void applyInitialSize(const QSize& size);
+  void setTitleOverride(const QString& title);
 
  protected:
   void changeEvent(QEvent* event) override;
-  void applyCloseTabFocus();
-  bool eventFilter(QObject* watched, QEvent* event) override;
   void dragEnterEvent(QDragEnterEvent* event) override;
   void dragMoveEvent(QDragMoveEvent* event) override;
   void dropEvent(QDropEvent* event) override;
@@ -78,57 +85,62 @@ class MainWindow final : public QMainWindow {
   void closeEvent(QCloseEvent* event) override;
 
  private:
-  enum class TabBarVisibility {
-    Always,
-    Auto,
-    Never,
+  enum class CloseState : std::uint8_t {
+    // Closing hides the quick terminal, and asks in other windows.
+    Default,
+    // The last tab is gone.
+    Empty,
+    // The user already agreed.
+    Confirmed,
   };
 
-  TerminalTab* tabFor(TerminalWidget* terminal) const;
+  struct TakenTab {
+    TerminalTab* tab = nullptr;
+    QString title;
+  };
+
+  // Asks first if a process still runs.
   void closeTab(int index);
+  void closeTabs(ghostty_action_close_tab_mode_e mode, TerminalTab* source);
+  void removeTab(TerminalTab* tab);
   void detachTab(int index, std::optional<QPoint> position = std::nullopt);
-  TerminalTab* takeTab(int index, QString* title);
+  TakenTab takeTab(int index);
   void closeIfEmpty();
   void startTabDrag(int index);
+  void showTabMenu(const QPoint& position);
   void connectTab(TerminalTab* tab);
   void addTabColorMenu(QMenu* menu, TerminalTab* tab);
   void updateTabColor(TerminalTab* tab);
   void updateTabTitle(TerminalTab* tab, const QString& title);
   void updateWindowTitle();
   void applyBackgroundBlur();
-  void applyTabBarStyle(ghostty_config_t config);
   void applyStartupState(ghostty_config_t config);
   bool resizeTerminal(TerminalTab* tab,
                       TerminalWidget* terminal,
                       const ghostty_action_resize_window_s& size);
-  void updateTabBarVisibility();
+  void openInheritedTab(TerminalWidget* source);
+  void changeWindowFlag(Qt::WindowType flag, bool enabled);
+  void promptTitle(ghostty_action_prompt_title_e kind,
+                   TerminalTab* tab,
+                   TerminalWidget* source);
+  void focusCurrentTerminal();
   bool selectTab(int value);
-  // Goes through the tabs in last-used order until Ctrl is released.
-  bool selectRecentTab(bool forward);
-  void finishRecentTabs();
-  void updateRecentTabs();
   void toggleTabOverview();
   void toggleCommandPalette(TerminalWidget* source);
 
   GhosttyApp* m_app;
-  QTabBar* m_tabBar;
+  TabBar* m_tabBar;
   QStackedWidget* m_stack;
+  RecentTabSwitcher* m_recentTabs;
+  QVBoxLayout* m_layout = nullptr;
+  Toast* m_toast = nullptr;
   Role m_role;
-  TabBarVisibility m_tabBarVisibility = TabBarVisibility::Auto;
+  CloseState m_closeState = CloseState::Default;
   QPointer<CommandPalette> m_commandPalette;
   QPointer<TabOverview> m_tabOverview;
-  bool m_quickTerminalAutohide = false;
   QString m_titleOverride;
-  QPoint m_tabDragStart;
-  int m_tabDragIndex = -1;
-  int m_middleClickedTab = -1;
-  QLabel* m_toast = nullptr;
-  QTimer* m_toastTimer = nullptr;
+  std::optional<QSize> m_initialSize = std::nullopt;
+  bool m_quickTerminalAutohide = false;
   bool m_backgroundBlur = false;
   bool m_newTabAtEnd = false;
-  bool m_closeTabFocusLeft = false;
-  QVBoxLayout* m_layout = nullptr;
-  // The last-used tab is first. Only for comparison: a tab can be gone.
-  QList<const QWidget*> m_recentTabs;
-  bool m_switchingRecentTabs = false;
 };

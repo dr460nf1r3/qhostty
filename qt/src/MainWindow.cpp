@@ -2,44 +2,48 @@
 
 #include "BackgroundBlur.h"
 #include "CommandPalette.h"
+#include "ConfigReader.h"
 #include "DragMime.h"
 #include "GhosttyApp.h"
 #include "GlobalMenu.h"
+#include "RecentTabSwitcher.h"
+#include "TabBar.h"
 #include "TabColors.h"
 #include "TabOverview.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
+#include "Toast.h"
 
 #include <QApplication>
 #include <QCloseEvent>
 #include <QCursor>
-#include <QDebug>
 #include <QDir>
 #include <QDrag>
 #include <QDropEvent>
 #include <QEvent>
-#include <QFont>
 #include <QInputDialog>
 #include <QJsonArray>
-#include <QKeyEvent>
-#include <QLabel>
 #include <QMenu>
-#include <QPainter>
-#include <QPalette>
-#include <QPixmap>
 #include <QMimeData>
-#include <QMouseEvent>
-#include <QPointer>
+#include <QPixmap>
 #include <QShowEvent>
 #include <QStackedWidget>
-#include <QTabBar>
 #include <QTimer>
 #include <QVBoxLayout>
 
-#include <algorithm>
-#include <cmath>
-#include <cstring>
-#include <utility>
+#include <chrono>
+
+namespace {
+using namespace std::chrono_literals;
+
+constexpr QSize defaultSize = {1000, 650};
+// The focus can move to a dialog of the window first.
+constexpr auto autohideDelay = 50ms;
+
+const QString geometryKey = QStringLiteral("geometry");
+const QString tabsKey = QStringLiteral("tabs");
+const QString currentKey = QStringLiteral("current");
+}  // namespace
 
 MainWindow::MainWindow(GhosttyApp* app,
                        QWidget* parent,
@@ -48,8 +52,9 @@ MainWindow::MainWindow(GhosttyApp* app,
                        Role role)
     : QMainWindow(parent),
       m_app(app),
-      m_tabBar(new QTabBar(this)),
+      m_tabBar(new TabBar(this)),
       m_stack(new QStackedWidget(this)),
+      m_recentTabs(new RecentTabSwitcher(m_stack)),
       m_role(role) {
   setAttribute(Qt::WA_DeleteOnClose, true);
   // Terminals draw their own background, which can be translucent.
@@ -57,17 +62,8 @@ MainWindow::MainWindow(GhosttyApp* app,
   setObjectName(QStringLiteral("qhostty-window"));
   setWindowTitle(QStringLiteral("Qhostty"));
 
-  m_tabBar->setObjectName(QStringLiteral("qhostty-tabs"));
-  m_tabBar->setDocumentMode(true);
-  m_tabBar->setMovable(true);
-  m_tabBar->setTabsClosable(true);
-  m_tabBar->setElideMode(Qt::ElideRight);
-  m_tabBar->setContextMenuPolicy(Qt::CustomContextMenu);
-  // Tabs can be dragged to other windows, or out to a new window.
-  m_tabBar->installEventFilter(this);
   // Tabs from other windows can drop on all of the window.
   setAcceptDrops(true);
-  m_tabBar->setAutoFillBackground(true);
 
   auto* central = new QWidget(this);
   m_layout = new QVBoxLayout(central);
@@ -76,45 +72,34 @@ MainWindow::MainWindow(GhosttyApp* app,
   m_layout->addWidget(m_tabBar);
   m_layout->addWidget(m_stack, 1);
   setCentralWidget(central);
-  resize(1000, 650);
+  resize(defaultSize);
   applyConfig(m_app->config());
 
   connect(m_tabBar, &QTabBar::currentChanged, m_stack,
           &QStackedWidget::setCurrentIndex);
-  connect(m_tabBar, &QTabBar::currentChanged, this, [this](int) {
-    updateRecentTabs();
+  connect(m_tabBar, &QTabBar::currentChanged, this, [this] {
+    m_recentTabs->update();
     updateWindowTitle();
-    if (TerminalTab* tab = currentTab(); tab != nullptr) {
+    if (TerminalTab* tab = currentTab()) {
       tab->setOutputAlert(false);
-      if (tab->activeTerminal() != nullptr) {
-        tab->activeTerminal()->setFocus(Qt::OtherFocusReason);
-      }
     }
+    focusCurrentTerminal();
   });
   connect(m_tabBar, &QTabBar::tabCloseRequested, this, &MainWindow::closeTab);
   connect(m_tabBar, &QTabBar::tabMoved, this, [this](int from, int to) {
-    QWidget* page = m_stack->widget(from);
-    if (page == nullptr) {
-      return;
+    if (QWidget* page = m_stack->widget(from)) {
+      m_stack->removeWidget(page);
+      m_stack->insertWidget(to, page);
+      m_stack->setCurrentIndex(m_tabBar->currentIndex());
     }
-    m_stack->removeWidget(page);
-    m_stack->insertWidget(to, page);
-    m_stack->setCurrentIndex(to);
+  });
+  connect(m_tabBar, &TabBar::tabDraggedOut, this, &MainWindow::startTabDrag);
+  connect(m_tabBar, &TabBar::newTabRequested, this, [this] {
+    const TerminalTab* tab = currentTab();
+    openInheritedTab(tab == nullptr ? nullptr : tab->activeTerminal());
   });
   connect(m_tabBar, &QTabBar::customContextMenuRequested, this,
-          [this](const QPoint& position) {
-            const int index = m_tabBar->tabAt(position);
-            if (index < 0) {
-              return;
-            }
-            QMenu menu(this);
-            QAction* detach = menu.addAction(tr("Detach Tab"));
-            addTabColorMenu(&menu, qobject_cast<TerminalTab*>(
-                                       m_stack->widget(index)));
-            if (menu.exec(m_tabBar->mapToGlobal(position)) == detach) {
-              detachTab(index);
-            }
-          });
+          &MainWindow::showTabMenu);
 
   m_app->registerWindow(this);
   if (m_role == Role::Normal) {
@@ -132,108 +117,19 @@ MainWindow::~MainWindow() {
 }
 
 void MainWindow::applyConfig(ghostty_config_t config) {
-  const char* value = nullptr;
-  if (config != nullptr &&
-      ghostty_config_get(config, static_cast<void*>(&value),
-                         "window-show-tab-bar",
-                         std::strlen("window-show-tab-bar")) &&
-      value != nullptr) {
-    if (std::strcmp(value, "always") == 0) {
-      m_tabBarVisibility = TabBarVisibility::Always;
-    } else if (std::strcmp(value, "never") == 0) {
-      m_tabBarVisibility = TabBarVisibility::Never;
-    } else {
-      m_tabBarVisibility = TabBarVisibility::Auto;
-    }
-  } else {
-    m_tabBarVisibility = TabBarVisibility::Auto;
-  }
-  updateTabBarVisibility();
-
-  bool wideTabs = true;
-  const char* tabsLocation = nullptr;
-  if (config != nullptr) {
-    ghostty_config_get(config, &wideTabs, "gtk-wide-tabs",
-                       std::strlen("gtk-wide-tabs"));
-    ghostty_config_get(config, static_cast<void*>(&tabsLocation),
-                       "gtk-tabs-location", std::strlen("gtk-tabs-location"));
-  }
-  m_tabBar->setExpanding(wideTabs);
-  const bool bottom =
-      tabsLocation != nullptr && std::strcmp(tabsLocation, "bottom") == 0;
-  m_tabBar->setShape(bottom ? QTabBar::RoundedSouth : QTabBar::RoundedNorth);
-  if (m_layout != nullptr) {
-    m_layout->removeWidget(m_tabBar);
-    m_layout->insertWidget(bottom ? 1 : 0, m_tabBar);
-  }
-
+  // The theme of the set_window_theme action has priority.
+  m_tabBar->applyConfig(config, !m_app->overridesWindowTheme());
+  m_layout->removeWidget(m_tabBar);
+  m_layout->insertWidget(m_tabBar->isAtBottom() ? 1 : 0, m_tabBar);
   for (TerminalTab* tab : tabs()) {
     tab->applyConfig(config);
   }
-
-  const char* tabPosition = nullptr;
-  m_newTabAtEnd = config != nullptr &&
-                  ghostty_config_get(config, static_cast<void*>(&tabPosition),
-                                     "window-new-tab-position",
-                                     std::strlen("window-new-tab-position")) &&
-                  tabPosition != nullptr &&
-                  std::strcmp(tabPosition, "end") == 0;
-
-  const char* closeTabFocus = nullptr;
-  m_closeTabFocusLeft =
-      config != nullptr &&
-      ghostty_config_get(config, static_cast<void*>(&closeTabFocus),
-                         "window-close-tab-focus",
-                         std::strlen("window-close-tab-focus")) &&
-      closeTabFocus != nullptr && std::strcmp(closeTabFocus, "left") == 0;
-  applyCloseTabFocus();
-
-  applyTabBarStyle(config);
-
-  int16_t blur = 0;
-  m_backgroundBlur = config != nullptr &&
-                     ghostty_config_get(config, &blur, "background-blur",
-                                        std::strlen("background-blur")) &&
-                     blur != 0;
+  m_newTabAtEnd =
+      qhostty::configText(config, "window-new-tab-position") == "end";
+  m_backgroundBlur =
+      qhostty::configValue<int16_t>(config, "background-blur").value_or(0) != 0;
   applyBackgroundBlur();
   updateWindowTitle();
-}
-
-void MainWindow::applyTabBarStyle(ghostty_config_t config) {
-  const char* family = nullptr;
-  QFont font;
-  if (config != nullptr &&
-      ghostty_config_get(config, static_cast<void*>(&family),
-                         "window-title-font-family",
-                         std::strlen("window-title-font-family")) &&
-      family != nullptr && family[0] != '\0') {
-    font.setFamily(QString::fromUtf8(family));
-  }
-  m_tabBar->setFont(font);
-
-  // window-theme = ghostty: the colors of the terminal. The theme of the
-  // set_window_theme action has priority.
-  const char* theme = nullptr;
-  QPalette palette;
-  if (config != nullptr && !m_app->overridesWindowTheme() &&
-      ghostty_config_get(config, static_cast<void*>(&theme), "window-theme",
-                         std::strlen("window-theme")) &&
-      theme != nullptr && std::strcmp(theme, "ghostty") == 0) {
-    const auto color = [config](const char* titlebar, const char* terminal) {
-      ghostty_config_color_s value{};
-      if (!ghostty_config_get(config, &value, titlebar,
-                              std::strlen(titlebar))) {
-        ghostty_config_get(config, &value, terminal, std::strlen(terminal));
-      }
-      return QColor(value.r, value.g, value.b);
-    };
-    const QColor background = color("window-titlebar-background", "background");
-    const QColor foreground = color("window-titlebar-foreground", "foreground");
-    palette = QPalette(foreground, background, background.lighter(150),
-                       background.darker(150), background.darker(120),
-                       foreground, background);
-  }
-  m_tabBar->setPalette(palette);
 }
 
 void MainWindow::applyBackgroundBlur() {
@@ -247,12 +143,6 @@ void MainWindow::showEvent(QShowEvent* event) {
   // Qt can make a new native surface each time the window is shown.
   applyBackgroundBlur();
 }
-
-namespace {
-const QString geometryKey = QStringLiteral("geometry");
-const QString tabsKey = QStringLiteral("tabs");
-const QString currentKey = QStringLiteral("current");
-}  // namespace
 
 QJsonObject MainWindow::saveState() const {
   QJsonArray savedTabs;
@@ -296,7 +186,6 @@ int MainWindow::adoptTab(TerminalTab* tab, const QString& title) {
   m_stack->insertWidget(index, tab);
   m_tabBar->insertTab(index, title);
   m_tabBar->setCurrentIndex(index);
-  updateTabBarVisibility();
   connectTab(tab);
   updateTabColor(tab);
   return index;
@@ -304,7 +193,7 @@ int MainWindow::adoptTab(TerminalTab* tab, const QString& title) {
 
 std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
                                              const ghostty_action_s& action) {
-  TerminalTab* tab = source != nullptr ? tabFor(source) : currentTab();
+  TerminalTab* tab = source != nullptr ? TerminalTab::tabOf(source) : currentTab();
   const int targetIndex =
       tab != nullptr ? m_stack->indexOf(tab) : m_tabBar->currentIndex();
   if (tab != nullptr) {
@@ -313,45 +202,22 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
     }
   }
   switch (action.tag) {
-    case GHOSTTY_ACTION_NEW_TAB: {
-      ghostty_surface_config_s config =
-          source != nullptr
-              ? source->inheritedConfig(GHOSTTY_SURFACE_CONTEXT_TAB)
-              : ghostty_surface_config_new();
-      addTab(&config);
-      if (source != nullptr) {
-        source->freeInheritedConfig(config);
-      }
+    case GHOSTTY_ACTION_NEW_TAB:
+      openInheritedTab(source);
       return true;
-    }
-    case GHOSTTY_ACTION_CLOSE_TAB: {
-      if (action.action.close_tab_mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER) {
-        for (int index = m_tabBar->count() - 1; index >= 0; --index) {
-          if (index != targetIndex) {
-            closeTab(index);
-          }
-        }
-      } else if (action.action.close_tab_mode ==
-                 GHOSTTY_ACTION_CLOSE_TAB_MODE_RIGHT) {
-        for (int index = m_tabBar->count() - 1; index > targetIndex; --index) {
-          closeTab(index);
-        }
-      } else {
-        closeTab(targetIndex);
-      }
+    case GHOSTTY_ACTION_CLOSE_TAB:
+      closeTabs(action.action.close_tab_mode, tab);
       return true;
-    }
     case GHOSTTY_ACTION_MOVE_TAB: {
-      const int from = targetIndex;
       const int count = m_tabBar->count();
-      if (from < 0 || count < 2) {
+      if (targetIndex < 0 || count < 2) {
         return false;
       }
-      int to = (from + static_cast<int>(action.action.move_tab.amount)) % count;
-      if (to < 0) {
-        to += count;
-      }
-      m_tabBar->moveTab(from, to);
+      m_tabBar->moveTab(
+          targetIndex,
+          TerminalTab::movedIndex(
+              targetIndex, static_cast<int>(action.action.move_tab.amount),
+              count));
       return true;
     }
     case GHOSTTY_ACTION_GOTO_TAB:
@@ -360,7 +226,15 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
            target == GHOSTTY_GOTO_TAB_PREVIOUS) &&
           source != nullptr && source->handlesCtrlTab() &&
           GhosttyApp::lastUsedTabOrder()) {
-        return selectRecentTab(target == GHOSTTY_GOTO_TAB_NEXT);
+        QWidget* page = m_recentTabs->next(
+            target == GHOSTTY_GOTO_TAB_NEXT
+                ? RecentTabSwitcher::Direction::Forward
+                : RecentTabSwitcher::Direction::Backward);
+        if (page == nullptr) {
+          return false;
+        }
+        m_tabBar->setCurrentIndex(m_stack->indexOf(page));
+        return true;
       }
       return selectTab(static_cast<int>(action.action.goto_tab));
     case GHOSTTY_ACTION_TOGGLE_MAXIMIZE:
@@ -372,49 +246,22 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
     case GHOSTTY_ACTION_TOGGLE_COMMAND_PALETTE:
       toggleCommandPalette(source);
       return true;
-    case GHOSTTY_ACTION_TOGGLE_WINDOW_DECORATIONS: {
-      const bool wasVisible = isVisible();
-      const QRect previousGeometry = geometry();
-      const Qt::WindowStates previousState = windowState();
-      const bool frameless = windowFlags().testFlag(Qt::FramelessWindowHint);
-      setWindowFlag(Qt::FramelessWindowHint, !frameless);
-      setGeometry(previousGeometry);
-      setWindowState(previousState);
-      if (wasVisible) {
-        show();
-      }
-      return true;
-    }
-    case GHOSTTY_ACTION_TOGGLE_VISIBILITY:
-      if (isVisible()) {
-        hide();
-      } else {
-        show();
-        raise();
-        activateWindow();
-      }
+    case GHOSTTY_ACTION_TOGGLE_WINDOW_DECORATIONS:
+      changeWindowFlag(Qt::FramelessWindowHint,
+                       !windowFlags().testFlag(Qt::FramelessWindowHint));
       return true;
     case GHOSTTY_ACTION_FLOAT_WINDOW: {
       const auto mode = action.action.float_window;
-      const bool current = windowFlags().testFlag(Qt::WindowStaysOnTopHint);
-      const bool enabled = mode == GHOSTTY_FLOAT_WINDOW_TOGGLE
-                               ? !current
-                               : mode == GHOSTTY_FLOAT_WINDOW_ON;
-      const bool wasVisible = isVisible();
-      const QRect previousGeometry = geometry();
-      const Qt::WindowStates previousState = windowState();
-      setWindowFlag(Qt::WindowStaysOnTopHint, enabled);
-      setGeometry(previousGeometry);
-      setWindowState(previousState);
-      if (wasVisible) {
-        show();
-      }
+      changeWindowFlag(
+          Qt::WindowStaysOnTopHint,
+          mode == GHOSTTY_FLOAT_WINDOW_TOGGLE
+              ? !windowFlags().testFlag(Qt::WindowStaysOnTopHint)
+              : mode == GHOSTTY_FLOAT_WINDOW_ON);
       return true;
     }
-    case GHOSTTY_ACTION_TOGGLE_TAB_OVERVIEW: {
+    case GHOSTTY_ACTION_TOGGLE_TAB_OVERVIEW:
       toggleTabOverview();
       return true;
-    }
     case GHOSTTY_ACTION_PRESENT_TERMINAL:
       if (tab == nullptr || !tab->present(source)) {
         return false;
@@ -424,43 +271,17 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
       raise();
       activateWindow();
       return true;
-    case GHOSTTY_ACTION_RESET_WINDOW_SIZE: {
-      const QSize size = property("qhosttyDefaultSize").toSize();
-      resize(size.isValid() ? size : QSize(1000, 650));
+    case GHOSTTY_ACTION_RESET_WINDOW_SIZE:
+      resize(m_initialSize.value_or(defaultSize));
       return true;
-    }
-    case GHOSTTY_ACTION_PROMPT_TITLE: {
-      if (targetIndex < 0 || tab == nullptr) {
+    case GHOSTTY_ACTION_PROMPT_TITLE:
+      if (tab == nullptr) {
         return false;
       }
-      const auto kind = action.action.prompt_title;
-      bool accepted = false;
-      QString current;
-      if (kind == GHOSTTY_PROMPT_TITLE_TAB) {
-        current = tab->title();
-      } else if (kind == GHOSTTY_PROMPT_TITLE_WINDOW) {
-        current = windowTitle();
-      } else if (source != nullptr) {
-        current = source->title();
-      }
-      const QString title =
-          QInputDialog::getText(this, tr("Change title"), tr("Title:"),
-                                QLineEdit::Normal, current, &accepted);
-      if (accepted) {
-        if (kind == GHOSTTY_PROMPT_TITLE_TAB) {
-          tab->setTitleOverride(title);
-        } else if (kind == GHOSTTY_PROMPT_TITLE_WINDOW) {
-          m_titleOverride = title;
-          updateWindowTitle();
-        } else if (source != nullptr) {
-          source->setTitle(title);
-        }
-      }
-      return accepted;
-    }
+      promptTitle(action.action.prompt_title, tab, source);
+      return true;
     case GHOSTTY_ACTION_SET_WINDOW_TITLE:
-      m_titleOverride = QString::fromUtf8(action.action.set_title.title);
-      updateWindowTitle();
+      setTitleOverride(QString::fromUtf8(action.action.set_title.title));
       return true;
     case GHOSTTY_ACTION_MOVE_TAB_TO_NEW_WINDOW:
       if (targetIndex < 0 || isQuickTerminal()) {
@@ -492,34 +313,94 @@ QList<TerminalTab*> MainWindow::tabs() const {
   return result;
 }
 
-bool MainWindow::canClose() const {
-  for (const TerminalTab* tab : tabs()) {
-    if (!tab->canClose()) {
+void MainWindow::openInheritedTab(TerminalWidget* source) {
+  if (source == nullptr) {
+    addTab();
+    return;
+  }
+  ghostty_surface_config_s config =
+      source->inheritedConfig(GHOSTTY_SURFACE_CONTEXT_TAB);
+  addTab(&config);
+  source->freeInheritedConfig(config);
+}
+
+void MainWindow::changeWindowFlag(Qt::WindowType flag, bool enabled) {
+  // Qt hides the window, and can forget its geometry.
+  const bool wasVisible = isVisible();
+  const QRect previousGeometry = geometry();
+  const Qt::WindowStates previousState = windowState();
+  setWindowFlag(flag, enabled);
+  setGeometry(previousGeometry);
+  setWindowState(previousState);
+  if (wasVisible) {
+    show();
+  }
+}
+
+void MainWindow::promptTitle(ghostty_action_prompt_title_e kind,
+                             TerminalTab* tab,
+                             TerminalWidget* source) {
+  auto* dialog = new QInputDialog(this);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->setWindowTitle(tr("Change title"));
+  dialog->setLabelText(tr("Title:"));
+  // The tab and the terminal are the contexts of the connections, because
+  // they can close before the dialog.
+  if (kind == GHOSTTY_PROMPT_TITLE_TAB) {
+    dialog->setTextValue(tab->title());
+    connect(dialog, &QInputDialog::textValueSelected, tab,
+            &TerminalTab::setTitleOverride);
+  } else if (kind == GHOSTTY_PROMPT_TITLE_WINDOW) {
+    dialog->setTextValue(windowTitle());
+    connect(dialog, &QInputDialog::textValueSelected, this,
+            &MainWindow::setTitleOverride);
+  } else if (source != nullptr) {
+    dialog->setTextValue(source->title());
+    connect(dialog, &QInputDialog::textValueSelected, source,
+            &TerminalWidget::setTitle);
+  }
+  dialog->open();
+}
+
+void MainWindow::setTitleOverride(const QString& title) {
+  m_titleOverride = title;
+  updateWindowTitle();
+}
+
+void MainWindow::applyInitialSize(const QSize& size) {
+  if (!m_initialSize) {
+    m_initialSize = size;
+    resize(size);
+  }
+}
+
+void MainWindow::focusCurrentTerminal() {
+  const TerminalTab* tab = currentTab();
+  if (tab != nullptr && tab->activeTerminal() != nullptr) {
+    tab->activeTerminal()->setFocus(Qt::OtherFocusReason);
+  }
+}
+
+bool MainWindow::canClose() {
+  const QPointer<MainWindow> self = this;
+  // Other tabs can close during a question.
+  const QList<TerminalTab*> all = tabs();
+  const QList<QPointer<TerminalTab>> open = {all.cbegin(), all.cend()};
+  for (const QPointer<TerminalTab>& tab : open) {
+    if (tab != nullptr && !tab->canClose() && tab != nullptr) {
       return false;
     }
   }
-  return true;
+  return self != nullptr;
 }
 
 void MainWindow::closeConfirmed() {
-  setProperty("qhosttyCloseConfirmed", true);
+  m_closeState = CloseState::Confirmed;
   close();
-}
-
-void MainWindow::applyCloseTabFocus() {
-  // QTabBar counts left and right by index. In a right-to-left layout the
-  // tab bar is mirrored, so swap them to follow the tab bar as shown.
-  const bool left =
-      m_closeTabFocusLeft != (m_tabBar->layoutDirection() == Qt::RightToLeft);
-  m_tabBar->setSelectionBehaviorOnRemove(left ? QTabBar::SelectLeftTab
-                                              : QTabBar::SelectRightTab);
 }
 
 void MainWindow::changeEvent(QEvent* event) {
   QMainWindow::changeEvent(event);
-  if (event->type() == QEvent::LayoutDirectionChange) {
-    applyCloseTabFocus();
-  }
   // A new color scheme changes the tab colors.
   if (event->type() == QEvent::PaletteChange) {
     for (TerminalTab* tab : tabs()) {
@@ -528,7 +409,7 @@ void MainWindow::changeEvent(QEvent* event) {
   }
   if (event->type() == QEvent::ActivationChange && isQuickTerminal() &&
       m_quickTerminalAutohide && isVisible() && !isActiveWindow()) {
-    QTimer::singleShot(50, this, [this]() {
+    QTimer::singleShot(autohideDelay, this, [this] {
       if (isVisible() && !isActiveWindow()) {
         hide();
       }
@@ -537,87 +418,83 @@ void MainWindow::changeEvent(QEvent* event) {
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
-  if (isQuickTerminal() && !property("qhosttyCloseConfirmed").toBool() &&
-      !property("qhosttyDestroyQuickTerminal").toBool()) {
+  if (isQuickTerminal() && m_closeState == CloseState::Default) {
     event->ignore();
     hide();
     return;
   }
-  if (property("qhosttyCloseConfirmed").toBool() || canClose()) {
-    if (!isQuickTerminal()) {
-      m_app->saveSession(this);
-    }
-    event->accept();
-  } else {
+  if (m_closeState != CloseState::Confirmed && !canClose()) {
     event->ignore();
+    return;
   }
-}
-
-TerminalTab* MainWindow::tabFor(TerminalWidget* terminal) const {
-  QWidget* current = terminal;
-  while (current != nullptr) {
-    if (auto* tab = qobject_cast<TerminalTab*>(current)) {
-      return tab;
-    }
-    current = current->parentWidget();
+  if (!isQuickTerminal()) {
+    m_app->saveSession(this);
   }
-  return nullptr;
+  event->accept();
 }
 
 void MainWindow::closeTab(int index) {
-  if (index < 0 || index >= m_stack->count()) {
-    return;
-  }
-
   auto* tab = qobject_cast<TerminalTab*>(m_stack->widget(index));
-  if (tab == nullptr || !tab->canClose()) {
-    return;
+  const QPointer<MainWindow> self = this;
+  if (tab != nullptr && tab->canClose() && self != nullptr) {
+    removeTab(tab);
   }
+}
 
+void MainWindow::closeTabs(ghostty_action_close_tab_mode_e mode,
+                           TerminalTab* source) {
+  const int sourceIndex = m_stack->indexOf(source);
+  // More tabs can close during each question.
+  QList<QPointer<TerminalTab>> closing;
+  for (TerminalTab* tab : tabs()) {
+    const bool other = tab != source;
+    if (mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER
+            ? other
+            : mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_RIGHT
+                  ? m_stack->indexOf(tab) > sourceIndex
+                  : !other) {
+      closing.prepend(tab);
+    }
+  }
+  const QPointer<MainWindow> self = this;
+  for (const QPointer<TerminalTab>& tab : closing) {
+    if (self != nullptr && tab != nullptr) {
+      closeTab(m_stack->indexOf(tab));
+    }
+  }
+}
+
+void MainWindow::removeTab(TerminalTab* tab) {
+  if (TerminalTab* taken = takeTab(m_stack->indexOf(tab)).tab) {
+    // A signal of the tab can be the caller. The window must not go first.
+    taken->setParent(this);
+    taken->deleteLater();
+    closeIfEmpty();
+  }
+}
+
+MainWindow::TakenTab MainWindow::takeTab(int index) {
+  auto* tab = qobject_cast<TerminalTab*>(m_stack->widget(index));
+  if (tab == nullptr) {
+    return {};
+  }
+  TakenTab taken = {tab, m_tabBar->tabText(index)};
   m_stack->removeWidget(tab);
   m_tabBar->removeTab(index);
-  updateTabBarVisibility();
-  tab->deleteLater();
+  disconnect(tab, nullptr, this, nullptr);
+  tab->setParent(nullptr);
+  return taken;
+}
+
+void MainWindow::closeIfEmpty() {
   if (m_tabBar->count() == 0) {
-    if (isQuickTerminal()) {
-      setProperty("qhosttyDestroyQuickTerminal", true);
-    }
+    m_closeState = CloseState::Empty;
     close();
   }
 }
 
-TerminalTab* MainWindow::takeTab(int index, QString* title) {
-  if (index < 0 || index >= m_stack->count()) {
-    return nullptr;
-  }
-  auto* tab = qobject_cast<TerminalTab*>(m_stack->widget(index));
-  if (tab == nullptr) {
-    return nullptr;
-  }
-  if (title != nullptr) {
-    *title = m_tabBar->tabText(index);
-  }
-  m_stack->removeWidget(tab);
-  m_tabBar->removeTab(index);
-  updateTabBarVisibility();
-  disconnect(tab, nullptr, this, nullptr);
-  tab->setParent(nullptr);
-  return tab;
-}
-
-void MainWindow::closeIfEmpty() {
-  if (m_tabBar->count() != 0) {
-    return;
-  }
-  if (isQuickTerminal()) {
-    setProperty("qhosttyDestroyQuickTerminal", true);
-  }
-  close();
-}
-
 void MainWindow::detachTab(int index, std::optional<QPoint> position) {
-  QString title;
-  TerminalTab* tab = takeTab(index, &title);
+  const auto [tab, title] = takeTab(index);
   if (tab == nullptr) {
     return;
   }
@@ -643,85 +520,19 @@ MainWindow* MainWindow::ownerOf(const TerminalTab* tab) {
   return nullptr;
 }
 
-bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
-  if (m_switchingRecentTabs) {
-    const bool ctrlReleased =
-        event->type() == QEvent::KeyRelease &&
-        static_cast<QKeyEvent*>(event)->key() == Qt::Key_Control;
-    if (ctrlReleased || event->type() == QEvent::MouseButtonPress ||
-        (event->type() == QEvent::WindowDeactivate && watched == this)) {
-      finishRecentTabs();
-    }
+void MainWindow::showTabMenu(const QPoint& position) {
+  const int index = m_tabBar->tabAt(position);
+  auto* tab = qobject_cast<TerminalTab*>(m_stack->widget(index));
+  if (tab == nullptr) {
+    return;
   }
-  if (watched == centralWidget() && event->type() == QEvent::Resize &&
-      m_tabOverview != nullptr) {
-    m_tabOverview->setGeometry(centralWidget()->rect());
-  }
-  if (watched != m_tabBar) {
-    return QMainWindow::eventFilter(watched, event);
-  }
-
-  switch (event->type()) {
-    case QEvent::MouseButtonPress: {
-      auto* mouse = static_cast<QMouseEvent*>(event);
-      if (mouse->button() == Qt::MiddleButton) {
-        m_middleClickedTab = m_tabBar->tabAt(mouse->position().toPoint());
-      }
-      m_tabDragIndex = mouse->button() == Qt::LeftButton
-                           ? m_tabBar->tabAt(mouse->position().toPoint())
-                           : -1;
-      m_tabDragStart = mouse->position().toPoint();
-      break;
-    }
-    case QEvent::MouseMove: {
-      auto* mouse = static_cast<QMouseEvent*>(event);
-      // Moving along the tab bar reorders tabs. Moving away from it starts
-      // a drag to another window or to a new window.
-      const int distance = std::abs(mouse->position().toPoint().y() -
-                                    m_tabDragStart.y());
-      if (m_tabDragIndex >= 0 && (mouse->buttons() & Qt::LeftButton) &&
-          distance > m_tabBar->height()) {
-        const int index = m_tabDragIndex;
-        m_tabDragIndex = -1;
-        // End the reorder drag of QTabBar first.
-        QMouseEvent release(QEvent::MouseButtonRelease, mouse->position(),
-                            mouse->globalPosition(), Qt::LeftButton,
-                            Qt::NoButton, mouse->modifiers());
-        QCoreApplication::sendEvent(m_tabBar, &release);
-        startTabDrag(index);
-        return true;
-      }
-      break;
-    }
-    case QEvent::MouseButtonRelease: {
-      auto* mouse = static_cast<QMouseEvent*>(event);
-      m_tabDragIndex = -1;
-      if (mouse->button() == Qt::MiddleButton) {
-        const int index = std::exchange(m_middleClickedTab, -1);
-        if (index >= 0 &&
-            index == m_tabBar->tabAt(mouse->position().toPoint())) {
-          closeTab(index);
-          return true;
-        }
-      }
-      break;
-    }
-    case QEvent::MouseButtonDblClick: {
-      auto* mouse = static_cast<QMouseEvent*>(event);
-      if (mouse->button() == Qt::LeftButton &&
-          m_tabBar->tabAt(mouse->position().toPoint()) < 0 &&
-          currentTab() != nullptr &&
-          currentTab()->activeTerminal() != nullptr) {
-        currentTab()->activeTerminal()->runBindingAction(
-            QStringLiteral("new_tab"));
-        return true;
-      }
-      break;
-    }
-    default:
-      break;
-  }
-  return QMainWindow::eventFilter(watched, event);
+  auto* menu = new QMenu(this);
+  menu->setAttribute(Qt::WA_DeleteOnClose);
+  // The tab can close or move while the menu is open.
+  connect(menu->addAction(tr("Detach Tab")), &QAction::triggered, tab,
+          [this, tab] { detachTab(m_stack->indexOf(tab)); });
+  addTabColorMenu(menu, tab);
+  menu->popup(m_tabBar->mapToGlobal(position));
 }
 
 void MainWindow::startTabDrag(int index) {
@@ -732,12 +543,18 @@ void MainWindow::startTabDrag(int index) {
 
   auto* mime = new QMimeData();
   qhostty::setDragPointer(*mime, qhostty::tabMimeType, tab);
-  auto* drag = new QDrag(this);
+  // This window can close during the drag, so it cannot own the drag.
+  auto* drag = new QDrag(m_app);
   drag->setMimeData(mime);
   drag->setPixmap(m_tabBar->grab(m_tabBar->tabRect(index)));
 
   const QPointer<TerminalTab> dragged = tab;
-  if (drag->exec(Qt::MoveAction) == Qt::IgnoreAction && dragged != nullptr &&
+  const QPointer<MainWindow> self = this;
+  const Qt::DropAction action = drag->exec(Qt::MoveAction);
+  if (self == nullptr) {
+    return;
+  }
+  if (action == Qt::IgnoreAction && dragged != nullptr &&
       ownerOf(dragged) == this && m_tabBar->count() > 1) {
     // Dropped outside of every window: open the tab in a new window.
     detachTab(m_stack->indexOf(dragged), QCursor::pos());
@@ -776,13 +593,12 @@ void MainWindow::dropEvent(QDropEvent* event) {
     return;
   }
 
-  QString title;
-  tab = source->takeTab(source->m_stack->indexOf(tab), &title);
+  const TakenTab taken = source->takeTab(source->m_stack->indexOf(tab));
   const int index = m_tabBar->isVisible()
                         ? m_tabBar->tabAt(m_tabBar->mapFrom(
                               this, event->position().toPoint()))
                         : -1;
-  adoptTab(tab, title);
+  adoptTab(taken.tab, taken.title);
   if (index >= 0) {
     m_tabBar->moveTab(m_tabBar->currentIndex(), index);
   }
@@ -794,11 +610,11 @@ void MainWindow::connectTab(TerminalTab* tab) {
   connect(tab, &TerminalTab::titleChanged, this,
           [this, tab](const QString& title) { updateTabTitle(tab, title); });
   connect(tab, &TerminalTab::colorRoleChanged, this,
-          [this, tab]() { updateTabColor(tab); });
+          [this, tab] { updateTabColor(tab); });
   connect(tab, &TerminalTab::outputAlertChanged, this,
-          [this, tab]() { updateTabColor(tab); });
+          [this, tab] { updateTabColor(tab); });
   connect(tab, &TerminalTab::closeRequested, this,
-          [this](TerminalTab* page) { closeTab(m_stack->indexOf(page)); });
+          &MainWindow::removeTab);
   connect(tab, &TerminalTab::configChanged, this, &MainWindow::applyConfig);
   connect(tab, &TerminalTab::newTabRequested, this,
           [this](TerminalWidget* terminal) {
@@ -807,63 +623,32 @@ void MainWindow::connectTab(TerminalTab* tab) {
               adoptTab(moved, moved->title());
             }
           });
-  connect(tab, &TerminalTab::emptied, this, [this](TerminalTab* page) {
-    // The last split moved to another tab.
-    if (TerminalTab* taken = takeTab(m_stack->indexOf(page), nullptr)) {
-      taken->deleteLater();
-    }
-    closeIfEmpty();
-  });
+  // The last split moved to another tab.
+  connect(tab, &TerminalTab::emptied, this, &MainWindow::removeTab);
 }
-
-namespace {
-QIcon colorIcon(const QColor& color) {
-  QPixmap pixmap(16, 16);
-  pixmap.fill(Qt::transparent);
-  QPainter painter(&pixmap);
-  painter.setRenderHint(QPainter::Antialiasing);
-  painter.setPen(Qt::NoPen);
-  painter.setBrush(color);
-  painter.drawEllipse(QRectF(2, 2, 12, 12));
-  return QIcon(pixmap);
-}
-}  // namespace
 
 void MainWindow::addTabColorMenu(QMenu* menu, TerminalTab* tab) {
-  if (tab == nullptr) {
-    return;
-  }
   QMenu* colors = menu->addMenu(tr("Color"));
-  const QPointer<TerminalTab> target = tab;
-  QAction* none = colors->addAction(tr("None"));
-  none->setCheckable(true);
-  none->setChecked(tab->colorRole().isEmpty());
-  connect(none, &QAction::triggered, this, [target]() {
-    if (target != nullptr) {
-      target->setColorRole(QString());
-    }
-  });
-  colors->addSeparator();
-  for (const qhostty::TabColorRole& role : qhostty::tabColorRoles()) {
-    QAction* action = colors->addAction(
-        colorIcon(qhostty::tabColor(role.id)), role.label);
+  const auto addRole = [colors, tab](qhostty::TabColorRole role,
+                                     const QString& label) {
+    QAction* action =
+        colors->addAction(qhostty::tabColorIcon(role), label);
     action->setCheckable(true);
-    action->setChecked(tab->colorRole() == role.id);
-    connect(action, &QAction::triggered, this, [target, id = role.id]() {
-      if (target != nullptr) {
-        target->setColorRole(id);
-      }
-    });
+    action->setChecked(tab->colorRole() == role);
+    connect(action, &QAction::triggered, tab,
+            [tab, role] { tab->setColorRole(role); });
+  };
+  addRole(qhostty::TabColorRole::None, tr("None"));
+  colors->addSeparator();
+  for (const qhostty::TabColorRole role : qhostty::tabColorRoles()) {
+    addRole(role, qhostty::tabColorLabel(role));
   }
 }
 
 void MainWindow::updateTabColor(TerminalTab* tab) {
   const int index = m_stack->indexOf(tab);
   if (index >= 0) {
-    const QColor color = qhostty::tabColor(tab->colorRole());
-    m_tabBar->setTabIcon(index, color.isValid() ? colorIcon(color) : QIcon());
-    m_tabBar->setTabTextColor(
-        index, tab->outputAlert() ? qhostty::tabAlertColor() : QColor());
+    m_tabBar->setTabColor(index, tab->colorRole(), tab->outputAlert());
   }
 }
 
@@ -880,59 +665,29 @@ void MainWindow::updateTabTitle(TerminalTab* tab, const QString& title) {
 }
 
 void MainWindow::applyStartupState(ghostty_config_t config) {
-  if (config == nullptr) {
-    return;
-  }
-
-  const char* decoration = nullptr;
-  ghostty_config_get(config, static_cast<void*>(&decoration),
-                     "window-decoration", std::strlen("window-decoration"));
-  if (decoration != nullptr && std::strcmp(decoration, "none") == 0) {
+  if (qhostty::configText(config, "window-decoration") == "none") {
     setWindowFlag(Qt::FramelessWindowHint, true);
   }
-
-  bool maximize = false;
-  ghostty_config_get(config, &maximize, "maximize", std::strlen("maximize"));
-  const char* fullscreen = nullptr;
-  ghostty_config_get(config, static_cast<void*>(&fullscreen), "fullscreen",
-                     std::strlen("fullscreen"));
-  if (fullscreen != nullptr && std::strcmp(fullscreen, "false") != 0) {
+  const QByteArrayView fullscreen = qhostty::configText(config, "fullscreen");
+  if (!fullscreen.isNull() && fullscreen != "false") {
     setWindowState(windowState() | Qt::WindowFullScreen);
-  } else if (maximize) {
+  } else if (qhostty::configValue<bool>(config, "maximize").value_or(false)) {
     setWindowState(windowState() | Qt::WindowMaximized);
   }
 
   // The terminal sets the configured title later. Set it now so that the
   // window has it when it appears.
-  const char* title = nullptr;
-  if (ghostty_config_get(config, static_cast<void*>(&title), "title",
-                         std::strlen("title")) &&
-      title != nullptr && title[0] != '\0') {
+  const QByteArrayView title = qhostty::configText(config, "title");
+  if (!title.isEmpty()) {
     setWindowTitle(QString::fromUtf8(title));
   }
 }
 
 void MainWindow::showToast(const QString& message) {
   if (m_toast == nullptr) {
-    m_toast = new QLabel(centralWidget());
-    m_toast->setObjectName(QStringLiteral("qhostty-toast"));
-    m_toast->setAttribute(Qt::WA_TransparentForMouseEvents, true);
-    m_toast->setStyleSheet(QStringLiteral(
-        "#qhostty-toast { background: rgba(32, 32, 32, 220); color: white; "
-        "border-radius: 8px; padding: 8px 16px; }"));
-    m_toastTimer = new QTimer(this);
-    m_toastTimer->setSingleShot(true);
-    connect(m_toastTimer, &QTimer::timeout, m_toast, &QWidget::hide);
+    m_toast = new Toast(centralWidget());
   }
-
-  m_toast->setText(message);
-  m_toast->adjustSize();
-  const QWidget* area = centralWidget();
-  m_toast->move((area->width() - m_toast->width()) / 2,
-                area->height() - m_toast->height() - 24);
-  m_toast->show();
-  m_toast->raise();
-  m_toastTimer->start(3000);
+  m_toast->showMessage(message);
 }
 
 void MainWindow::updateWindowTitle() {
@@ -944,13 +699,10 @@ void MainWindow::updateWindowTitle() {
 
   // GTK Ghostty shows window-subtitle below the title. Qt windows have no
   // subtitle, so it follows the title.
-  const char* subtitle = nullptr;
-  ghostty_config_get(m_app->config(), static_cast<void*>(&subtitle),
-                     "window-subtitle", std::strlen("window-subtitle"));
   const TerminalWidget* terminal =
       tab == nullptr ? nullptr : tab->activeTerminal();
-  if (subtitle != nullptr &&
-      std::strcmp(subtitle, "working-directory") == 0 &&
+  if (qhostty::configText(m_app->config(), "window-subtitle") ==
+          "working-directory" &&
       terminal != nullptr && !terminal->workingDirectory().isEmpty()) {
     QString directory = terminal->workingDirectory();
     const QString home = QDir::homePath();
@@ -983,27 +735,18 @@ bool MainWindow::resizeTerminal(TerminalTab* tab,
   return true;
 }
 
-void MainWindow::updateTabBarVisibility() {
-  const bool visible =
-      m_tabBarVisibility == TabBarVisibility::Always ||
-      (m_tabBarVisibility == TabBarVisibility::Auto && m_tabBar->count() > 1);
-  m_tabBar->setVisible(visible);
-}
-
 void MainWindow::toggleTabOverview() {
   if (m_tabOverview != nullptr) {
     m_tabOverview->close();
     return;
   }
 
-  QList<TabOverview::Tab> tabs;
+  QList<TabOverview::Tab> previews;
   for (int index = 0; index < m_stack->count(); ++index) {
-    tabs.append({m_tabBar->tabText(index), m_stack->widget(index)->grab()});
+    previews.append({m_tabBar->tabText(index), m_stack->widget(index)->grab()});
   }
   m_tabOverview =
-      new TabOverview(tabs, m_tabBar->currentIndex(), centralWidget());
-  m_tabOverview->setGeometry(centralWidget()->rect());
-  centralWidget()->installEventFilter(this);
+      new TabOverview(previews, m_tabBar->currentIndex(), centralWidget());
 
   // A tab can close or move while the overview is open.
   QList<QPointer<QWidget>> pages;
@@ -1017,13 +760,8 @@ void MainWindow::toggleTabOverview() {
               m_tabBar->setCurrentIndex(current);
             }
           });
-  connect(m_tabOverview, &TabOverview::closed, this, [this]() {
-    centralWidget()->removeEventFilter(this);
-    if (TerminalTab* tab = currentTab();
-        tab != nullptr && tab->activeTerminal() != nullptr) {
-      tab->activeTerminal()->setFocus(Qt::OtherFocusReason);
-    }
-  });
+  connect(m_tabOverview, &TabOverview::closed, this,
+          &MainWindow::focusCurrentTerminal);
   m_tabOverview->show();
   m_tabOverview->raise();
   m_tabOverview->setFocus(Qt::OtherFocusReason);
@@ -1049,50 +787,6 @@ void MainWindow::toggleCommandPalette(TerminalWidget* source) {
   m_commandPalette->move(center - m_commandPalette->rect().center());
   m_commandPalette->raise();
   m_commandPalette->activateWindow();
-}
-
-void MainWindow::updateRecentTabs() {
-  m_recentTabs.removeIf([this](const QWidget* tab) {
-    return m_stack->indexOf(const_cast<QWidget*>(tab)) < 0;
-  });
-  // The order stays while Ctrl+Tab goes through the tabs.
-  if (m_switchingRecentTabs || m_stack->currentWidget() == nullptr) {
-    return;
-  }
-  m_recentTabs.removeAll(m_stack->currentWidget());
-  m_recentTabs.prepend(m_stack->currentWidget());
-}
-
-bool MainWindow::selectRecentTab(bool forward) {
-  updateRecentTabs();
-  // Tabs that were never selected come last.
-  for (int index = 0; index < m_stack->count(); ++index) {
-    if (!m_recentTabs.contains(m_stack->widget(index))) {
-      m_recentTabs.append(m_stack->widget(index));
-    }
-  }
-  const qsizetype count = m_recentTabs.size();
-  if (count < 2) {
-    return false;
-  }
-  if (!m_switchingRecentTabs) {
-    m_switchingRecentTabs = true;
-    // The release of Ctrl can go to any widget.
-    qApp->installEventFilter(this);
-  }
-  const qsizetype current = m_recentTabs.indexOf(m_stack->currentWidget());
-  const qsizetype next = (current + (forward ? 1 : count - 1)) % count;
-  m_tabBar->setCurrentIndex(
-      m_stack->indexOf(const_cast<QWidget*>(m_recentTabs.at(next))));
-  return true;
-}
-
-void MainWindow::finishRecentTabs() {
-  if (m_switchingRecentTabs) {
-    m_switchingRecentTabs = false;
-    qApp->removeEventFilter(this);
-    updateRecentTabs();
-  }
 }
 
 bool MainWindow::selectTab(int value) {

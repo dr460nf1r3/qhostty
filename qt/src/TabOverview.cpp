@@ -73,6 +73,10 @@ TabOverview::TabOverview(const QList<Tab>& tabs, int current, QWidget* parent)
   connect(m_search, &QLineEdit::returnPressed, this, &TabOverview::select);
   connect(m_list, &QListWidget::itemClicked, this, &TabOverview::select);
   setFocusProxy(m_search);
+
+  // Covers the parent.
+  setGeometry(parent->rect());
+  parent->installEventFilter(this);
 }
 
 bool TabOverview::eventFilter(QObject* watched, QEvent* event) {
@@ -97,6 +101,9 @@ bool TabOverview::eventFilter(QObject* watched, QEvent* event) {
       default:
         break;
     }
+  }
+  if (watched == parent() && event->type() == QEvent::Resize) {
+    setGeometry(parentWidget()->rect());
   }
   return QWidget::eventFilter(watched, event);
 }

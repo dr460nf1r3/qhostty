@@ -1,6 +1,7 @@
 #include "DBusApplication.h"
 
 #include "GhosttyApp.h"
+#include "LaunchRequest.h"
 #include "MainWindow.h"
 
 #include <QDBusConnection>
@@ -85,7 +86,7 @@ void DBusApplication::ActivateAction(const QString& name,
     Activate(platformData);
   } else if (name == QStringLiteral("new-tab")) {
     useActivationToken(platformData);
-    m_app->activate({QStringLiteral("qhostty"), QStringLiteral("+new-tab")},
+    m_app->activate({QStringLiteral("qhostty"), LaunchRequest::argumentFor(LaunchRequest::Action::NewTab)},
                     QDir::homePath());
   } else if (name == QStringLiteral("toggle-quick-terminal")) {
     m_app->toggleQuickTerminal();
