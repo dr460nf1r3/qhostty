@@ -16,9 +16,21 @@ set(QHOSTTY_ZIG_EXTRA_ARGS)
 if(QHOSTTY_ZIG_SYSTEM_DIR)
   list(APPEND QHOSTTY_ZIG_EXTRA_ARGS --system "${QHOSTTY_ZIG_SYSTEM_DIR}")
 endif()
-if(QHOSTTY_GHOSTTY_VERSION)
+# Ghostty does not accept a tag such as 1.4.0-qhostty1 as its version.
+set(GHOSTTY_VERSION "${QHOSTTY_GHOSTTY_VERSION}")
+if(NOT GHOSTTY_VERSION)
+  execute_process(
+    COMMAND git tag --points-at HEAD "*-qhostty*"
+    WORKING_DIRECTORY "${GHOSTTY_SOURCE_DIR}"
+    OUTPUT_VARIABLE QHOSTTY_TAG
+    ERROR_QUIET)
+  if(QHOSTTY_TAG MATCHES "^v?([0-9]+\\.[0-9]+\\.[0-9]+)-qhostty")
+    set(GHOSTTY_VERSION "${CMAKE_MATCH_1}")
+  endif()
+endif()
+if(GHOSTTY_VERSION)
   list(APPEND QHOSTTY_ZIG_EXTRA_ARGS
-    "-Dversion-string=${QHOSTTY_GHOSTTY_VERSION}")
+    "-Dversion-string=${GHOSTTY_VERSION}")
 endif()
 set(GHOSTTY_PREFIX "${CMAKE_BINARY_DIR}/ghostty")
 set(GHOSTTY_SHARED "${GHOSTTY_PREFIX}/lib/ghostty-internal.so")
@@ -42,6 +54,7 @@ add_custom_target(qhostty_libghostty
     # Qt loads the system copies of these libraries too. A second static
     # copy exports the same symbols, so calls and state mix between the two.
     -fsys=fontconfig
+    -fno-sys=simdutf
     -fsys=freetype
     -fsys=harfbuzz
     -fsys=libpng

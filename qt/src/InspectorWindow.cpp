@@ -1,5 +1,6 @@
 #include "InspectorWindow.h"
 
+#include "KeyEventTranslation.h"
 #include "TerminalWidget.h"
 
 #include <QFocusEvent>
@@ -12,111 +13,6 @@
 #include <QWheelEvent>
 
 #include <algorithm>
-
-namespace {
-ghostty_input_mods_e inputModifiers(Qt::KeyboardModifiers value) {
-  int modifiers = GHOSTTY_MODS_NONE;
-  if (value.testFlag(Qt::ShiftModifier)) {
-    modifiers |= GHOSTTY_MODS_SHIFT;
-  }
-  if (value.testFlag(Qt::ControlModifier)) {
-    modifiers |= GHOSTTY_MODS_CTRL;
-  }
-  if (value.testFlag(Qt::AltModifier)) {
-    modifiers |= GHOSTTY_MODS_ALT;
-  }
-  if (value.testFlag(Qt::MetaModifier)) {
-    modifiers |= GHOSTTY_MODS_SUPER;
-  }
-  return static_cast<ghostty_input_mods_e>(modifiers);
-}
-
-ghostty_input_key_e inputKey(int key) {
-  if (key >= Qt::Key_0 && key <= Qt::Key_9) {
-    return static_cast<ghostty_input_key_e>(GHOSTTY_KEY_DIGIT_0 + key -
-                                            static_cast<int>(Qt::Key_0));
-  }
-  if (key >= Qt::Key_A && key <= Qt::Key_Z) {
-    return static_cast<ghostty_input_key_e>(GHOSTTY_KEY_A + key -
-                                            static_cast<int>(Qt::Key_A));
-  }
-  if (key >= Qt::Key_F1 && key <= Qt::Key_F25) {
-    return static_cast<ghostty_input_key_e>(GHOSTTY_KEY_F1 + key -
-                                            static_cast<int>(Qt::Key_F1));
-  }
-  switch (key) {
-    case Qt::Key_QuoteLeft:
-      return GHOSTTY_KEY_BACKQUOTE;
-    case Qt::Key_Backslash:
-      return GHOSTTY_KEY_BACKSLASH;
-    case Qt::Key_BracketLeft:
-      return GHOSTTY_KEY_BRACKET_LEFT;
-    case Qt::Key_BracketRight:
-      return GHOSTTY_KEY_BRACKET_RIGHT;
-    case Qt::Key_Comma:
-      return GHOSTTY_KEY_COMMA;
-    case Qt::Key_Equal:
-      return GHOSTTY_KEY_EQUAL;
-    case Qt::Key_Minus:
-      return GHOSTTY_KEY_MINUS;
-    case Qt::Key_Period:
-      return GHOSTTY_KEY_PERIOD;
-    case Qt::Key_Apostrophe:
-      return GHOSTTY_KEY_QUOTE;
-    case Qt::Key_Semicolon:
-      return GHOSTTY_KEY_SEMICOLON;
-    case Qt::Key_Slash:
-      return GHOSTTY_KEY_SLASH;
-    case Qt::Key_Backspace:
-      return GHOSTTY_KEY_BACKSPACE;
-    case Qt::Key_Return:
-    case Qt::Key_Enter:
-      return GHOSTTY_KEY_ENTER;
-    case Qt::Key_Space:
-      return GHOSTTY_KEY_SPACE;
-    case Qt::Key_Tab:
-    case Qt::Key_Backtab:
-      return GHOSTTY_KEY_TAB;
-    case Qt::Key_Delete:
-      return GHOSTTY_KEY_DELETE;
-    case Qt::Key_End:
-      return GHOSTTY_KEY_END;
-    case Qt::Key_Home:
-      return GHOSTTY_KEY_HOME;
-    case Qt::Key_Insert:
-      return GHOSTTY_KEY_INSERT;
-    case Qt::Key_PageDown:
-      return GHOSTTY_KEY_PAGE_DOWN;
-    case Qt::Key_PageUp:
-      return GHOSTTY_KEY_PAGE_UP;
-    case Qt::Key_Down:
-      return GHOSTTY_KEY_ARROW_DOWN;
-    case Qt::Key_Left:
-      return GHOSTTY_KEY_ARROW_LEFT;
-    case Qt::Key_Right:
-      return GHOSTTY_KEY_ARROW_RIGHT;
-    case Qt::Key_Up:
-      return GHOSTTY_KEY_ARROW_UP;
-    case Qt::Key_Escape:
-      return GHOSTTY_KEY_ESCAPE;
-    default:
-      return GHOSTTY_KEY_UNIDENTIFIED;
-  }
-}
-
-ghostty_input_mouse_button_e inputButton(Qt::MouseButton button) {
-  switch (button) {
-    case Qt::LeftButton:
-      return GHOSTTY_MOUSE_LEFT;
-    case Qt::RightButton:
-      return GHOSTTY_MOUSE_RIGHT;
-    case Qt::MiddleButton:
-      return GHOSTTY_MOUSE_MIDDLE;
-    default:
-      return GHOSTTY_MOUSE_UNKNOWN;
-  }
-}
-}  // namespace
 
 InspectorView::InspectorView(TerminalWidget* terminal, QWidget* parent)
     : QOpenGLWidget(parent),
@@ -133,6 +29,10 @@ InspectorView::InspectorView(TerminalWidget* terminal, QWidget* parent)
 }
 
 InspectorView::~InspectorView() {
+  // The context signals its end after this destructor.
+  if (context() != nullptr) {
+    disconnect(context(), nullptr, this, nullptr);
+  }
   cleanup();
 }
 
@@ -226,10 +126,11 @@ void InspectorView::mouseReleaseEvent(QMouseEvent* event) {
 void InspectorView::wheelEvent(QWheelEvent* event) {
   if (m_inspector != nullptr) {
     const bool precise = !event->pixelDelta().isNull();
-    const QPoint delta = precise ? event->pixelDelta() : event->angleDelta();
-    const double divisor = precise ? 1.0 : 120.0;
-    ghostty_inspector_mouse_scroll(m_inspector, delta.x() / divisor,
-                                   delta.y() / divisor, precise ? 1 : 0);
+    const QPointF delta = precise ? QPointF(event->pixelDelta())
+                                  : QPointF(event->angleDelta()) /
+                                        QWheelEvent::DefaultDeltasPerStep;
+    ghostty_inspector_mouse_scroll(m_inspector, delta.x(), delta.y(),
+                                   precise ? 1 : 0);
   }
   event->accept();
 }
@@ -267,8 +168,8 @@ void InspectorView::cleanup() {
 
 void InspectorView::sendKey(QKeyEvent* event, ghostty_input_action_e action) {
   if (m_inspector != nullptr) {
-    ghostty_inspector_key(m_inspector, action, inputKey(event->key()),
-                          inputModifiers(event->modifiers()));
+    ghostty_inspector_key(m_inspector, action, ghosttyLogicalKey(*event),
+                          ghosttyModifiers(event->modifiers()));
   }
 }
 
@@ -276,8 +177,8 @@ void InspectorView::sendMouseButton(QMouseEvent* event,
                                     ghostty_input_mouse_state_e state) {
   if (m_inspector != nullptr) {
     ghostty_inspector_mouse_button(m_inspector, state,
-                                   inputButton(event->button()),
-                                   inputModifiers(event->modifiers()));
+                                   ghosttyMouseButton(event->button()),
+                                   ghosttyModifiers(event->modifiers()));
   }
 }
 
@@ -285,7 +186,7 @@ void InspectorView::syncMetrics() {
   if (m_inspector == nullptr) {
     return;
   }
-  const qreal scale = std::max<qreal>(1.0, devicePixelRatioF());
+  const qreal scale = (std::max)(1.0, devicePixelRatioF());
   ghostty_inspector_set_content_scale(m_inspector, scale, scale);
   ghostty_inspector_set_size(m_inspector, qRound(width() * scale),
                              qRound(height() * scale));

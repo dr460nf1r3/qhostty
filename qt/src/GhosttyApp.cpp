@@ -1,6 +1,7 @@
 #include "GhosttyApp.h"
 
 #include "CgroupScope.h"
+#include "ClipboardBridge.h"
 #include "ConfigErrorDialog.h"
 #include "ConfigReader.h"
 #include "DesktopColors.h"
@@ -100,8 +101,8 @@ GhosttyApp::~GhosttyApp() {
 }
 
 bool GhosttyApp::initialize() {
-  m_desktopColors = usesDesktopColors() ? qhostty::desktopColorConfig()
-                                       : QByteArray();
+  m_desktopColors =
+      usesDesktopColors() ? qhostty::desktopColorConfig() : QByteArray();
   m_config = loadConfig();
   if (!m_config) {
     qCritical() << "Failed to create Ghostty configuration";
@@ -219,15 +220,14 @@ bool GhosttyApp::applyConfigFiles() {
 
 bool GhosttyApp::toggleBackgroundOpacity() {
   const double opacity =
-      qhostty::configValue<double>(config(), "background-opacity")
-          .value_or(1);
+      qhostty::configValue<double>(config(), "background-opacity").value_or(1);
   if (opacity >= 1 && !m_opaqueConfig) {
     return false;
   }
-  m_opaqueConfig = m_opaqueConfig
-                       ? GhosttyConfig()
-                       : GhosttyConfig::load(m_desktopColors +
-                                             "background-opacity = 1\n");
+  m_opaqueConfig =
+      m_opaqueConfig
+          ? GhosttyConfig()
+          : GhosttyConfig::load(m_desktopColors + "background-opacity = 1\n");
   for (const TerminalWidget* widget : m_surfaces) {
     if (widget->surface() != nullptr) {
       ghostty_surface_update_config(widget->surface(), surfaceConfig());
@@ -317,8 +317,7 @@ void GhosttyApp::openConfigInWindow(const QString& path) {
     editor = QStringLiteral("vi");
   }
 
-  const QByteArray command =
-      (editor + u' ' + ghosttyShellQuote(path)).toUtf8();
+  const QByteArray command = (editor + u' ' + ghosttyShellQuote(path)).toUtf8();
 
   ghostty_surface_config_s config = ghostty_surface_config_new();
   config.command = command.constData();
@@ -429,14 +428,16 @@ void GhosttyApp::updateDesktopColors() {
 
 QSettings GhosttyApp::openSettings() const {
   // The host has its own settings.
-  return isEmbedded() ? QSettings(QStringLiteral("dr460nf1r3"),
-                                  QStringLiteral("io.github.dr460nf1r3.qhostty"))
-                      : QSettings();
+  return isEmbedded()
+             ? QSettings(QStringLiteral("dr460nf1r3"),
+                         QStringLiteral("io.github.dr460nf1r3.qhostty"))
+             : QSettings();
 }
 
 void GhosttyApp::showSettings() {
   if (isEmbedded()) {
-    runStandalone({LaunchRequest::argumentFor(LaunchRequest::Action::Settings)});
+    runStandalone(
+        {LaunchRequest::argumentFor(LaunchRequest::Action::Settings)});
     return;
   }
   if (m_settings == nullptr) {
@@ -584,9 +585,9 @@ ghostty_clipboard_read_result_e GhosttyApp::readClipboardCallback(
     size_t mimeCount,
     bool list) {
   auto* widget = static_cast<TerminalWidget*>(userdata);
-  return widget == nullptr
-             ? GHOSTTY_CLIPBOARD_READ_UNAVAILABLE
-             : widget->readClipboard(location, state, mimes, mimeCount, list);
+  return widget == nullptr ? GHOSTTY_CLIPBOARD_READ_UNAVAILABLE
+                           : widget->clipboard()->read(location, state, mimes,
+                                                       mimeCount, list);
 }
 
 void GhosttyApp::confirmReadClipboardCallback(
@@ -596,7 +597,7 @@ void GhosttyApp::confirmReadClipboardCallback(
     ghostty_clipboard_request_e request) {
   auto* widget = static_cast<TerminalWidget*>(userdata);
   if (widget != nullptr) {
-    widget->confirmReadClipboard(confirm, state, request);
+    widget->clipboard()->confirmRead(confirm, state, request);
   }
 }
 
@@ -608,7 +609,7 @@ void GhosttyApp::writeClipboardCallback(
     bool confirm) {
   auto* widget = static_cast<TerminalWidget*>(userdata);
   if (widget != nullptr) {
-    widget->writeClipboard(location, contents, count, confirm);
+    widget->clipboard()->write(location, contents, count, confirm);
   }
 }
 
@@ -653,10 +654,9 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
     }
     switch (action.tag) {
       case GHOSTTY_ACTION_NEW_WINDOW:
-        runStandalone({LaunchRequest::argumentFor(
-                          LaunchRequest::Action::NewWindow)},
-                      widget != nullptr ? widget->workingDirectory()
-                                        : QString());
+        runStandalone(
+            {LaunchRequest::argumentFor(LaunchRequest::Action::NewWindow)},
+            widget != nullptr ? widget->workingDirectory() : QString());
         return true;
       // The windows belong to the host application.
       case GHOSTTY_ACTION_QUIT:
