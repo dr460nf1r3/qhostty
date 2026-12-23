@@ -475,6 +475,10 @@
         <source>Ctrl+Tab Switches in Last-Used Order</source>
         <translation>Strg+Tab wechselt in der zuletzt benutzten Reihenfolge</translation>
     </message>
+    <message>
+        <source>Move Split to New Tab</source>
+        <translation>Bereich in neuen Tab verschieben</translation>
+    </message>
 </context>
 <context>
     <name>WebShortcuts</name>

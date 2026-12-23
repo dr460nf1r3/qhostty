@@ -295,6 +295,13 @@ void TerminalWidget::setupContextMenu() {
                    QStringLiteral("new_split:right"));
   addBindingAction(splitMenu, tr("Split Automatically"),
                    QStringLiteral("new_split:auto"));
+  QAction* moveToTab = splitMenu->addAction(tr("Move Split to New Tab"));
+  moveToTab->setObjectName(QStringLiteral("qhostty-move-split-to-tab"));
+  // After the menu closes, because this moves the parent of the menu.
+  connect(moveToTab, &QAction::triggered, this,
+          &TerminalWidget::newTabRequested, Qt::QueuedConnection);
+  connect(splitMenu, &QMenu::aboutToShow, moveToTab,
+          [this, moveToTab]() { moveToTab->setEnabled(m_splitCount > 1); });
   addBindingAction(splitMenu, tr("Close Split"),
                    QStringLiteral("close_surface"));
 

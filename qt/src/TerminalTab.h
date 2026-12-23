@@ -16,6 +16,11 @@ class TerminalTab final : public QWidget {
   explicit TerminalTab(GhosttyApp* app,
                        QWidget* parent = nullptr,
                        const ghostty_surface_config_s* baseConfig = nullptr);
+  // Moves the terminal from its tab to a new tab. Returns null for the only
+  // terminal of a tab.
+  static TerminalTab* moveToNewTab(GhosttyApp* app,
+                                   TerminalWidget* terminal,
+                                   QWidget* parent);
 
   [[nodiscard]] TerminalWidget* activeTerminal() const { return m_active; }
   [[nodiscard]] QList<TerminalWidget*> terminals() const;
@@ -50,8 +55,11 @@ class TerminalTab final : public QWidget {
   void closeRequested(TerminalTab* tab);
   void configChanged(ghostty_config_t config);
   void emptied(TerminalTab* tab);
+  void newTabRequested(TerminalWidget* terminal);
 
  private:
+  TerminalTab(GhosttyApp* app, QWidget* parent, TerminalWidget* terminal);
+
   void connectTerminal(TerminalWidget* terminal);
   void placeTerminal(TerminalWidget* terminal,
                      TerminalWidget* target,

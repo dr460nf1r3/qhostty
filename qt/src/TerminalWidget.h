@@ -103,6 +103,7 @@ class TerminalWidget final : public QOpenGLWidget {
   void outputAlerted();
   void surfaceClosing();
   void dragRequested();
+  void newTabRequested();
 
  protected:
   void initializeGL() override;
