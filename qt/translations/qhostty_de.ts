@@ -467,6 +467,10 @@
         <source>Settings…</source>
         <translation>Einstellungen…</translation>
     </message>
+    <message>
+        <source>Split Automatically</source>
+        <translation>Automatisch teilen</translation>
+    </message>
 </context>
 <context>
     <name>WebShortcuts</name>
