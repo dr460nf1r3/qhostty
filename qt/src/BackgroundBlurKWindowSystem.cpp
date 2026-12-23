@@ -15,13 +15,13 @@ QSet<QWindow*>& blurredWindows() {
 }
 }  // namespace
 
-void setBackgroundBlur(QWindow* window, bool enabled) {
+void setBackgroundBlur(QWindow* window, bool enabled, const QRegion& region) {
   if (window == nullptr) {
     return;
   }
   if (enabled) {
     blurredWindows().insert(window);
-    KWindowEffects::enableBlurBehind(window, true);
+    KWindowEffects::enableBlurBehind(window, true, region);
   } else if (blurredWindows().remove(window)) {
     // Only remove a blur that Qhostty set, not the blur of the style.
     KWindowEffects::enableBlurBehind(window, false);

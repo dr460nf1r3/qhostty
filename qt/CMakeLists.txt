@@ -77,6 +77,8 @@ qt_add_library(qhostty_frontend STATIC
   src/DropText.h
   src/EmbeddedTabs.cpp
   src/EmbeddedTabs.h
+  src/PanelBackground.cpp
+  src/PanelBackground.h
   src/FileDrop.cpp
   src/FileDrop.h
   src/FileLocation.cpp
