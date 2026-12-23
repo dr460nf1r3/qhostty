@@ -7,6 +7,8 @@
 
 #include <QBoxLayout>
 #include <QDrag>
+#include <QFileInfo>
+#include <QJsonArray>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPointer>
@@ -20,19 +22,23 @@ TerminalTab::TerminalTab(GhosttyApp* app,
                          const ghostty_surface_config_s* baseConfig)
     : TerminalTab(app,
                   parent,
-                  new TerminalWidget(app, nullptr, baseConfig)) {}
+                  static_cast<QWidget*>(
+                      new TerminalWidget(app, nullptr, baseConfig))) {}
 
 TerminalTab::TerminalTab(GhosttyApp* app,
                          QWidget* parent,
-                         TerminalWidget* terminal)
+                         QWidget* content)
     : QWidget(parent), m_app(app), m_layout(new QVBoxLayout(this)) {
   m_layout->setContentsMargins(0, 0, 0, 0);
   m_layout->setSpacing(0);
 
   applyConfig(app->config());
-  m_layout->addWidget(terminal);
-  connectTerminal(terminal);
-  setActive(terminal);
+  m_layout->addWidget(content);
+  const QList<TerminalWidget*> all = terminals();
+  for (TerminalWidget* terminal : all) {
+    connectTerminal(terminal);
+  }
+  setActive(all.constFirst());
 }
 
 TerminalTab* TerminalTab::moveToNewTab(GhosttyApp* app,
@@ -43,7 +49,106 @@ TerminalTab* TerminalTab::moveToNewTab(GhosttyApp* app,
     return nullptr;
   }
   source->releaseTerminal(terminal);
-  return new TerminalTab(app, parent, terminal);
+  return new TerminalTab(app, parent, static_cast<QWidget*>(terminal));
+}
+
+namespace {
+
+const QString directoryKey = QStringLiteral("directory");
+const QString childrenKey = QStringLiteral("children");
+const QString verticalKey = QStringLiteral("vertical");
+const QString sizesKey = QStringLiteral("sizes");
+const QString contentKey = QStringLiteral("content");
+const QString activeKey = QStringLiteral("active");
+const QString titleKey = QStringLiteral("title");
+const QString colorKey = QStringLiteral("color");
+
+QSplitter* newSplitter(Qt::Orientation orientation) {
+  auto* splitter = new QSplitter(orientation);
+  splitter->setChildrenCollapsible(false);
+  splitter->setHandleWidth(1);
+  return splitter;
+}
+
+QJsonObject saveContent(const QWidget* widget, const TerminalWidget* active) {
+  if (const auto* terminal = qobject_cast<const TerminalWidget*>(widget)) {
+    return {{directoryKey, terminal->workingDirectory()},
+            {activeKey, terminal == active}};
+  }
+  const auto* splitter = qobject_cast<const QSplitter*>(widget);
+  if (splitter == nullptr) {
+    return {};
+  }
+  QJsonArray children;
+  QJsonArray sizes;
+  for (int index = 0; index < splitter->count(); ++index) {
+    children.append(saveContent(splitter->widget(index), active));
+    sizes.append(splitter->sizes().at(index));
+  }
+  return {{verticalKey, splitter->orientation() == Qt::Vertical},
+          {childrenKey, children},
+          {sizesKey, sizes}};
+}
+
+QWidget* restoreContent(GhosttyApp* app,
+                        const QJsonObject& state,
+                        TerminalWidget*& active) {
+  const QJsonArray children = state.value(childrenKey).toArray();
+  if (children.size() == 1) {
+    return restoreContent(app, children.first().toObject(), active);
+  }
+  if (children.isEmpty()) {
+    const QString directory = state.value(directoryKey).toString();
+    const QByteArray path = directory.toUtf8();
+    ghostty_surface_config_s config = ghostty_surface_config_new();
+    config.context = GHOSTTY_SURFACE_CONTEXT_TAB;
+    // The folder can be gone.
+    if (!directory.isEmpty() && QFileInfo(directory).isDir()) {
+      config.working_directory = path.constData();
+    }
+    auto* terminal = new TerminalWidget(app, nullptr, &config);
+    if (active == nullptr || state.value(activeKey).toBool()) {
+      active = terminal;
+    }
+    return terminal;
+  }
+
+  QSplitter* splitter = newSplitter(
+      state.value(verticalKey).toBool() ? Qt::Vertical : Qt::Horizontal);
+  QList<int> sizes;
+  const QJsonArray savedSizes = state.value(sizesKey).toArray();
+  for (qsizetype index = 0; index < children.size(); ++index) {
+    splitter->addWidget(
+        restoreContent(app, children.at(index).toObject(), active));
+    sizes.append(savedSizes.at(index).toInt());
+  }
+  // A zoomed split hides the others, which then have no size.
+  if (sizes.contains(0)) {
+    sizes.fill(1);
+  }
+  splitter->setSizes(sizes);
+  return splitter;
+}
+
+}  // namespace
+
+QJsonObject TerminalTab::saveState() const {
+  return {{contentKey, saveContent(m_layout->itemAt(0)->widget(), m_active)},
+          {titleKey, m_titleOverride},
+          {colorKey, m_colorRole}};
+}
+
+TerminalTab* TerminalTab::restore(GhosttyApp* app,
+                                  QWidget* parent,
+                                  const QJsonObject& state) {
+  TerminalWidget* active = nullptr;
+  auto* tab = new TerminalTab(
+      app, parent,
+      restoreContent(app, state.value(contentKey).toObject(), active));
+  tab->setActive(active);
+  tab->m_titleOverride = state.value(titleKey).toString();
+  tab->m_colorRole = state.value(colorKey).toString();
+  return tab;
 }
 
 QList<TerminalWidget*> TerminalTab::terminals() const {
@@ -143,10 +248,7 @@ void TerminalTab::placeTerminal(TerminalWidget* terminal,
     sizes[before ? targetIndex + 1 : targetIndex] = available - available / 2;
     parentSplitter->setSizes(sizes);
   } else {
-    auto* splitter = new QSplitter(orientation);
-    splitter->setChildrenCollapsible(false);
-    splitter->setHandleWidth(1);
-
+    QSplitter* splitter = newSplitter(orientation);
     if (auto* parentSplitter =
             qobject_cast<QSplitter*>(target->parentWidget())) {
       const int targetIndex = parentSplitter->indexOf(target);

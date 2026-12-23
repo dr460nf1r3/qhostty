@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QWidget>
 
 #include <ghostty_ext.h>
@@ -21,6 +22,12 @@ class TerminalTab final : public QWidget {
   static TerminalTab* moveToNewTab(GhosttyApp* app,
                                    TerminalWidget* terminal,
                                    QWidget* parent);
+
+  // The splits with their folders, title and color, for the next session.
+  [[nodiscard]] QJsonObject saveState() const;
+  static TerminalTab* restore(GhosttyApp* app,
+                              QWidget* parent,
+                              const QJsonObject& state);
 
   [[nodiscard]] TerminalWidget* activeTerminal() const { return m_active; }
   [[nodiscard]] QList<TerminalWidget*> terminals() const;
@@ -58,7 +65,8 @@ class TerminalTab final : public QWidget {
   void newTabRequested(TerminalWidget* terminal);
 
  private:
-  TerminalTab(GhosttyApp* app, QWidget* parent, TerminalWidget* terminal);
+  // The content is a terminal or a splitter with terminals.
+  TerminalTab(GhosttyApp* app, QWidget* parent, QWidget* content);
 
   void connectTerminal(TerminalWidget* terminal);
   void placeTerminal(TerminalWidget* terminal,

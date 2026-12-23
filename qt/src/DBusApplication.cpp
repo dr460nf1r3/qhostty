@@ -47,7 +47,7 @@ void DBusApplication::useActivationToken(const QVariantMap& platformData) {
 
 void DBusApplication::Activate(const QVariantMap& platformData) {
   useActivationToken(platformData);
-  MainWindow* window = m_app->createWindow();
+  MainWindow* window = m_app->openFirstWindow();
   window->raise();
   window->activateWindow();
 }

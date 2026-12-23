@@ -15,6 +15,8 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QMenu>
 #include <QMimeData>
@@ -95,6 +97,7 @@ class WindowActionsTest final : public QObject {
   void endsZoomOnNavigation();
   void keepsZoomOnNavigationWhenConfigured();
   void colorsTabs();
+  void restoresWindows();
   void movesSplitToNewTab();
   void sumsLauncherProgress();
   void handlesTabBarClicks();
@@ -1024,6 +1027,56 @@ void WindowActionsTest::movesSplitToNewTab() {
   second->setTitle(QStringLiteral("moved"));
   QCOMPARE(tabBar->tabText(1), QStringLiteral("moved"));
   QVERIFY(tabBar->tabText(0) != QStringLiteral("moved"));
+}
+
+void WindowActionsTest::restoresWindows() {
+  QTemporaryDir directory;
+  const QByteArray path = directory.path().toUtf8();
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  QJsonObject state;
+  {
+    MainWindow window(&ghostty);
+    window.resize(700, 500);
+    ghostty_surface_config_s config = ghostty_surface_config_new();
+    config.working_directory = path.constData();
+    window.addTab(&config);
+    TerminalTab* tab = window.currentTab();
+    TerminalWidget* first = tab->activeTerminal();
+    tab->newSplit(first, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+    tab->newSplit(first, GHOSTTY_SPLIT_DIRECTION_DOWN);
+    tab->present(first);
+    tab->setTitleOverride(QStringLiteral("work"));
+    tab->setColorRole(QStringLiteral("link"));
+    window.addTab();
+    window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"))
+        ->setCurrentIndex(1);
+    state = window.saveState();
+  }
+  QVERIFY(MainWindow::hasTabs(state));
+  QVERIFY(!MainWindow::hasTabs({}));
+
+  MainWindow window(&ghostty, nullptr, nullptr, false);
+  window.restoreState(QJsonDocument::fromJson(QJsonDocument(state).toJson())
+                          .object());
+  auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
+  QCOMPARE(window.size(), QSize(700, 500));
+  QCOMPARE(tabBar->count(), 3);
+  QCOMPARE(tabBar->currentIndex(), 1);
+  QCOMPARE(tabBar->tabText(1), QStringLiteral("work"));
+
+  TerminalTab* tab = window.currentTab();
+  QCOMPARE(tab->colorRole(), QStringLiteral("link"));
+  QCOMPARE(tab->terminals().size(), 3);
+  QCOMPARE(tab->activeTerminal()->workingDirectory(), directory.path());
+  auto* outer = tab->findChild<QSplitter*>({}, Qt::FindDirectChildrenOnly);
+  QVERIFY(outer != nullptr);
+  QCOMPARE(outer->orientation(), Qt::Horizontal);
+  QCOMPARE(outer->count(), 2);
+  auto* inner = qobject_cast<QSplitter*>(outer->widget(0));
+  QVERIFY(inner != nullptr);
+  QCOMPARE(inner->orientation(), Qt::Vertical);
+  QCOMPARE(inner->widget(0), tab->activeTerminal());
 }
 
 int main(int argc, char** argv) {
