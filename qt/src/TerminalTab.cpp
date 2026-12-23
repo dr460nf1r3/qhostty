@@ -18,15 +18,32 @@
 TerminalTab::TerminalTab(GhosttyApp* app,
                          QWidget* parent,
                          const ghostty_surface_config_s* baseConfig)
+    : TerminalTab(app,
+                  parent,
+                  new TerminalWidget(app, nullptr, baseConfig)) {}
+
+TerminalTab::TerminalTab(GhosttyApp* app,
+                         QWidget* parent,
+                         TerminalWidget* terminal)
     : QWidget(parent), m_app(app), m_layout(new QVBoxLayout(this)) {
   m_layout->setContentsMargins(0, 0, 0, 0);
   m_layout->setSpacing(0);
 
   applyConfig(app->config());
-  auto* terminal = new TerminalWidget(app, this, baseConfig);
   m_layout->addWidget(terminal);
   connectTerminal(terminal);
   setActive(terminal);
+}
+
+TerminalTab* TerminalTab::moveToNewTab(GhosttyApp* app,
+                                       TerminalWidget* terminal,
+                                       QWidget* parent) {
+  TerminalTab* source = tabOf(terminal);
+  if (source == nullptr || source->terminals().size() < 2) {
+    return nullptr;
+  }
+  source->releaseTerminal(terminal);
+  return new TerminalTab(app, parent, terminal);
 }
 
 QList<TerminalWidget*> TerminalTab::terminals() const {
@@ -373,6 +390,8 @@ void TerminalTab::connectTerminal(TerminalWidget* terminal) {
           [this](TerminalWidget* surface) { closeSurface(surface); });
   connect(terminal, &TerminalWidget::configChanged, this,
           &TerminalTab::configChanged);
+  connect(terminal, &TerminalWidget::newTabRequested, this,
+          [this, terminal]() { emit newTabRequested(terminal); });
   connect(terminal, &TerminalWidget::dragRequested, this,
           [this, terminal]() { startDrag(terminal); });
 }
