@@ -18,6 +18,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QKeyEvent>
+#include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -28,6 +29,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScopeGuard>
+#include <QShortcut>
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTemporaryDir>
@@ -470,7 +472,8 @@ void TabsTest::opensPresets() {
   QTemporaryDir directory;
   const QList<qhostty::Preset> presets{
       {QStringLiteral("server"), QStringLiteral("sleep 60"), directory.path(),
-       qhostty::TabColorRole::Link},
+       qhostty::TabColorRole::Link,
+       QKeySequence(Qt::ControlModifier | Qt::Key_F7)},
       {QStringLiteral("a & b"), {}, {}, qhostty::TabColorRole::None}};
   QVERIFY(qhostty::savePresets(
       {presets.first(), presets.first(), presets.first()}));
@@ -491,6 +494,20 @@ void TabsTest::opensPresets() {
            2);
   QCOMPARE(window.currentTab()->colorRole(), qhostty::TabColorRole::Link);
 
+  // The shortcut works while a terminal has the focus.
+  const auto shortcuts = window.findChildren<QShortcut*>(
+      QStringLiteral("qhostty-preset-shortcut"));
+  QCOMPARE(shortcuts.size(), 1);
+  QCOMPARE(shortcuts.first()->key(), presets.first().shortcut);
+  window.show();
+  window.activateWindow();
+  if (QTest::qWaitForWindowActive(&window)) {
+    QTest::keyClick(window.currentTab()->activeTerminal(), Qt::Key_F7,
+                    Qt::ControlModifier);
+    QCOMPARE(
+        window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"))->count(), 3);
+  }
+
   // The editor adds, moves and removes presets.
   qhostty::PresetDialog dialog(presets);
   dialog.findChild<QPushButton*>(QStringLiteral("qhostty-preset-add"))->click();
@@ -508,6 +525,21 @@ void TabsTest::opensPresets() {
   dialog.findChild<QPushButton*>(QStringLiteral("qhostty-preset-remove"))
       ->click();
   QCOMPARE(dialog.presets(), presets);
+
+  // Two presets cannot have the same shortcut, and keys that type text are
+  // not shortcuts.
+  auto* list = dialog.findChild<QListWidget*>();
+  auto* shortcut = dialog.findChild<QKeySequenceEdit*>(
+      QStringLiteral("qhostty-preset-shortcut"));
+  list->setCurrentRow(1);
+  QVERIFY(shortcut->keySequence().isEmpty());
+  shortcut->setKeySequence(presets.first().shortcut);
+  QCOMPARE(dialog.presets().at(1).shortcut, presets.first().shortcut);
+  QVERIFY(dialog.presets().first().shortcut.isEmpty());
+  shortcut->setKeySequence(QKeySequence(Qt::Key_A));
+  QVERIFY(dialog.presets().at(1).shortcut.isEmpty());
+  QVERIFY(
+      !qhostty::isPresetShortcut(QKeySequence(Qt::ShiftModifier | Qt::Key_A)));
   QVERIFY(qhostty::savePresets({}));
 }
 
