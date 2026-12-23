@@ -191,6 +191,8 @@ void MainWindow::applyConfig(ghostty_config_t config) {
 
 void MainWindow::applyBackgroundBlur() {
   qhostty::setBackgroundBlur(windowHandle(), m_backgroundBlur);
+  // On Wayland, the blur changes with the next frame of the window.
+  update();
 }
 
 void MainWindow::showEvent(QShowEvent* event) {
