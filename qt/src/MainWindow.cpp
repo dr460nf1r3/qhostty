@@ -30,6 +30,7 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QPixmap>
+#include <QScreen>
 #include <QShowEvent>
 #include <QStackedWidget>
 #include <QTimer>
@@ -818,18 +819,26 @@ void MainWindow::updateWindowTitle() {
 bool MainWindow::resizeTerminal(TerminalTab* tab,
                                 TerminalWidget* terminal,
                                 const ghostty_action_resize_window_s& size) {
-  // Programs cannot resize a terminal in a split.
+  // As in GTK: a program can resize the window only if it is alone in it. Qt
+  // does not tell if a window is tiled.
   if (tab == nullptr || terminal == nullptr || tab->terminals().size() != 1 ||
-      isFullScreen() || isMaximized()) {
+      m_tabBar->count() != 1 || isQuickTerminal() || isFullScreen() ||
+      isMaximized()) {
     return false;
   }
 
-  const int width =
-      size.width > 0 ? static_cast<int>(size.width) : terminal->width();
-  const int height =
-      size.height > 0 ? static_cast<int>(size.height) : terminal->height();
-  resize(this->size() +
-         QSize(width - terminal->width(), height - terminal->height()));
+  // The tab bar and the scrollbar keep their size.
+  const QSize extra = this->size() - terminal->contentsRect().size();
+  const QSize available =
+      screen()->availableSize() - (frameSize() - this->size());
+  const auto target = [](uint32_t requested, int current, int extraSize,
+                         int limit) {
+    return requested == 0 ? current
+                          : static_cast<int>((std::min)(
+                                qint64{requested} + extraSize, qint64{limit}));
+  };
+  resize(target(size.width, width(), extra.width(), available.width()),
+         target(size.height, height(), extra.height(), available.height()));
   return true;
 }
 
