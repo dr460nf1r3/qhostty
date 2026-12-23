@@ -2,6 +2,7 @@
 #include "GhosttyApp.h"
 #include "Layouts.h"
 #include "MainWindow.h"
+#include "PanelBackground.h"
 #include "PresetDialog.h"
 #include "Presets.h"
 #include "TabColorRules.h"
@@ -14,6 +15,7 @@
 
 #include <QClipboard>
 #include <QDockWidget>
+#include <QFile>
 #include <QFileInfo>
 #include <QKeyEvent>
 #include <QLabel>
@@ -53,6 +55,7 @@ class TabsTest final : public QObject {
   void typesInAllTabs();
   void colorsTabsByRules();
   void keepsHostWindow();
+  void makesHostTransparent();
   void restoresLayouts();
   void embedsTabs();
   void opensPresets();
@@ -704,6 +707,52 @@ void TabsTest::keepsHostWindow() {
     QVERIFY(tabs->currentWidget()->isVisible());
     QCOMPARE(host.windowHandle(), window);
   }
+}
+
+void TabsTest::makesHostTransparent() {
+  if (QGuiApplication::platformName() == QStringLiteral("offscreen")) {
+    QSKIP("The platform has no OpenGL widgets");
+  }
+  QMainWindow host;
+  host.setCentralWidget(new QWidget());
+  host.show();
+  QVERIFY(QTest::qWaitForWindowExposed(&host));
+
+  auto app = std::make_shared<GhosttyApp>(nullptr, GhosttyApp::Mode::Embedded);
+  QVERIFY(app->initialize());
+  auto* tabs = new EmbeddedTabs(std::move(app));
+  auto* dock = new QDockWidget(&host);
+  dock->setWidget(tabs);
+  host.addDockWidget(Qt::BottomDockWidgetArea, dock);
+  auto* background = tabs->findChild<PanelBackground*>();
+  QVERIFY(background != nullptr);
+  QCoreApplication::processEvents();
+  QVERIFY(tabs->hasNativeTabs());
+  QVERIFY(!host.windowHandle()->requestedFormat().hasAlpha());
+
+  QTemporaryDir directory;
+  const QString path = directory.filePath(QStringLiteral("config"));
+  QFile file(path);
+  QVERIFY(file.open(QIODevice::WriteOnly));
+  file.write("background-opacity = 0.5\nbackground-blur = true\n");
+  file.close();
+  ghostty_config_t config = ghostty_config_new();
+  ghostty_config_load_file(config, QFile::encodeName(path).constData());
+  ghostty_config_finalize(config);
+  background->applyConfig(config);
+  ghostty_config_free(config);
+
+  QTRY_VERIFY(!tabs->hasNativeTabs());
+  QVERIFY(host.windowHandle()->requestedFormat().hasAlpha());
+  QVERIFY(host.isVisible());
+  QVERIFY(!host.testAttribute(Qt::WA_NoSystemBackground));
+  tabs->openTab(QString());
+  QCOMPARE(tabs->count(), 2);
+  QVERIFY(!tabs->hasNativeTabs());
+
+  dock->setFloating(true);
+  QTRY_VERIFY(dock->windowHandle() != nullptr);
+  QVERIFY(dock->windowHandle()->requestedFormat().hasAlpha());
 }
 
 QHOSTTY_TEST_MAIN(TabsTest)

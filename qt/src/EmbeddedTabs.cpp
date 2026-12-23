@@ -2,18 +2,23 @@
 
 #include "DropText.h"
 #include "GhosttyApp.h"
+#include "PanelBackground.h"
 #include "TerminalProcess.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 
 #include <QApplication>
+#include <QSignalBlocker>
 #include <QTabBar>
+#include <QWindow>
 
 #include <algorithm>
 #include <utility>
 
 EmbeddedTabs::EmbeddedTabs(std::shared_ptr<GhosttyApp> app, QWidget* parent)
-    : QTabWidget(parent), m_app(std::move(app)) {
+    : QTabWidget(parent),
+      m_app(std::move(app)),
+      m_background(new PanelBackground(this)) {
   setDocumentMode(true);
   setTabBarAutoHide(true);
   setTabsClosable(true);
@@ -25,11 +30,14 @@ EmbeddedTabs::EmbeddedTabs(std::shared_ptr<GhosttyApp> app, QWidget* parent)
     closeTerminalTab(qobject_cast<TerminalTab*>(widget(index)));
   });
   addTerminalTab(new TerminalTab(m_app.get(), nullptr));
+  m_background->applyConfig(m_app->config());
 }
 
 EmbeddedTabs::~EmbeddedTabs() {
   // The terminals must go before the app.
   disconnect(this, nullptr, this, nullptr);
+  // It uses the window of the host.
+  delete std::exchange(m_background, nullptr);
   qDeleteAll(findChildren<TerminalTab*>());
 }
 
@@ -225,6 +233,8 @@ void EmbeddedTabs::addTerminalTab(TerminalTab* tab) {
   connect(tab, &TerminalTab::closeRequested, this,
           &EmbeddedTabs::removeTerminalTab);
   connect(tab, &TerminalTab::configChanged, tab, &TerminalTab::applyConfig);
+  connect(tab, &TerminalTab::configChanged, m_background,
+          &PanelBackground::applyConfig);
   connect(tab, &TerminalTab::newTabRequested, this,
           [this](TerminalWidget* terminal) {
             if (TerminalTab* moved =
@@ -244,16 +254,62 @@ void EmbeddedTabs::addTerminalTab(TerminalTab* tab) {
   // The first OpenGL widget makes Qt recreate its native window. If that is the
   // window of the host, it flickers, and the show event makes Dolphin create a
   // second part. So the tab gets its own window before it gets a parent.
+  // PanelBackground removes it if the terminal is transparent.
   Q_ASSERT(tab->parentWidget() == nullptr);
-  tab->setAttribute(Qt::WA_DontCreateNativeAncestors);
-  tab->setAttribute(Qt::WA_NativeWindow);
+  const QWindow* host = window()->windowHandle();
+  if (host == nullptr || host->surfaceType() != QSurface::OpenGLSurface) {
+    tab->setAttribute(Qt::WA_DontCreateNativeAncestors);
+    tab->setAttribute(Qt::WA_NativeWindow);
+  }
   const bool focused = hasFocusInside();
+  // Else Qt also gives each later tab a native window.
+  constexpr auto noNativeSiblings = Qt::AA_DontCreateNativeWidgetSiblings;
+  const bool hadAttribute = QCoreApplication::testAttribute(noNativeSiblings);
+  QCoreApplication::setAttribute(noNativeSiblings);
   const int index = insertTab(currentIndex() + 1, tab, QString());
+  QCoreApplication::setAttribute(noNativeSiblings, hadAttribute);
   setTitle(tab, tab->title());
   setCurrentIndex(index);
   updateFocusProxy();
+  m_background->scheduleUpdate();
   if (focused) {
     tab->setFocus(Qt::OtherFocusReason);
+  }
+}
+
+bool EmbeddedTabs::hasNativeTabs() const {
+  for (int index = 0; index < count(); ++index) {
+    if (widget(index)->testAttribute(Qt::WA_NativeWindow)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void EmbeddedTabs::mergeNativeTabs() {
+  const QPointer<QWidget> focus =
+      hasFocusInside() ? QApplication::focusWidget() : nullptr;
+  const int current = currentIndex();
+  {
+    const QSignalBlocker blocker(this);
+    QList<QWidget*> tabs;
+    while (count() > 0) {
+      tabs.append(widget(0));
+      removeTab(0);
+    }
+    for (QWidget* tab : std::as_const(tabs)) {
+      // Qt removes the native window when a window becomes a child.
+      tab->setParent(nullptr);
+      tab->setAttribute(Qt::WA_NativeWindow, false);
+      auto* page = qobject_cast<TerminalTab*>(tab);
+      addTab(page, QString());
+      setTitle(page, page->title());
+    }
+    setCurrentIndex(current);
+  }
+  updateFocusProxy();
+  if (focus != nullptr) {
+    focus->setFocus(Qt::OtherFocusReason);
   }
 }
 
@@ -301,6 +357,7 @@ bool EmbeddedTabs::hasFocusInside() const {
 
 void EmbeddedTabs::updateFocusProxy() {
   setFocusProxy(currentWidget());
+  m_background->scheduleUpdate();
 }
 
 TerminalWidget* EmbeddedTabs::currentTerminal() const {

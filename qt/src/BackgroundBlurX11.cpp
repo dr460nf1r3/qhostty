@@ -1,6 +1,7 @@
 #include "BackgroundBlur.h"
 
 #include <QGuiApplication>
+#include <QList>
 #include <QWindow>
 
 #include <xcb/xcb.h>
@@ -10,7 +11,7 @@
 namespace qhostty {
 
 namespace detail {
-bool setX11Blur(QWindow* window, bool enabled) {
+bool setX11Blur(QWindow* window, bool enabled, const QRegion& region) {
   auto* x11 = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
   if (x11 == nullptr || x11->connection() == nullptr) {
     return false;
@@ -19,17 +20,25 @@ bool setX11Blur(QWindow* window, bool enabled) {
   xcb_connection_t* connection = x11->connection();
   static constexpr char name[] = "_KDE_NET_WM_BLUR_BEHIND_REGION";
   xcb_intern_atom_reply_t* atom = xcb_intern_atom_reply(
-      connection,
-      xcb_intern_atom(connection, false, sizeof(name) - 1, name), nullptr);
+      connection, xcb_intern_atom(connection, false, sizeof(name) - 1, name),
+      nullptr);
   if (atom == nullptr) {
     return true;
   }
 
   const auto id = static_cast<xcb_window_t>(window->winId());
   if (enabled) {
-    // An empty region blurs the whole window.
-    xcb_change_property(connection, XCB_PROP_MODE_REPLACE, id, atom->atom,
-                        XCB_ATOM_CARDINAL, 32, 0, nullptr);
+    const qreal scale = window->devicePixelRatio();
+    QList<uint32_t> values;
+    for (const QRect& rect : region) {
+      for (const int value :
+           {rect.x(), rect.y(), rect.width(), rect.height()}) {
+        values.append(static_cast<uint32_t>(qRound(value * scale)));
+      }
+    }
+    xcb_change_property(
+        connection, XCB_PROP_MODE_REPLACE, id, atom->atom, XCB_ATOM_CARDINAL,
+        32, static_cast<uint32_t>(values.size()), values.constData());
   } else {
     xcb_delete_property(connection, id, atom->atom);
   }
@@ -42,9 +51,9 @@ bool setX11Blur(QWindow* window, bool enabled) {
 
 #if !defined(QHOSTTY_GENERIC_WAYLAND_BLUR)
 // Without the generic Wayland blur, only X11 windows get blur.
-void setBackgroundBlur(QWindow* window, bool enabled) {
+void setBackgroundBlur(QWindow* window, bool enabled, const QRegion& region) {
   if (window != nullptr && window->handle() != nullptr) {
-    detail::setX11Blur(window, enabled);
+    detail::setX11Blur(window, enabled, region);
   }
 }
 

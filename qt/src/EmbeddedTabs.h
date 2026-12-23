@@ -11,6 +11,7 @@
 #include <ghostty_ext.h>
 
 class GhosttyApp;
+class PanelBackground;
 class QKeyEvent;
 class TerminalTab;
 class TerminalWidget;
@@ -49,6 +50,10 @@ class EmbeddedTabs final : public QTabWidget {
 
   std::optional<bool> handleAction(TerminalWidget* source,
                                    const ghostty_action_s& action);
+  // Native tabs keep the window of the host unchanged, but cannot show what is
+  // behind it.
+  [[nodiscard]] bool hasNativeTabs() const;
+  void mergeNativeTabs();
   // True if the terminal gets the key instead of a shortcut of the host.
   bool overridesShortcut(QKeyEvent* event);
 
@@ -70,5 +75,6 @@ class EmbeddedTabs final : public QTabWidget {
   [[nodiscard]] TerminalWidget* currentTerminal() const;
 
   std::shared_ptr<GhosttyApp> m_app;
+  PanelBackground* m_background;
   QList<QPointer<QAction>> m_hostActions;
 };
