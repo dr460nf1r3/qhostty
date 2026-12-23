@@ -1,22 +1,29 @@
 #include "CommandPalette.h"
 #include "GhosttyApp.h"
 #include "MainWindow.h"
+#include "SplitHandle.h"
 #include "TabColors.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 #include "TestSupport.h"
 
 #include <QApplication>
+#include <QDialog>
 #include <QDir>
+#include <QEnterEvent>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMessageBox>
 #include <QPointer>
+#include <QPushButton>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QtTest>
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 
@@ -32,6 +39,10 @@ class WindowActionsTest final : public QObject {
   void keepsZoomOnNavigationWhenConfigured();
   void movesSplitToNewTab();
   void restoresWindows();
+  void closesSplitsAtOnce();
+  void asksOnceForAllTabs();
+  void hidesQuickTerminalOnFocusLoss();
+  void fadesSplitHandle();
 };
 
 void WindowActionsTest::opensForwardedTabsAndWindows() {
@@ -340,6 +351,144 @@ void WindowActionsTest::restoresWindows() {
   QVERIFY(inner != nullptr);
   QCOMPARE(inner->orientation(), Qt::Vertical);
   QCOMPARE(inner->widget(0), tab->activeTerminal());
+}
+
+void WindowActionsTest::closesSplitsAtOnce() {
+  const ConfigHome home("confirm-close-surface = false\n");
+  QVERIFY(home.isValid());
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  TerminalTab* tab = window.currentTab();
+  if (window.currentTab()->activeTerminal()->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  for (const auto direction :
+       {GHOSTTY_SPLIT_DIRECTION_RIGHT, GHOSTTY_SPLIT_DIRECTION_DOWN}) {
+    const TerminalWidget* split =
+        tab->newSplit(tab->activeTerminal(), direction);
+    QVERIFY(split != nullptr);
+    QTRY_VERIFY(split->surface() != nullptr);
+  }
+
+  // Without the event loop in between, as for keys that come together.
+  for (int remaining = 2; remaining > 0; --remaining) {
+    const TerminalWidget* closing = tab->activeTerminal();
+    QVERIFY(tab->activeTerminal()->runBindingAction(
+        QStringLiteral("close_surface")));
+    QCOMPARE(tab->terminals().size(), remaining);
+    QVERIFY(tab->activeTerminal() != closing);
+  }
+  // The closed terminals must go before the application.
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}
+
+void WindowActionsTest::asksOnceForAllTabs() {
+  const ConfigHome home("confirm-close-surface = always\n");
+  QVERIFY(home.isValid());
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  if (window.currentTab()->activeTerminal()->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  // A terminal starts when its tab is shown for the first time.
+  for (int added = 0; added < 2; ++added) {
+    window.addTab();
+    QTRY_VERIFY(window.currentTab()->activeTerminal()->surface() != nullptr);
+  }
+  QTRY_VERIFY(window.hasRunningProcess());
+
+  int questions = 0;
+  const auto answerNext = [&questions](QMessageBox::StandardButton answer) {
+    QTimer::singleShot(0, qApp, [&questions, answer] {
+      auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      if (box != nullptr) {
+        ++questions;
+        box->button(answer)->click();
+      }
+    });
+  };
+  answerNext(QMessageBox::Cancel);
+  QVERIFY(!window.canClose());
+  QCOMPARE(questions, 1);
+  answerNext(QMessageBox::Close);
+  QVERIFY(window.canClose());
+  QCOMPARE(questions, 2);
+
+  ghostty_action_s action = {};
+  action.tag = GHOSTTY_ACTION_CLOSE_TAB;
+  action.action.close_tab_mode = GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER;
+  answerNext(QMessageBox::Close);
+  QCOMPARE(window.handleAction(window.currentTab()->activeTerminal(), action),
+           std::optional(true));
+  QCOMPARE(questions, 3);
+  QCOMPARE(window.tabs().size(), 1);
+}
+
+void WindowActionsTest::hidesQuickTerminalOnFocusLoss() {
+  const ConfigHome home("quick-terminal-autohide = true\n");
+  QVERIFY(home.isValid());
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  ghostty.toggleQuickTerminal();
+  const QList<QWidget*> windows = QApplication::topLevelWidgets();
+  const auto found =
+      std::find_if(windows.cbegin(), windows.cend(), [](QWidget* widget) {
+        const auto* window = qobject_cast<MainWindow*>(widget);
+        return window != nullptr && window->isQuickTerminal();
+      });
+  QVERIFY(found != windows.cend());
+  QWidget* quick = *found;
+  if (!QTest::qWaitForWindowActive(quick, 2000)) {
+    QSKIP("The platform does not activate windows");
+  }
+
+  constexpr int longerThanDelay = 200;
+  {
+    QDialog palette(quick);
+    palette.show();
+    QVERIFY(QTest::qWaitForWindowActive(&palette));
+    QTest::qWait(longerThanDelay);
+    QVERIFY(quick->isVisible());
+  }
+  {
+    QDialog question(quick);
+    question.open();
+    QVERIFY(QTest::qWaitForWindowActive(&question));
+    QTest::qWait(longerThanDelay);
+    QVERIFY(quick->isVisible());
+  }
+  // The compositor gives the focus to a new window.
+  QWidget other;
+  other.resize(200, 200);
+  other.show();
+  other.activateWindow();
+  if (!QTest::qWaitFor([&other] {
+        return QGuiApplication::focusWindow() == other.windowHandle();
+      })) {
+    QSKIP("The platform refuses the activation");
+  }
+  QTRY_VERIFY(!quick->isVisible());
+}
+
+void WindowActionsTest::fadesSplitHandle() {
+  QWidget window;
+  window.resize(200, 100);
+  SplitHandle handle(&window);
+  handle.resize(handle.sizeHint());
+  window.show();
+  QVERIFY(QTest::qWaitForWindowExposed(&window));
+  QCOMPARE(handle.opacity(), 0.0);
+  const QPointF inside = handle.rect().center();
+  QEnterEvent enter(inside, inside, handle.mapToGlobal(inside));
+  QApplication::sendEvent(&handle, &enter);
+  QTRY_COMPARE(handle.opacity(), 1.0);
+  QEvent leave(QEvent::Leave);
+  QApplication::sendEvent(&handle, &leave);
+  QTRY_COMPARE(handle.opacity(), 0.0);
 }
 
 QHOSTTY_TEST_MAIN(WindowActionsTest)

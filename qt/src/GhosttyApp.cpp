@@ -3,6 +3,7 @@
 #include "ActivityTracker.h"
 #include "CgroupScope.h"
 #include "ClipboardBridge.h"
+#include "CloseQuestion.h"
 #include "ConfigErrorDialog.h"
 #include "ConfigReader.h"
 #include "DesktopColors.h"
@@ -43,6 +44,7 @@
 #include <QProcess>
 #include <QSettings>
 #include <QStyleHints>
+#include <QThread>
 #include <QTimer>
 #include <QUrl>
 
@@ -682,9 +684,13 @@ void GhosttyApp::closeSurfaceCallback(void* userdata, bool processAlive) {
     return;
   }
 
+  // A split closes at once, so that the next key of the user goes to another
+  // split. A question or the end of a tab must not run in this callback.
+  const bool atOnce = !processAlive && widget->splitCount() > 1 &&
+                      widget->thread() == QThread::currentThread();
   QMetaObject::invokeMethod(
       widget, [widget, processAlive]() { widget->requestClose(processAlive); },
-      Qt::QueuedConnection);
+      atOnce ? Qt::DirectConnection : Qt::QueuedConnection);
 }
 
 bool GhosttyApp::handleAction(ghostty_target_s target,
@@ -831,14 +837,16 @@ void GhosttyApp::sendNotification(Notifications::Event event,
 }
 
 bool GhosttyApp::closeAllWindows() {
-  // Windows can close during each question.
+  const bool running = std::any_of(
+      m_windows.cbegin(), m_windows.cend(),
+      [](const MainWindow* window) { return window->hasRunningProcess(); });
+  if (running && !qhostty::confirmClose(
+                     QApplication::activeWindow(), tr("Close all windows?"),
+                     tr("One or more processes are still running."))) {
+    return false;
+  }
   const QList<QPointer<MainWindow>> windows = {m_windows.cbegin(),
                                                m_windows.cend()};
-  for (const QPointer<MainWindow>& window : windows) {
-    if (window != nullptr && !window->canClose() && window != nullptr) {
-      return false;
-    }
-  }
   m_session.allWindowsClosing(config(), m_windows);
   for (const QPointer<MainWindow>& window : windows) {
     if (window != nullptr) {

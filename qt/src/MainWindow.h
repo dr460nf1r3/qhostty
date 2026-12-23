@@ -58,8 +58,9 @@ class MainWindow final : public QMainWindow {
       const ghostty_action_s& action);
   [[nodiscard]] TerminalTab* currentTab() const;
   [[nodiscard]] QList<TerminalTab*> tabs() const;
-  // Asks for each tab with a running process. The window can be deleted
-  // during a question; the result is then false.
+  [[nodiscard]] bool hasRunningProcess() const;
+  // Asks once if a process still runs. The window can be deleted during the
+  // question; the result is then false.
   [[nodiscard]] bool canClose();
   [[nodiscard]] bool isQuickTerminal() const {
     return m_role == Role::QuickTerminal;
@@ -128,6 +129,10 @@ class MainWindow final : public QMainWindow {
                    TerminalTab* tab,
                    TerminalWidget* source);
   void focusCurrentTerminal();
+  // Also true if a dialog or a menu of the window has the focus.
+  [[nodiscard]] bool ownsFocus() const;
+  // For quick-terminal-autohide.
+  void hideOnFocusLoss();
   bool selectTab(int value);
   void toggleTabOverview();
   void toggleCommandPalette(TerminalWidget* source);

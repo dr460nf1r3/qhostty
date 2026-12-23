@@ -94,6 +94,7 @@ class TerminalTab final : public QWidget {
   // Asks if a process still runs. The tab can be deleted during the question;
   // the result is then false.
   [[nodiscard]] bool canClose();
+  [[nodiscard]] bool hasRunningProcess() const;
   void applyConfig(ghostty_config_t config);
 
  signals:
