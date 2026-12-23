@@ -1,6 +1,7 @@
 #include "ClipboardPreview.h"
 #include "CommandPalette.h"
 #include "DropText.h"
+#include "EmbeddedTabs.h"
 #include "GhosttyApp.h"
 #include "GlobalShortcuts.h"
 #include "InputCoordinates.h"
@@ -22,6 +23,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMainWindow>
 #include <QMenu>
 #include <QMimeData>
 #include <QUrl>
@@ -42,6 +44,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <optional>
 
 namespace {
@@ -104,6 +107,7 @@ class WindowActionsTest final : public QObject {
   void colorsTabs();
   void showsTabOverview();
   void opensPresets();
+  void embedsTabs();
   void restoresWindows();
   void movesSplitToNewTab();
   void sumsLauncherProgress();
@@ -999,7 +1003,7 @@ void WindowActionsTest::handlesTabBarClicks() {
 }
 
 void WindowActionsTest::sumsLauncherProgress() {
-  LauncherProgress progress;
+  LauncherProgress progress(true, nullptr);
   const int first = 0;
   const int second = 0;
   QVERIFY(!progress.total().has_value());
@@ -1173,6 +1177,73 @@ void WindowActionsTest::opensPresets() {
       ->click();
   QCOMPARE(dialog.presets(), presets);
   qhostty::savePresets({});
+}
+
+void WindowActionsTest::embedsTabs() {
+  QTemporaryDir directory;
+  QPointer<GhosttyApp> alive;
+  {
+    auto app =
+        std::make_shared<GhosttyApp>(nullptr, GhosttyApp::Mode::Embedded);
+    QVERIFY(app->initialize());
+    alive = app.get();
+    QMainWindow host;
+    auto* tabs = new EmbeddedTabs(std::move(app));
+    host.setCentralWidget(tabs);
+    QCOMPARE(tabs->count(), 1);
+    QCOMPARE(tabs->foregroundPid(), -1);
+    QCOMPARE(tabs->shellPid(), 0);
+    tabs->showShell(directory.path());
+    QCOMPARE(tabs->workingDirectory(), directory.path());
+
+    // The terminal is not in the window while the host creates the part.
+    QVERIFY(tabs->findChild<TerminalWidget*>() == nullptr);
+    tabs->currentWidget()->setProperty("host", 1);
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->count(), 1);
+    QCOMPARE(tabs->currentWidget()->property("host").toInt(), 1);
+    TerminalWidget* first = tabs->findChild<TerminalWidget*>();
+    QVERIFY(first != nullptr);
+    QCOMPARE(EmbeddedTabs::of(first), tabs);
+    ghostty_action_s action{};
+    action.tag = GHOSTTY_ACTION_NEW_TAB;
+    QCOMPARE(tabs->handleAction(first, action), std::optional(true));
+    QCOMPARE(tabs->count(), 2);
+    QCOMPARE(tabs->currentIndex(), 1);
+    action.tag = GHOSTTY_ACTION_GOTO_TAB;
+    action.action.goto_tab = GHOSTTY_GOTO_TAB_NEXT;
+    QCOMPARE(tabs->handleAction(first, action), std::optional(true));
+    QCOMPARE(tabs->currentIndex(), 0);
+    QCOMPARE(tabs->focusProxy(), tabs->currentWidget());
+    action.tag = GHOSTTY_ACTION_NEW_SPLIT;
+    action.action.new_split = GHOSTTY_SPLIT_DIRECTION_RIGHT;
+    QCOMPARE(tabs->handleAction(first, action), std::optional(true));
+    QCOMPARE(tabs->currentWidget()->findChildren<TerminalWidget*>().size(), 2);
+
+    // The terminal gets all keys, unless the host wants one.
+    QKeyEvent key(QEvent::ShortcutOverride, Qt::Key_F4, Qt::NoModifier);
+    key.ignore();
+    QVERIFY(QCoreApplication::sendEvent(first, &key));
+    QVERIFY(key.isAccepted());
+    connect(tabs, &EmbeddedTabs::shortcutOverride, tabs,
+            [](QKeyEvent* event, bool& override) {
+              override = event->key() != Qt::Key_F4;
+            });
+    key.ignore();
+    QCoreApplication::sendEvent(first, &key);
+    QVERIFY(!key.isAccepted());
+
+    QSignalSpy closed(tabs, &EmbeddedTabs::lastTabClosed);
+    action.tag = GHOSTTY_ACTION_CLOSE_TAB;
+    action.action.close_tab_mode = GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER;
+    QCOMPARE(tabs->handleAction(first, action), std::optional(true));
+    QCOMPARE(tabs->count(), 1);
+    QCOMPARE(closed.count(), 0);
+    action.action.close_tab_mode = GHOSTTY_ACTION_CLOSE_TAB_MODE_THIS;
+    QCOMPARE(tabs->handleAction(first, action), std::optional(true));
+    QCOMPARE(closed.count(), 1);
+  }
+  QVERIFY(alive == nullptr);
 }
 
 int main(int argc, char** argv) {

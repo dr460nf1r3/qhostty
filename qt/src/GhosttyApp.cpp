@@ -1,6 +1,7 @@
 #include "GhosttyApp.h"
 
 #include "CgroupScope.h"
+#include "EmbeddedTabs.h"
 #include "GlobalShortcuts.h"
 #include "LauncherProgress.h"
 #include "MainWindow.h"
@@ -29,6 +30,7 @@
 #include <QInputMethod>
 #include <QMetaObject>
 #include <QPalette>
+#include <QProcess>
 #include <QSettings>
 #include <QStyleHints>
 #include <QTemporaryFile>
@@ -171,11 +173,12 @@ ActivationOptions parseActivation(const QStringList& arguments,
 }
 }  // namespace
 
-GhosttyApp::GhosttyApp(QObject* parent)
+GhosttyApp::GhosttyApp(QObject* parent, Mode mode)
     : QObject(parent),
+      m_mode(mode),
       m_quitTimer(new QTimer(this)),
       m_notifications(new Notifications(this)),
-      m_launcherProgress(new LauncherProgress(this)) {
+      m_launcherProgress(new LauncherProgress(mode == Mode::Standalone, this)) {
   m_quitTimer->setSingleShot(true);
   connect(m_quitTimer, &QTimer::timeout, this, [this]() {
     if (m_quitDelayRemainingNs > m_quitTimerChunkNs) {
@@ -186,7 +189,7 @@ GhosttyApp::GhosttyApp(QObject* parent)
     m_quitDelayRemainingNs = 0;
     QCoreApplication::quit();
   });
-  if (qApp != nullptr) {
+  if (qApp != nullptr && !isEmbedded()) {
     qApp->setQuitOnLastWindowClosed(false);
   }
 }
@@ -241,8 +244,10 @@ bool GhosttyApp::initialize() {
   }
   installCgroupScopeCallback(m_app);
 
-  m_globalShortcuts = new GlobalShortcuts(this, this);
-  m_globalShortcuts->refresh(m_config);
+  if (!isEmbedded()) {
+    m_globalShortcuts = new GlobalShortcuts(this, this);
+    m_globalShortcuts->refresh(m_config);
+  }
 
   connect(qGuiApp, &QGuiApplication::applicationStateChanged, this,
           [this](Qt::ApplicationState state) {
@@ -570,7 +575,19 @@ bool GhosttyApp::performBindingAction(const QString& action) {
   return terminal != nullptr && terminal->runBindingAction(action);
 }
 
+void GhosttyApp::runStandalone(const QStringList& arguments,
+                               const QString& directory) {
+  if (!QProcess::startDetached(QStringLiteral("qhostty"), arguments,
+                               directory)) {
+    qWarning() << "Cannot start qhostty";
+  }
+}
+
 void GhosttyApp::showSettings() {
+  if (isEmbedded()) {
+    runStandalone({QStringLiteral("+settings")});
+    return;
+  }
   if (m_settings == nullptr) {
     m_settings = new qhostty::SettingsWindow([this]() { reloadConfig(); });
   }
@@ -732,6 +749,32 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
     }
   }
 
+  if (isEmbedded()) {
+    if (EmbeddedTabs* tabs = EmbeddedTabs::of(widget)) {
+      const std::optional<bool> result = tabs->handleAction(widget, action);
+      if (result.has_value()) {
+        return result.value();
+      }
+    }
+    switch (action.tag) {
+      case GHOSTTY_ACTION_NEW_WINDOW:
+        runStandalone({QStringLiteral("+new-window")},
+                      widget != nullptr ? widget->workingDirectory()
+                                        : QString());
+        return true;
+      // The windows belong to the host application.
+      case GHOSTTY_ACTION_QUIT:
+      case GHOSTTY_ACTION_QUIT_TIMER:
+      case GHOSTTY_ACTION_CLOSE_ALL_WINDOWS:
+      case GHOSTTY_ACTION_TOGGLE_QUICK_TERMINAL:
+      case GHOSTTY_ACTION_TOGGLE_VISIBILITY:
+      case GHOSTTY_ACTION_SET_WINDOW_THEME:
+        return false;
+      default:
+        break;
+    }
+  }
+
   switch (action.tag) {
     case GHOSTTY_ACTION_QUIT:
     case GHOSTTY_ACTION_CLOSE_ALL_WINDOWS: {
@@ -849,7 +892,8 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
       if (value.isEmpty()) {
         return false;
       }
-      if (action.action.open_config == GHOSTTY_ACTION_OPEN_CONFIG_OS_OPEN) {
+      if (action.action.open_config == GHOSTTY_ACTION_OPEN_CONFIG_OS_OPEN ||
+          isEmbedded()) {
         return QDesktopServices::openUrl(QUrl::fromLocalFile(value));
       }
       openConfigInWindow(value);
@@ -959,6 +1003,9 @@ void GhosttyApp::tick() {
 }
 
 void GhosttyApp::applyWindowTheme() {
+  if (isEmbedded()) {
+    return;
+  }
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
   // As in GTK Ghostty, only light and dark force a color scheme. The
   // other values follow the desktop.

@@ -7,6 +7,9 @@
 
 #include <numeric>
 
+LauncherProgress::LauncherProgress(bool enabled, QObject* parent)
+    : QObject(parent), m_enabled(enabled) {}
+
 LauncherProgress::~LauncherProgress() {
   m_percent.clear();
   send();
@@ -31,7 +34,7 @@ std::optional<double> LauncherProgress::total() const {
 
 void LauncherProgress::send() {
   const std::optional<double> progress = total();
-  if (progress == m_sent) {
+  if (!m_enabled || progress == m_sent) {
     return;
   }
   m_sent = progress;
