@@ -126,8 +126,7 @@ MainWindow::~MainWindow() {
 }
 
 void MainWindow::applyConfig(ghostty_config_t config) {
-  // The theme of the set_window_theme action has priority.
-  m_tabBar->applyConfig(config, !m_app->overridesWindowTheme());
+  m_tabBar->applyConfig(config, true);
   m_layout->removeWidget(m_tabBar);
   m_layout->insertWidget(m_tabBar->isAtBottom() ? 1 : 0, m_tabBar);
   for (TerminalTab* tab : tabs()) {

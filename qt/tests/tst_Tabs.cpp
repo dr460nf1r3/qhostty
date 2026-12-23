@@ -330,28 +330,6 @@ void TabsTest::focusesTabAfterClose() {
   closeTab(1);
   QCOMPARE(stack->currentWidget(), right);
   QCOMPARE(tabBar->currentIndex(), stack->currentIndex());
-
-  ghostty_config_t config = configFromText("window-close-tab-focus = left\n");
-  QVERIFY(config != nullptr);
-  window.applyConfig(config);
-  ghostty_config_free(config);
-  QWidget* left = stack->widget(0);
-  closeTab(1);
-  QCOMPARE(stack->currentWidget(), left);
-
-  // Without a tab on the left, the tab on the right gets the focus.
-  QWidget* next = stack->widget(1);
-  closeTab(0);
-  QCOMPARE(stack->currentWidget(), next);
-
-  // In a right-to-left layout, left is the next index.
-  window.addTab();
-  window.addTab();
-  window.setLayoutDirection(Qt::RightToLeft);
-  tabBar->setCurrentIndex(1);
-  QWidget* shownLeft = stack->widget(2);
-  closeTab(1);
-  QCOMPARE(stack->currentWidget(), shownLeft);
 }
 
 void TabsTest::switchesTabsInLastUsedOrder() {

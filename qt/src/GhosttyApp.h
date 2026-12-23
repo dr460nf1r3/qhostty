@@ -84,10 +84,6 @@ class GhosttyApp final : public QObject {
   void paletteChanged();
   // Opens a tab in the last window, or a new window.
   MainWindow* openTab(ghostty_surface_config_s config);
-  // True after set_window_theme with a theme other than "config".
-  [[nodiscard]] bool overridesWindowTheme() const {
-    return m_windowTheme != GHOSTTY_ACTION_WINDOW_THEME_CONFIG;
-  }
   bool performBindingAction(const QString& action);
   void sendNotification(Notifications::Event event,
                         TerminalWidget* source,
@@ -187,10 +183,6 @@ class GhosttyApp final : public QObject {
   // Only while the user toggled the background to opaque.
   GhosttyConfig m_opaqueConfig;
   ghostty_app_t m_app = nullptr;
-  // The set_window_theme override for this session. "config" means no
-  // override: window-theme applies.
-  ghostty_action_window_theme_e m_windowTheme =
-      GHOSTTY_ACTION_WINDOW_THEME_CONFIG;
   qhostty::DesktopConfig m_desktopConfig;
   SessionManager m_session;
   QList<MainWindow*> m_windows;
