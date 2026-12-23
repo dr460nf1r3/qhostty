@@ -1,5 +1,7 @@
 #pragma once
 
+#include "FileLocation.h"
+
 #include <QMenu>
 #include <QPoint>
 #include <QPointer>
@@ -38,9 +40,12 @@ class TerminalContextMenu final : public QMenu {
   GhosttyApp* m_app;
   TerminalWidget* m_terminal;
   QAction* m_notifyNextCommandAction = nullptr;
+  QAction* m_openAtLineAction = nullptr;
   QAction* m_showInFileManagerAction = nullptr;
   QAction* m_keepAwakeAction = nullptr;
   QPointer<QMenu> m_webShortcutsMenu;
   QPointer<QObject> m_openWith;
   QPoint m_position;
+  // Under the pointer.
+  qhostty::FileLocation m_file;
 };

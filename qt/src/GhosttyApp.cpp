@@ -51,6 +51,8 @@
 namespace {
 const QString lastUsedTabOrderKey = QStringLiteral("LastUsedTabOrder");
 const QString desktopColorsKey = QStringLiteral("ColorsFromDesktop");
+const QString desktopFontKey = QStringLiteral("FontFromDesktop");
+constexpr auto desktopStyleDelay = std::chrono::milliseconds(200);
 
 // The bits of app-notifications.
 constexpr unsigned configReloadNotification = 1U << 1U;
@@ -78,7 +80,7 @@ GhosttyApp::GhosttyApp(QObject* parent, Mode mode)
       m_sleepInhibitor(new SleepInhibitor(this)) {
   m_paletteTimer->setSingleShot(true);
   connect(m_paletteTimer, &QTimer::timeout, this,
-          &GhosttyApp::updateDesktopColors);
+          &GhosttyApp::updateDesktopConfig);
   connect(m_quitTimer, &QuitTimer::expired, qApp, &QCoreApplication::quit);
   if (qApp != nullptr && !isEmbedded()) {
     qApp->setQuitOnLastWindowClosed(false);
@@ -101,8 +103,7 @@ GhosttyApp::~GhosttyApp() {
 }
 
 bool GhosttyApp::initialize() {
-  m_desktopColors =
-      usesDesktopColors() ? qhostty::desktopColorConfig() : QByteArray();
+  m_desktopConfig = readDesktopConfig();
   m_config = loadConfig();
   if (!m_config) {
     qCritical() << "Failed to create Ghostty configuration";
@@ -140,6 +141,14 @@ bool GhosttyApp::initialize() {
           });
   connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this,
           [this](Qt::ColorScheme) { syncColorScheme(); });
+  connect(QGuiApplication::styleHints(), &QStyleHints::cursorFlashTimeChanged,
+          this, &GhosttyApp::desktopStyleChanged);
+  // Qt has no signal for a change of the fixed-width font. The Plasma platform
+  // theme reads the fonts again after this one.
+  QDBusConnection::sessionBus().connect(
+      QString(), QStringLiteral("/KDEPlatformTheme"),
+      QStringLiteral("org.kde.KDEPlatformTheme"),
+      QStringLiteral("refreshFonts"), this, SLOT(desktopStyleChanged()));
   connect(QGuiApplication::inputMethod(), &QInputMethod::localeChanged, this,
           [this] {
             if (m_app != nullptr) {
@@ -161,7 +170,7 @@ bool GhosttyApp::initialize() {
 }
 
 GhosttyConfig GhosttyApp::loadConfig() {
-  GhosttyConfig loaded = GhosttyConfig::load(m_desktopColors);
+  GhosttyConfig loaded = GhosttyConfig::load(m_desktopConfig);
   if (loaded) {
     const QStringList messages = loaded.diagnostics();
     logDiagnostics(messages);
@@ -224,16 +233,19 @@ bool GhosttyApp::toggleBackgroundOpacity() {
   if (opacity >= 1 && !m_opaqueConfig) {
     return false;
   }
-  m_opaqueConfig =
-      m_opaqueConfig
-          ? GhosttyConfig()
-          : GhosttyConfig::load(m_desktopColors + "background-opacity = 1\n");
+  m_opaqueConfig = m_opaqueConfig ? GhosttyConfig() : loadOpaqueConfig();
   for (const TerminalWidget* widget : m_surfaces) {
     if (widget->surface() != nullptr) {
       ghostty_surface_update_config(widget->surface(), surfaceConfig());
     }
   }
   return true;
+}
+
+GhosttyConfig GhosttyApp::loadOpaqueConfig() const {
+  qhostty::DesktopConfig desktop = m_desktopConfig;
+  desktop.overrides += "background-opacity = 1\n";
+  return GhosttyConfig::load(desktop);
 }
 
 ghostty_config_t GhosttyApp::surfaceConfig() const {
@@ -245,8 +257,7 @@ void GhosttyApp::updateSurfaceConfigs() {
   if (!m_opaqueConfig) {
     return;
   }
-  m_opaqueConfig =
-      GhosttyConfig::load(m_desktopColors + "background-opacity = 1\n");
+  m_opaqueConfig = loadOpaqueConfig();
   for (TerminalWidget* widget : m_surfaces) {
     applyBackgroundOpacity(widget);
   }
@@ -412,18 +423,43 @@ bool GhosttyApp::usesDesktopColors() const {
 
 void GhosttyApp::setUsesDesktopColors(bool enabled) {
   openSettings().setValue(desktopColorsKey, enabled);
-  updateDesktopColors();
+  updateDesktopConfig();
 }
 
-void GhosttyApp::updateDesktopColors() {
-  const QByteArray colors =
-      usesDesktopColors() ? qhostty::desktopColorConfig() : QByteArray();
+bool GhosttyApp::usesDesktopFont() const {
+  return openSettings().value(desktopFontKey, false).toBool();
+}
+
+void GhosttyApp::setUsesDesktopFont(bool enabled) {
+  openSettings().setValue(desktopFontKey, enabled);
+  updateDesktopConfig();
+}
+
+qhostty::DesktopConfig GhosttyApp::readDesktopConfig() const {
+  qhostty::DesktopConfig config;
+  qhostty::addDesktopCursor(config);
+  if (usesDesktopFont()) {
+    qhostty::addDesktopFont(config);
+  }
+  if (usesDesktopColors()) {
+    config.overrides = qhostty::desktopColorConfig();
+  }
+  return config;
+}
+
+void GhosttyApp::updateDesktopConfig() {
+  const qhostty::DesktopConfig desktop = readDesktopConfig();
   // The reload can change the palette again, so this ends the loop.
-  if (colors == m_desktopColors) {
+  if (desktop == m_desktopConfig) {
     return;
   }
-  m_desktopColors = colors;
+  m_desktopConfig = desktop;
   applyConfigFiles();
+}
+
+void GhosttyApp::desktopStyleChanged() {
+  // Qt reads the new settings after the same signal.
+  m_paletteTimer->start(desktopStyleDelay);
 }
 
 QSettings GhosttyApp::openSettings() const {

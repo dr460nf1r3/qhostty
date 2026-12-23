@@ -7,6 +7,9 @@ namespace {
 
 // Ghostty reads configuration only from files.
 void loadText(ghostty_config_t config, const QByteArray& text) {
+  if (text.isEmpty()) {
+    return;
+  }
   QTemporaryFile file;
   if (!file.open() || file.write(text) != text.size() || !file.flush()) {
     qWarning() << "Cannot write a temporary configuration file:"
@@ -18,17 +21,20 @@ void loadText(ghostty_config_t config, const QByteArray& text) {
 
 }  // namespace
 
-GhosttyConfig GhosttyConfig::load(const QByteArray& overrides) {
+GhosttyConfig GhosttyConfig::load(const qhostty::DesktopConfig& desktop) {
   GhosttyConfig config(ghostty_config_new());
   if (!config) {
     return config;
   }
+  loadText(config.handle(), desktop.defaults);
   ghostty_config_load_default_files(config.handle());
   ghostty_config_load_cli_args(config.handle());
   ghostty_config_load_recursive_files(config.handle());
-  if (!overrides.isEmpty()) {
-    loadText(config.handle(), overrides);
+  if (!desktop.fontFamily.isEmpty() &&
+      !ghostty_config_has_font_family(config.handle())) {
+    loadText(config.handle(), "font-family = \"" + desktop.fontFamily + "\"\n");
   }
+  loadText(config.handle(), desktop.overrides);
   ghostty_config_finalize(config.handle());
   return config;
 }

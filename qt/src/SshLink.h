@@ -14,6 +14,7 @@ struct SshLink {
   // Empty means the default port.
   std::optional<int> port = std::nullopt;
 
+  [[nodiscard]] static bool isValidHost(const QString& host);
   [[nodiscard]] static std::optional<SshLink> parse(const QString& link);
   [[nodiscard]] QString displayName() const;
   // The shell command that connects.
