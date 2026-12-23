@@ -1,5 +1,6 @@
 #include "OpenWith.h"
 
+#include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -12,6 +13,7 @@
 #include <KFileItem>
 #include <KFileItemActions>
 #include <KFileItemListProperties>
+#include <KIO/OpenFileManagerWindowJob>
 
 #include <QAction>
 #include <QMenu>
@@ -156,5 +158,20 @@ QObject* addOpenWith(QMenu*, const QString&) {
   return nullptr;
 }
 #endif
+
+void showInFileManager(const QString& path) {
+  const QFileInfo info(path);
+  if (!info.exists()) {
+    return;
+  }
+#if defined(QHOSTTY_HAS_KIO)
+  if (!info.isDir()) {
+    KIO::highlightInFileManager({QUrl::fromLocalFile(path)});
+    return;
+  }
+#endif
+  QDesktopServices::openUrl(QUrl::fromLocalFile(
+      info.isDir() ? info.absoluteFilePath() : info.absolutePath()));
+}
 
 }  // namespace qhostty
