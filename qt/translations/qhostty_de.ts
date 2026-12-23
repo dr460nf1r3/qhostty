@@ -203,6 +203,14 @@
         <source>Cannot save the tab color rules</source>
         <translation>Die Regeln für Tab-Farben können nicht gespeichert werden</translation>
     </message>
+    <message>
+        <source>Close all windows?</source>
+        <translation>Alle Fenster schließen?</translation>
+    </message>
+    <message>
+        <source>One or more processes are still running.</source>
+        <translation>Es laufen noch ein oder mehrere Prozesse.</translation>
+    </message>
 </context>
 <context>
     <name>GlobalMenu</name>
@@ -412,6 +420,22 @@
         <source>None</source>
         <translation>Keine</translation>
     </message>
+    <message>
+        <source>Close window?</source>
+        <translation>Fenster schließen?</translation>
+    </message>
+    <message>
+        <source>One or more processes are still running in this window.</source>
+        <translation>In diesem Fenster laufen noch ein oder mehrere Prozesse.</translation>
+    </message>
+    <message>
+        <source>Close tabs?</source>
+        <translation>Tabs schließen?</translation>
+    </message>
+    <message>
+        <source>One or more processes are still running in these tabs.</source>
+        <translation>In diesen Tabs laufen noch ein oder mehrere Prozesse.</translation>
+    </message>
 </context>
 <context>
     <name>OutputMenu</name>
@@ -595,6 +619,13 @@
     <message>
         <source>A command is running</source>
         <translation>Ein Befehl wird ausgeführt</translation>
+    </message>
+</context>
+<context>
+    <name>SplitHandle</name>
+    <message>
+        <source>Drag to move this split</source>
+        <translation>Ziehen, um diese Teilung zu verschieben</translation>
     </message>
 </context>
 <context>
@@ -800,10 +831,6 @@
 </context>
 <context>
     <name>TerminalOverlays</name>
-    <message>
-        <source>Drag to move this split</source>
-        <translation>Ziehen, um diesen Bereich zu verschieben</translation>
-    </message>
     <message>
         <source>Read-only</source>
         <translation>Schreibgeschützt</translation>
