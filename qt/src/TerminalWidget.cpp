@@ -53,6 +53,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <string>
@@ -1078,6 +1079,22 @@ void TerminalWidget::wheelEvent(QWheelEvent* event) {
   if (m_surface == nullptr) {
     return;
   }
+
+  // As in Konsole, Ctrl and the wheel change the font size.
+  if ((event->modifiers() & ~Qt::KeypadModifier) == Qt::ControlModifier) {
+    m_zoomDelta += event->angleDelta().y();
+    const int steps = m_zoomDelta / 120;
+    m_zoomDelta %= 120;
+    if (steps != 0) {
+      runBindingAction(QStringLiteral("%1_font_size:%2")
+                           .arg(steps > 0 ? QStringLiteral("increase")
+                                          : QStringLiteral("decrease"))
+                           .arg(std::abs(steps)));
+    }
+    event->accept();
+    return;
+  }
+  m_zoomDelta = 0;
 
   // On X11, the unit of pixelDelta depends on the driver.
   static const bool x11 =

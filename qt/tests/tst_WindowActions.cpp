@@ -16,6 +16,7 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QUrl>
+#include <QWheelEvent>
 #include <QDir>
 #include <QPointer>
 #include <QProgressBar>
@@ -95,6 +96,7 @@ class WindowActionsTest final : public QObject {
   void enumeratesGlobalBindings();
   void mapsMouseCoordinates();
   void scalesScrolling();
+  void zoomsWithCtrlWheel();
   void keepsTabAsTerminalInput();
   void controlsTabBarVisibility();
   void routesWindowActions();
@@ -364,6 +366,34 @@ void WindowActionsTest::scalesScrolling() {
   QCOMPARE(scroll.delta, QPointF(10, -30));
   scroll = ghosttyScroll({0, 2}, {0, 24}, 1.5);
   QCOMPARE(scroll.delta, QPointF(0, 30));
+}
+
+void WindowActionsTest::zoomsWithCtrlWheel() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  TerminalWidget* terminal = window.currentTab()->activeTerminal();
+  if (terminal->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  const auto cellHeight = [terminal]() {
+    return ghostty_surface_size(terminal->surface()).cell_height_px;
+  };
+  const auto turn = [terminal](int angle) {
+    QWheelEvent event(QPointF(10, 10), QPointF(10, 10), QPoint(),
+                      QPoint(0, angle), Qt::NoButton, Qt::ControlModifier,
+                      Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(terminal, &event);
+  };
+  const auto before = cellHeight();
+  turn(60);
+  QCOMPARE(cellHeight(), before);
+  turn(60);
+  turn(480);
+  QTRY_VERIFY(cellHeight() > before);
+  turn(-600);
+  QTRY_COMPARE(cellHeight(), before);
 }
 
 void WindowActionsTest::enumeratesGlobalBindings() {
