@@ -84,7 +84,9 @@ void TabBar::mousePressEvent(QMouseEvent* event) {
   m_dragStart = event->position().toPoint();
   const int index = tabAt(m_dragStart);
   if (event->button() == Qt::MiddleButton) {
+    // Since Qt 6.12, QTabBar also closes tabs on a middle click.
     m_middleClicked = index;
+    return;
   }
   m_dragIndex = event->button() == Qt::LeftButton ? index : -1;
   QTabBar::mousePressEvent(event);
@@ -116,8 +118,8 @@ void TabBar::mouseReleaseEvent(QMouseEvent* event) {
     const int index = std::exchange(m_middleClicked, -1);
     if (index >= 0 && index == tabAt(event->position().toPoint())) {
       emit tabCloseRequested(index);
-      return;
     }
+    return;
   }
   QTabBar::mouseReleaseEvent(event);
 }
@@ -144,8 +146,7 @@ void TabBar::tabRemoved(int index) {
 void TabBar::updateCloseFocus() {
   // QTabBar counts left and right by index. In a right-to-left layout the
   // bar is mirrored, so swap them to follow the bar as shown.
-  const bool left =
-      m_closeFocusLeft != (layoutDirection() == Qt::RightToLeft);
+  const bool left = m_closeFocusLeft != (layoutDirection() == Qt::RightToLeft);
   setSelectionBehaviorOnRemove(left ? SelectLeftTab : SelectRightTab);
 }
 
