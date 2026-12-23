@@ -3,6 +3,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <ghostty.h>
+
 #include <cstdint>
 #include <optional>
 
@@ -12,6 +14,7 @@ struct LaunchRequest {
   enum class Action : std::uint8_t {
     NewWindow,
     NewTab,
+    NewSplit,
     ToggleQuickTerminal,
     Settings,
     OpenSsh,
@@ -34,4 +37,12 @@ struct LaunchRequest {
   // 0 means the configured size.
   float fontSize = 0;
   bool waitAfterCommand = false;
+
+  // For a new split: the GHOSTTY_SURFACE_ID of the terminal to split, or 0
+  // for the active terminal.
+  quint64 surfaceId = 0;
+  ghostty_action_split_direction_e splitDirection =
+      GHOSTTY_SPLIT_DIRECTION_RIGHT;
+  // False if an argument of the new split is wrong.
+  bool valid = true;
 };

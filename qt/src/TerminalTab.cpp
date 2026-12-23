@@ -333,7 +333,8 @@ bool TerminalTab::present(TerminalWidget* terminal) {
 
 TerminalWidget* TerminalTab::newSplit(
     TerminalWidget* source,
-    ghostty_action_split_direction_e direction) {
+    ghostty_action_split_direction_e direction,
+    const ghostty_surface_config_s* start) {
   if (source == nullptr) {
     source = m_active;
   }
@@ -341,10 +342,22 @@ TerminalWidget* TerminalTab::newSplit(
     return nullptr;
   }
 
-  ghostty_surface_config_s config =
+  ghostty_surface_config_s inherited =
       source->inheritedConfig(GHOSTTY_SURFACE_CONTEXT_SPLIT);
+  ghostty_surface_config_s config = inherited;
+  if (start != nullptr) {
+    if (start->working_directory != nullptr) {
+      config.working_directory = start->working_directory;
+    }
+    if (start->font_size > 0) {
+      config.font_size = start->font_size;
+    }
+    config.command = start->command;
+    config.initial_input = start->initial_input;
+    config.wait_after_command = start->wait_after_command;
+  }
   auto* terminal = new TerminalWidget(m_app, nullptr, &config);
-  source->freeInheritedConfig(config);
+  source->freeInheritedConfig(inherited);
   connectTerminal(terminal);
   placeTerminal(terminal, source, direction);
 

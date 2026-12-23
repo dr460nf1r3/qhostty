@@ -17,11 +17,29 @@ struct ActionName {
 constexpr std::array actionNames = {
     ActionName{LaunchRequest::Action::NewWindow, "+new-window"},
     ActionName{LaunchRequest::Action::NewTab, "+new-tab"},
+    ActionName{LaunchRequest::Action::NewSplit, "+new-split"},
     ActionName{LaunchRequest::Action::ToggleQuickTerminal,
                "+toggle-quick-terminal"},
     ActionName{LaunchRequest::Action::Settings, "+settings"},
     ActionName{LaunchRequest::Action::OpenSsh, "+open-ssh"},
 };
+
+std::optional<ghostty_action_split_direction_e> splitDirectionFrom(
+    const QString& name) {
+  if (name == QStringLiteral("right")) {
+    return GHOSTTY_SPLIT_DIRECTION_RIGHT;
+  }
+  if (name == QStringLiteral("down")) {
+    return GHOSTTY_SPLIT_DIRECTION_DOWN;
+  }
+  if (name == QStringLiteral("left")) {
+    return GHOSTTY_SPLIT_DIRECTION_LEFT;
+  }
+  if (name == QStringLiteral("up")) {
+    return GHOSTTY_SPLIT_DIRECTION_UP;
+  }
+  return std::nullopt;
+}
 
 }  // namespace
 
@@ -78,6 +96,24 @@ LaunchRequest LaunchRequest::parse(const QStringList& arguments,
       }
       return {};
     };
+
+    if (result.action == Action::NewSplit) {
+      if (const QString value = takeValue(QStringLiteral("--direction"));
+          !value.isEmpty()) {
+        const auto direction = splitDirectionFrom(value);
+        result.valid = result.valid && direction.has_value();
+        result.splitDirection = direction.value_or(result.splitDirection);
+        continue;
+      }
+      if (const QString value = takeValue(QStringLiteral("--surface-id"));
+          !value.isEmpty()) {
+        bool valid = false;
+        // As in Ghostty, "0x" starts a hexadecimal number.
+        result.surfaceId = value.toULongLong(&valid, 0);
+        result.valid = result.valid && valid;
+        continue;
+      }
+    }
 
     if (const QString value = takeValue(QStringLiteral("--working-directory"));
         !value.isEmpty()) {

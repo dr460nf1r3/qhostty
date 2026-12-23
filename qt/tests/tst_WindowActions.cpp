@@ -34,6 +34,7 @@ class WindowActionsTest final : public QObject {
 
  private slots:
   void opensForwardedTabsAndWindows();
+  void splitsTerminalWithId();
   void splitsSpaceEvenly();
   void routesWindowActions();
   void routesTabAndSplitActions();
@@ -71,11 +72,52 @@ void WindowActionsTest::opensForwardedTabsAndWindows() {
   QCOMPARE(tabBar->count(), 2);
   QCOMPARE(first->currentTab()->title(), QStringLiteral("Logs"));
 
+  // Without an ID, the active terminal splits.
+  TerminalTab* tab = first->currentTab();
+  QCOMPARE(
+      ghostty.activate(
+          {QStringLiteral("qhostty"), QStringLiteral("+new-split"),
+           QStringLiteral("--direction=left"), QStringLiteral("--command=cat")},
+          directory),
+      first);
+  QCOMPARE(tab->terminals().size(), 2);
+  QCOMPARE(tab->activeTerminal(), tab->terminals().first());
+  QCOMPARE(tab->activeTerminal()->startCommand(), QStringLiteral("cat"));
+  QCOMPARE(tab->activeTerminal()->workingDirectory(), directory);
+  for (const char* argument : {"--surface-id=0x1", "--direction=middle"}) {
+    QVERIFY(ghostty.activate(
+                {QStringLiteral("qhostty"), QStringLiteral("+new-split"),
+                 QString::fromLatin1(argument)},
+                directory) == nullptr);
+  }
+  QCOMPARE(tab->terminals().size(), 2);
+
   MainWindow* second = ghostty.activate(
       {QStringLiteral("qhostty"), QStringLiteral("+new-window")}, directory);
   QVERIFY(second != first);
   delete second;
   delete first;
+}
+
+void WindowActionsTest::splitsTerminalWithId() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  QVERIFY(QTest::qWaitForWindowExposed(&window));
+  TerminalTab* tab = window.currentTab();
+  const TerminalWidget* terminal = tab->activeTerminal();
+  if (terminal->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  const quint64 id = ghostty_surface_id(terminal->surface());
+  window.addTab();
+  ghostty.activate(
+      {QStringLiteral("qhostty"), QStringLiteral("+new-split"),
+       QStringLiteral("--surface-id=0x%1").arg(id, 16, 16, QLatin1Char('0'))},
+      QDir::currentPath());
+  QCOMPARE(tab->terminals().size(), 2);
+  QCOMPARE(window.currentTab()->terminals().size(), 1);
 }
 
 void WindowActionsTest::splitsSpaceEvenly() {

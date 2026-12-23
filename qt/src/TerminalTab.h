@@ -70,8 +70,10 @@ class TerminalTab final : public QWidget {
   void setOutputAlert(bool alert);
   bool present(TerminalWidget* terminal);
 
+  // The new terminal inherits from the source what the start does not set.
   TerminalWidget* newSplit(TerminalWidget* source,
-                           ghostty_action_split_direction_e direction);
+                           ghostty_action_split_direction_e direction,
+                           const ghostty_surface_config_s* start = nullptr);
   bool moveTerminal(TerminalWidget* terminal,
                     TerminalWidget* target,
                     ghostty_action_split_direction_e direction);
