@@ -4,6 +4,7 @@
 #include "GhosttyApp.h"
 #include "MainWindow.h"
 #include "Presets.h"
+#include "SshHosts.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 
@@ -20,6 +21,7 @@ namespace {
 const QString objectPath = QStringLiteral("/runner");
 const QString tabPrefix = QStringLiteral("tab:");
 const QString presetPrefix = QStringLiteral("preset:");
+const QString sshPrefix = QStringLiteral("ssh:");
 
 // "Moderate" in KRunner, so applications stay above the tabs.
 constexpr int categoryRelevance = 50;
@@ -130,6 +132,12 @@ QList<RunnerMatch> KRunnerPlugin::Match(const QString& query) {
                                preset.command, tr("Terminal Presets")));
     }
   }
+  for (const QString& host : sshHosts()) {
+    if (containsAll(QStringLiteral("ssh ") + host, words)) {
+      matches.append(makeMatch(sshPrefix + host, host, sshPreset(host).command,
+                               tr("SSH Hosts")));
+    }
+  }
   return matches;
 }
 
@@ -150,6 +158,13 @@ void KRunnerPlugin::Run(const QString& matchId, const QString&) {
   for (const Preset& preset : loadPresets()) {
     if (presetPrefix + preset.name == matchId) {
       openPreset(m_app, preset);
+      return;
+    }
+  }
+  // Any program can send a match, so the host must be in the list.
+  for (const QString& host : sshHosts()) {
+    if (sshPrefix + host == matchId) {
+      openPreset(m_app, sshPreset(host));
       return;
     }
   }

@@ -70,6 +70,10 @@ void TerminalContextMenu::addMonitorActions(OutputMonitor* monitor) {
   connect(m_keepAwakeAction, &QAction::triggered, this, [this](bool checked) {
     m_app->sleepInhibitor()->setWatched(m_terminal, checked);
   });
+  m_openAtLineAction = addAction(QString());
+  m_openAtLineAction->setObjectName(QStringLiteral("qhostty-open-at-line"));
+  connect(m_openAtLineAction, &QAction::triggered, this,
+          [this] { qhostty::openFile(m_file); });
   m_showInFileManagerAction = addAction(QString());
   m_showInFileManagerAction->setObjectName(
       QStringLiteral("qhostty-show-in-file-manager"));
@@ -116,6 +120,7 @@ void TerminalContextMenu::addTabMenu() {
   addBindingAction(tabMenu, tr("New Tab"), QStringLiteral("new_tab"));
   if (standalone) {
     qhostty::addPresetMenu(tabMenu, m_terminal);
+    qhostty::addSshMenu(tabMenu, m_terminal);
   }
   addBindingAction(tabMenu, tr("Close Tab"), QStringLiteral("close_tab"));
   if (standalone) {
@@ -159,6 +164,14 @@ void TerminalContextMenu::addConfigMenu() {
           [this, desktopColors] {
             desktopColors->setChecked(m_app->usesDesktopColors());
           });
+  QAction* desktopFont = configMenu->addAction(tr("Font from Desktop"));
+  desktopFont->setObjectName(QStringLiteral("qhostty-desktop-font"));
+  desktopFont->setCheckable(true);
+  connect(desktopFont, &QAction::triggered, m_app,
+          &GhosttyApp::setUsesDesktopFont, Qt::QueuedConnection);
+  connect(configMenu, &QMenu::aboutToShow, desktopFont, [this, desktopFont] {
+    desktopFont->setChecked(m_app->usesDesktopFont());
+  });
   addBindingAction(configMenu, tr("Open Configuration"),
                    QStringLiteral("open_config"));
   addBindingAction(configMenu, tr("Reload Configuration"),
@@ -184,8 +197,10 @@ void TerminalContextMenu::updateActions() {
     addActions(tabs->hostActions());
   }
   delete m_openWith;
-  const QString path =
-      m_terminal->pathAt(m_terminal->mapFromGlobal(m_position));
+  m_file = m_terminal->fileAt(m_terminal->mapFromGlobal(m_position));
+  const QString& path = m_file.path;
+  m_openAtLineAction->setVisible(m_file.line > 0);
+  m_openAtLineAction->setText(tr("Open at Line %1").arg(m_file.line));
   m_openWith = qhostty::addOpenWith(this, path);
   m_showInFileManagerAction->setData(
       path.isEmpty() ? m_terminal->currentDirectory() : path);

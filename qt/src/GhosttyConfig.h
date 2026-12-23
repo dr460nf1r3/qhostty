@@ -1,6 +1,7 @@
 #pragma once
 
-#include <QByteArray>
+#include "DesktopConfig.h"
+
 #include <QStringList>
 
 #include <ghostty_ext.h>
@@ -13,9 +14,9 @@ class GhosttyConfig final {
  public:
   GhosttyConfig() = default;
 
-  // The files of the user and the command line. The overrides are options
-  // that win over them. Null on failure.
-  [[nodiscard]] static GhosttyConfig load(const QByteArray& overrides = {});
+  // The files of the user and the command line. Null on failure.
+  [[nodiscard]] static GhosttyConfig load(
+      const qhostty::DesktopConfig& desktop = {});
   // Only this file and its includes.
   [[nodiscard]] static GhosttyConfig loadFile(const QString& path);
   [[nodiscard]] static GhosttyConfig clone(ghostty_config_t config);

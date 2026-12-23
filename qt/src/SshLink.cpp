@@ -6,18 +6,23 @@
 
 namespace qhostty {
 
+bool SshLink::isValidHost(const QString& host) {
+  // A leading "-" would be an option of ssh.
+  static const QRegularExpression valid(
+      QStringLiteral(R"(\A[A-Za-z0-9:][A-Za-z0-9.:_-]*\z)"));
+  return valid.match(host).hasMatch();
+}
+
 std::optional<SshLink> SshLink::parse(const QString& link) {
   // A leading "-" would be an option of ssh.
   static const QRegularExpression validUser(
       QStringLiteral(R"(\A[A-Za-z0-9_][A-Za-z0-9._-]*\z)"));
-  static const QRegularExpression validHost(
-      QStringLiteral(R"(\A[A-Za-z0-9:][A-Za-z0-9.:_-]*\z)"));
 
   const QUrl url(link, QUrl::StrictMode);
   const QString user = url.userName();
   const QString host = url.host(QUrl::EncodeUnicode);
   if (!url.isValid() || url.scheme() != QStringLiteral("ssh") ||
-      !validHost.match(host).hasMatch() ||
+      !isValidHost(host) ||
       (!user.isEmpty() && !validUser.match(user).hasMatch())) {
     return std::nullopt;
   }

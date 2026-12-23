@@ -1,5 +1,6 @@
 #pragma once
 
+#include "FileLocation.h"
 #include "FramePresenter.h"
 #include "GhosttyConfig.h"
 #include "Notifications.h"
@@ -88,7 +89,7 @@ class TerminalWidget final : public QOpenGLWidget {
     return m_accessibleText;
   }
   // The local file or folder at a position, else the selected one.
-  [[nodiscard]] QString pathAt(const QPoint& position) const;
+  [[nodiscard]] qhostty::FileLocation fileAt(const QPoint& position) const;
 
  signals:
   void focused();

@@ -34,7 +34,7 @@ QDBusArgument& operator<<(QDBusArgument& argument, const RunnerAction& action);
 const QDBusArgument& operator>>(const QDBusArgument& argument,
                                 RunnerAction& action);
 
-// Finds open tabs and presets in KRunner, through org.kde.krunner1.
+// Finds open tabs, presets and SSH hosts in KRunner, through org.kde.krunner1.
 class KRunnerPlugin final : public QObject {
   Q_OBJECT
   Q_CLASSINFO("D-Bus Interface", "org.kde.krunner1")

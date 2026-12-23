@@ -243,8 +243,12 @@ std::optional<bool> TerminalWidget::handleAction(
       return true;
     case GHOSTTY_ACTION_OPEN_URL: {
       const auto& url = action.action.open_url;
-      return QDesktopServices::openUrl(
-          QUrl(QString::fromUtf8(url.url, static_cast<qsizetype>(url.len))));
+      const QString text =
+          QString::fromUtf8(url.url, static_cast<qsizetype>(url.len));
+      const qhostty::FileLocation file =
+          qhostty::localFile(text, m_workingDirectory);
+      return file.line > 0 ? qhostty::openFile(file)
+                           : QDesktopServices::openUrl(QUrl(text));
     }
     case GHOSTTY_ACTION_EXPORT_TERMINAL_IO: {
       const auto& data = action.action.export_terminal_io;
@@ -1196,7 +1200,7 @@ void TerminalWidget::alertOutput(Notifications::Event event,
   emit outputAlerted();
 }
 
-QString TerminalWidget::pathAt(const QPoint& position) const {
+qhostty::FileLocation TerminalWidget::fileAt(const QPoint& position) const {
   const std::optional<qhostty::CellGrid> cells =
       qhostty::CellGrid::of(m_surface, devicePixelRatioF());
   if (!cells || !rect().contains(position)) {
@@ -1205,16 +1209,16 @@ QString TerminalWidget::pathAt(const QPoint& position) const {
   const double column = (position.x() - cells->left) / cells->cellWidth;
   const double row = (position.y() - cells->top) / cells->cellHeight;
   if (column >= 0 && column < cells->columns && row >= 0) {
-    const QString path = qhostty::localPathAt(
+    const qhostty::FileLocation file = qhostty::localFileAt(
         qhostty::viewportText(m_surface),
         qhostty::viewportOffset(m_surface, static_cast<uint32_t>(column),
                                 static_cast<uint32_t>(row)),
         m_workingDirectory);
-    if (!path.isEmpty()) {
-      return path;
+    if (!file.path.isEmpty()) {
+      return file;
     }
   }
-  return qhostty::localPath(qhostty::selectionText(m_surface).trimmed(),
+  return qhostty::localFile(qhostty::selectionText(m_surface).trimmed(),
                             m_workingDirectory);
 }
 
