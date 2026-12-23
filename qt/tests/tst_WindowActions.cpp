@@ -94,6 +94,7 @@ class WindowActionsTest final : public QObject {
   void endsZoomOnNavigation();
   void keepsZoomOnNavigationWhenConfigured();
   void colorsTabs();
+  void handlesTabBarClicks();
   void stylesTabBar();
   void colorsTabsWithOutputAlerts();
   void routesTerminalStateActions();
@@ -950,6 +951,37 @@ void WindowActionsTest::stylesTabBar() {
   QCOMPARE(tabBar->palette().color(QPalette::Window),
            window.palette().color(QPalette::Window));
   QCOMPARE(tabBar->font().family(), window.font().family());
+}
+
+void WindowActionsTest::handlesTabBarClicks() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  ghostty_config_t config = configFromText("gtk-wide-tabs = false\n");
+  MainWindow window(&ghostty);
+  window.applyConfig(config);
+  ghostty_config_free(config);
+  window.addTab();
+  window.addTab();
+  auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
+  QCOMPARE(tabBar->count(), 3);
+
+  // Press on one tab and release on another: nothing.
+  QTest::mousePress(tabBar, Qt::MiddleButton, {}, tabBar->tabRect(0).center());
+  QTest::mouseRelease(tabBar, Qt::MiddleButton, {},
+                      tabBar->tabRect(1).center());
+  QCOMPARE(tabBar->count(), 3);
+  QTest::mouseClick(tabBar, Qt::MiddleButton, {}, tabBar->tabRect(1).center());
+  QCOMPARE(tabBar->count(), 2);
+
+  // Without a surface, closing a tab asks nothing.
+  window.show();
+  if (window.currentTab()->activeTerminal()->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  const QPoint empty(tabBar->width() - 5, tabBar->height() / 2);
+  QVERIFY(tabBar->tabAt(empty) < 0);
+  QTest::mouseDClick(tabBar, Qt::LeftButton, {}, empty);
+  QCOMPARE(tabBar->count(), 3);
 }
 
 int main(int argc, char** argv) {
