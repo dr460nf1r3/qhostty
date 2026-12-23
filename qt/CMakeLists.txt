@@ -47,6 +47,11 @@ qt_add_library(qhostty_frontend STATIC
   src/CgroupScope.cpp
   src/CgroupScope.h
   src/ClipboardPreview.cpp
+  src/CloseQuestion.cpp
+  src/CloseQuestion.h
+  src/ConfigErrorDialog.cpp
+  src/ConfigErrorDialog.h
+  src/ConfigReader.h
   src/ClipboardPreview.h
   src/CommandPalette.cpp
   src/CommandPalette.h
@@ -65,6 +70,8 @@ qt_add_library(qhostty_frontend STATIC
   src/FramePresenter.h
   src/GhosttyApp.cpp
   src/GhosttyApp.h
+  src/GhosttyConfig.cpp
+  src/GhosttyConfig.h
   src/GlobalMenu.cpp
   src/GlobalMenu.h
   src/GlobalShortcuts.cpp
@@ -79,6 +86,8 @@ qt_add_library(qhostty_frontend STATIC
   src/KeyEventTranslation.h
   src/KRunnerPlugin.cpp
   src/KRunnerPlugin.h
+  src/LaunchRequest.cpp
+  src/LaunchRequest.h
   src/LauncherProgress.cpp
   src/LauncherProgress.h
   src/MainWindow.cpp
@@ -96,6 +105,12 @@ qt_add_library(qhostty_frontend STATIC
   src/Presets.h
   src/QuickTerminal.cpp
   src/QuickTerminal.h
+  src/QuitTimer.cpp
+  src/QuitTimer.h
+  src/RecentTabSwitcher.cpp
+  src/RecentTabSwitcher.h
+  src/SessionManager.cpp
+  src/SessionManager.h
   src/SessionStore.cpp
   src/SessionStore.h
   src/SingleInstance.cpp
@@ -108,6 +123,8 @@ qt_add_library(qhostty_frontend STATIC
   src/SshLink.h
   src/SystemdIntegration.cpp
   src/SystemdIntegration.h
+  src/TabBar.cpp
+  src/TabBar.h
   src/TabColors.cpp
   src/TabColors.h
   src/TabOverview.cpp
@@ -122,6 +139,8 @@ qt_add_library(qhostty_frontend STATIC
   src/TerminalText.h
   src/TerminalWidget.cpp
   src/TerminalWidget.h
+  src/Toast.cpp
+  src/Toast.h
   src/WebShortcuts.cpp
   src/WebShortcuts.h
   src/settings/ConfigFile.cpp

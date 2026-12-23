@@ -1,0 +1,155 @@
+#include "TabBar.h"
+
+#include "ConfigReader.h"
+
+#include <QEvent>
+#include <QFont>
+#include <QMouseEvent>
+#include <QPalette>
+
+#include <cstdlib>
+#include <utility>
+
+TabBar::TabBar(QWidget* parent) : QTabBar(parent) {
+  setObjectName(QStringLiteral("qhostty-tabs"));
+  setDocumentMode(true);
+  setMovable(true);
+  setTabsClosable(true);
+  setElideMode(Qt::ElideRight);
+  setContextMenuPolicy(Qt::CustomContextMenu);
+  setAutoFillBackground(true);
+}
+
+void TabBar::applyConfig(ghostty_config_t config, bool useTerminalColors) {
+  const QByteArrayView visibility =
+      qhostty::configText(config, "window-show-tab-bar");
+  m_visibility = visibility == "always"  ? Visibility::Always
+                 : visibility == "never" ? Visibility::Never
+                                         : Visibility::Auto;
+  updateVisibility();
+
+  setExpanding(
+      qhostty::configValue<bool>(config, "gtk-wide-tabs").value_or(true));
+  setShape(qhostty::configText(config, "gtk-tabs-location") == "bottom"
+               ? RoundedSouth
+               : RoundedNorth);
+  m_closeFocusLeft =
+      qhostty::configText(config, "window-close-tab-focus") == "left";
+  updateCloseFocus();
+
+  QFont tabFont;
+  const QByteArrayView family =
+      qhostty::configText(config, "window-title-font-family");
+  if (!family.isEmpty()) {
+    tabFont.setFamily(QString::fromUtf8(family));
+  }
+  setFont(tabFont);
+  applyColors(config, useTerminalColors);
+}
+
+void TabBar::applyColors(ghostty_config_t config, bool useTerminalColors) {
+  if (!useTerminalColors ||
+      qhostty::configText(config, "window-theme") != "ghostty") {
+    setPalette(QPalette());
+    return;
+  }
+  constexpr int lighter = 150;
+  constexpr int darker = 150;
+  constexpr int slightlyDarker = 120;
+  const auto color = [config](const char* titlebar, const char* terminal) {
+    return qhostty::configColor(config, titlebar)
+        .value_or(qhostty::configColor(config, terminal).value_or(QColor()));
+  };
+  const QColor background = color("window-titlebar-background", "background");
+  const QColor foreground = color("window-titlebar-foreground", "foreground");
+  setPalette(QPalette(foreground, background, background.lighter(lighter),
+                      background.darker(darker),
+                      background.darker(slightlyDarker), foreground,
+                      background));
+}
+
+void TabBar::setTabColor(int index, qhostty::TabColorRole role, bool alert) {
+  setTabIcon(index, qhostty::tabColorIcon(role));
+  setTabTextColor(index, alert ? qhostty::tabAlertColor() : QColor());
+}
+
+void TabBar::changeEvent(QEvent* event) {
+  QTabBar::changeEvent(event);
+  if (event->type() == QEvent::LayoutDirectionChange) {
+    updateCloseFocus();
+  }
+}
+
+void TabBar::mousePressEvent(QMouseEvent* event) {
+  m_dragStart = event->position().toPoint();
+  const int index = tabAt(m_dragStart);
+  if (event->button() == Qt::MiddleButton) {
+    m_middleClicked = index;
+  }
+  m_dragIndex = event->button() == Qt::LeftButton ? index : -1;
+  QTabBar::mousePressEvent(event);
+}
+
+void TabBar::mouseMoveEvent(QMouseEvent* event) {
+  // Moving along the bar reorders tabs. Moving away from it starts a drag to
+  // another window or to a new window.
+  const int distance =
+      std::abs(event->position().toPoint().y() - m_dragStart.y());
+  if (m_dragIndex < 0 || !event->buttons().testFlag(Qt::LeftButton) ||
+      distance <= height()) {
+    QTabBar::mouseMoveEvent(event);
+    return;
+  }
+  const int index = std::exchange(m_dragIndex, -1);
+  // End the reorder drag of QTabBar first.
+  QMouseEvent release(QEvent::MouseButtonRelease, event->position(),
+                      event->globalPosition(), Qt::LeftButton, Qt::NoButton,
+                      event->modifiers());
+  QTabBar::mouseReleaseEvent(&release);
+  // The drag can delete this bar.
+  emit tabDraggedOut(index);
+}
+
+void TabBar::mouseReleaseEvent(QMouseEvent* event) {
+  m_dragIndex = -1;
+  if (event->button() == Qt::MiddleButton) {
+    const int index = std::exchange(m_middleClicked, -1);
+    if (index >= 0 && index == tabAt(event->position().toPoint())) {
+      emit tabCloseRequested(index);
+      return;
+    }
+  }
+  QTabBar::mouseReleaseEvent(event);
+}
+
+void TabBar::mouseDoubleClickEvent(QMouseEvent* event) {
+  if (event->button() == Qt::LeftButton &&
+      tabAt(event->position().toPoint()) < 0) {
+    emit newTabRequested();
+    return;
+  }
+  QTabBar::mouseDoubleClickEvent(event);
+}
+
+void TabBar::tabInserted(int index) {
+  QTabBar::tabInserted(index);
+  updateVisibility();
+}
+
+void TabBar::tabRemoved(int index) {
+  QTabBar::tabRemoved(index);
+  updateVisibility();
+}
+
+void TabBar::updateCloseFocus() {
+  // QTabBar counts left and right by index. In a right-to-left layout the
+  // bar is mirrored, so swap them to follow the bar as shown.
+  const bool left =
+      m_closeFocusLeft != (layoutDirection() == Qt::RightToLeft);
+  setSelectionBehaviorOnRemove(left ? SelectLeftTab : SelectRightTab);
+}
+
+void TabBar::updateVisibility() {
+  setVisible(m_visibility == Visibility::Always ||
+             (m_visibility == Visibility::Auto && count() > 1));
+}

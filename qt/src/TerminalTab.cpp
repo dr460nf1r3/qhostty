@@ -1,5 +1,7 @@
 #include "TerminalTab.h"
 
+#include "CloseQuestion.h"
+#include "ConfigReader.h"
 #include "DragMime.h"
 #include "GhosttyApp.h"
 #include "SplitAlgorithms.h"
@@ -9,13 +11,16 @@
 #include <QDrag>
 #include <QFileInfo>
 #include <QJsonArray>
-#include <QMessageBox>
 #include <QMimeData>
 #include <QPointer>
 #include <QSplitter>
 
 #include <algorithm>
-#include <cstring>
+#include <memory>
+
+namespace {
+constexpr int maximumPreviewWidth = 240;
+}  // namespace
 
 TerminalTab::TerminalTab(GhosttyApp* app,
                          QWidget* parent,
@@ -68,6 +73,16 @@ QSplitter* newSplitter(Qt::Orientation orientation) {
   splitter->setChildrenCollapsible(false);
   splitter->setHandleWidth(1);
   return splitter;
+}
+
+void collectTerminals(QWidget* widget, QList<TerminalWidget*>& terminals) {
+  if (auto* terminal = qobject_cast<TerminalWidget*>(widget)) {
+    terminals.append(terminal);
+  } else if (auto* splitter = qobject_cast<QSplitter*>(widget)) {
+    for (int index = 0; index < splitter->count(); ++index) {
+      collectTerminals(splitter->widget(index), terminals);
+    }
+  }
 }
 
 QJsonObject saveContent(const QWidget* widget, const TerminalWidget* active) {
@@ -135,7 +150,7 @@ QWidget* restoreContent(GhosttyApp* app,
 QJsonObject TerminalTab::saveState() const {
   return {{contentKey, saveContent(m_layout->itemAt(0)->widget(), m_active)},
           {titleKey, m_titleOverride},
-          {colorKey, m_colorRole}};
+          {colorKey, qhostty::tabColorId(m_colorRole)}};
 }
 
 TerminalTab* TerminalTab::restore(GhosttyApp* app,
@@ -147,12 +162,18 @@ TerminalTab* TerminalTab::restore(GhosttyApp* app,
       restoreContent(app, state.value(contentKey).toObject(), active));
   tab->setActive(active);
   tab->m_titleOverride = state.value(titleKey).toString();
-  tab->m_colorRole = state.value(colorKey).toString();
+  tab->m_colorRole =
+      qhostty::tabColorRoleFromId(state.value(colorKey).toString());
   return tab;
 }
 
 QList<TerminalWidget*> TerminalTab::terminals() const {
-  return findChildren<TerminalWidget*>(Qt::FindChildrenRecursively);
+  QList<TerminalWidget*> result;
+  // The layout is empty after the last terminal moved to another tab.
+  if (const QLayoutItem* content = m_layout->itemAt(0)) {
+    collectTerminals(content->widget(), result);
+  }
+  return result;
 }
 
 QString TerminalTab::title() const {
@@ -178,7 +199,7 @@ void TerminalTab::setTitleOverride(const QString& title) {
   emit titleChanged(this->title());
 }
 
-void TerminalTab::setColorRole(const QString& role) {
+void TerminalTab::setColorRole(qhostty::TabColorRole role) {
   if (m_colorRole != role) {
     m_colorRole = role;
     emit colorRoleChanged(role);
@@ -216,8 +237,6 @@ TerminalWidget* TerminalTab::newSplit(
   auto* terminal = new TerminalWidget(m_app, nullptr, &config);
   source->freeInheritedConfig(config);
   connectTerminal(terminal);
-  // A new split changes the layout, which ends the zoom as in Ghostty.
-  m_zoomed = false;
   placeTerminal(terminal, source, direction);
 
   setActive(terminal);
@@ -234,6 +253,9 @@ void TerminalTab::placeTerminal(TerminalWidget* terminal,
                       direction == GHOSTTY_SPLIT_DIRECTION_UP;
   const Qt::Orientation orientation =
       horizontal ? Qt::Horizontal : Qt::Vertical;
+  // A new split changes the layout, which ends the zoom as in Ghostty. Hidden
+  // splits have no size, so show them first.
+  endZoom();
   // The new terminal gets half of the space of the target terminal.
   const int available = horizontal ? target->width() : target->height();
 
@@ -249,14 +271,7 @@ void TerminalTab::placeTerminal(TerminalWidget* terminal,
     parentSplitter->setSizes(sizes);
   } else {
     QSplitter* splitter = newSplitter(orientation);
-    if (auto* parentSplitter =
-            qobject_cast<QSplitter*>(target->parentWidget())) {
-      const int targetIndex = parentSplitter->indexOf(target);
-      parentSplitter->replaceWidget(targetIndex, splitter);
-    } else {
-      m_layout->replaceWidget(target, splitter);
-    }
-
+    replaceContent(target, splitter);
     if (before) {
       splitter->addWidget(terminal);
       splitter->addWidget(target);
@@ -272,33 +287,18 @@ void TerminalTab::placeTerminal(TerminalWidget* terminal,
   updateSplitState();
 }
 
-bool TerminalTab::closeSurface(TerminalWidget* surface) {
-  if (surface == nullptr) {
-    return false;
-  }
-
-  const QList<TerminalWidget*> all = terminals();
-  if (all.size() <= 1) {
+void TerminalTab::closeSurface(TerminalWidget* surface) {
+  if (terminals().size() <= 1) {
     emit closeRequested(this);
-    return true;
+    return;
   }
 
-  auto* splitter = qobject_cast<QSplitter*>(surface->parentWidget());
-  // Closing a split changes the layout, which ends the zoom.
-  m_zoomed = false;
-  surface->setParent(nullptr);
+  const bool wasActive = surface == m_active;
+  releaseTerminal(surface);
   surface->deleteLater();
-  if (splitter != nullptr) {
-    collapseSplitter(splitter);
-  }
-
-  const QList<TerminalWidget*> remaining = terminals();
-  setActive(remaining.isEmpty() ? nullptr : remaining.constFirst());
-  updateSplitState();
-  if (m_active != nullptr) {
+  if (wasActive && m_active != nullptr) {
     m_active->setFocus(Qt::OtherFocusReason);
   }
-  return true;
 }
 
 std::optional<bool> TerminalTab::handleAction(TerminalWidget* source,
@@ -333,8 +333,13 @@ int TerminalTab::targetIndex(int value, int current, int count) {
     case GHOSTTY_GOTO_TAB_LAST:
       return count - 1;
     default:
-      return value <= 0 ? -1 : std::min(value, count) - 1;
+      return value <= 0 ? -1 : (std::min)(value, count) - 1;
   }
+}
+
+int TerminalTab::movedIndex(int index, int amount, int count) {
+  const int moved = (index + amount) % count;
+  return moved < 0 ? moved + count : moved;
 }
 
 TerminalTab* TerminalTab::tabOf(const QWidget* widget) {
@@ -384,15 +389,20 @@ void TerminalTab::releaseTerminal(TerminalWidget* terminal) {
 void TerminalTab::startDrag(TerminalWidget* terminal) {
   auto* mime = new QMimeData();
   qhostty::setDragPointer(*mime, qhostty::surfaceMimeType, terminal);
-  auto* drag = new QDrag(this);
+  // The tab can close during the drag, so it cannot own the drag.
+  auto* drag = new QDrag(m_app);
   drag->setMimeData(mime);
   const QPixmap preview = terminal->grab();
   if (!preview.isNull()) {
-    drag->setPixmap(preview.scaledToWidth(std::min(preview.width(), 240),
+    drag->setPixmap(preview.scaledToWidth((std::min)(preview.width(), maximumPreviewWidth),
                                           Qt::SmoothTransformation));
   }
 
+  const QPointer<TerminalTab> self = this;
   drag->exec(Qt::MoveAction);
+  if (self == nullptr) {
+    return;
+  }
   // The drop target took the last terminal. The window removes this tab
   // after the drag, because the drag still uses it.
   if (terminals().isEmpty()) {
@@ -436,10 +446,10 @@ bool TerminalTab::focusSplit(ghostty_action_goto_split_e direction) {
 void TerminalTab::keepZoomForNavigation() {
   // Navigation ends the zoom, unless split-preserve-zoom has navigation:
   // then the zoom moves to the new split.
-  uint32_t preserve = 0;
-  ghostty_config_get(m_app->config(), &preserve, "split-preserve-zoom",
-                     std::strlen("split-preserve-zoom"));
-  if ((preserve & 1U) == 0) {
+  constexpr unsigned navigation = 1U << 0U;
+  const auto preserve =
+      qhostty::configValue<unsigned>(m_app->config(), "split-preserve-zoom");
+  if ((preserve.value_or(0) & navigation) == 0) {
     m_zoomed = false;
   }
 }
@@ -466,9 +476,7 @@ bool TerminalTab::resizeSplit(const ghostty_action_resize_split_s& resize) {
 
   QList<int> sizes = splitter->sizes();
   const int index = splitter->indexOf(child);
-  const bool positive = resize.direction == GHOSTTY_RESIZE_SPLIT_RIGHT ||
-                        resize.direction == GHOSTTY_RESIZE_SPLIT_DOWN;
-  if (!qhostty::resizeAdjacent(sizes, index, positive, resize.amount)) {
+  if (!qhostty::resizeAdjacent(sizes, index, resize.direction, resize.amount)) {
     return false;
   }
   splitter->setSizes(sizes);
@@ -478,7 +486,7 @@ bool TerminalTab::resizeSplit(const ghostty_action_resize_split_s& resize) {
 void TerminalTab::equalizeSplits() {
   for (QSplitter* splitter :
        findChildren<QSplitter*>(Qt::FindChildrenRecursively)) {
-    equalizeSplitter(splitter);
+    splitter->setSizes(QList<int>(splitter->count(), 1));
   }
 }
 
@@ -491,23 +499,34 @@ void TerminalTab::toggleZoom() {
   updateZoomVisibility();
 }
 
-bool TerminalTab::canClose() const {
-  for (TerminalWidget* terminal : terminals()) {
-    if (terminal->surface() != nullptr &&
-        ghostty_surface_needs_confirm_quit(terminal->surface())) {
-      const auto answer = QMessageBox::question(
-          const_cast<TerminalTab*>(this), tr("Close tab?"),
-          tr("One or more processes are still running in this tab."),
-          QMessageBox::Close | QMessageBox::Cancel, QMessageBox::Cancel);
-      return answer == QMessageBox::Close;
-    }
+void TerminalTab::endZoom() {
+  if (!m_zoomed) {
+    return;
   }
-  return true;
+  m_zoomed = false;
+  updateZoomVisibility();
+  // Gives the shown splits their sizes now, not with the next event.
+  for (QSplitter* splitter : findChildren<QSplitter*>()) {
+    splitter->refresh();
+  }
+}
+
+bool TerminalTab::canClose() {
+  const QList<TerminalWidget*> all = terminals();
+  const bool running = std::any_of(
+      all.cbegin(), all.cend(), [](const TerminalWidget* terminal) {
+        return terminal->surface() != nullptr &&
+               ghostty_surface_needs_confirm_quit(terminal->surface());
+      });
+  return !running ||
+         qhostty::confirmClose(
+             this, tr("Close tab?"),
+             tr("One or more processes are still running in this tab."));
 }
 
 void TerminalTab::connectTerminal(TerminalWidget* terminal) {
   connect(terminal, &TerminalWidget::focused, this,
-          [this, terminal]() { setActive(terminal); });
+          [this, terminal] { setActive(terminal); });
   connect(terminal, &TerminalWidget::titleChanged, this,
           [this, terminal](const QString&) {
             if (terminal == m_active && m_titleOverride.isEmpty()) {
@@ -515,8 +534,8 @@ void TerminalTab::connectTerminal(TerminalWidget* terminal) {
             }
           });
   connect(terminal, &TerminalWidget::bellChanged, this,
-          [this]() { emit titleChanged(title()); });
-  connect(terminal, &TerminalWidget::outputAlerted, this, [this]() {
+          [this] { emit titleChanged(title()); });
+  connect(terminal, &TerminalWidget::outputAlerted, this, [this] {
     // Only a background tab: the user sees the others.
     if (!isVisible()) {
       setOutputAlert(true);
@@ -529,7 +548,7 @@ void TerminalTab::connectTerminal(TerminalWidget* terminal) {
   connect(terminal, &TerminalWidget::configChanged, this,
           &TerminalTab::configChanged);
   connect(terminal, &TerminalWidget::newTabRequested, this,
-          [this, terminal]() { emit newTabRequested(terminal); });
+          [this, terminal] { emit newTabRequested(terminal); });
   connect(terminal, &TerminalWidget::workingDirectoryChanged, this,
           [this, terminal](const QString& directory) {
             if (terminal == m_active) {
@@ -537,7 +556,7 @@ void TerminalTab::connectTerminal(TerminalWidget* terminal) {
             }
           });
   connect(terminal, &TerminalWidget::dragRequested, this,
-          [this, terminal]() { startDrag(terminal); });
+          [this, terminal] { startDrag(terminal); });
 }
 
 void TerminalTab::setActive(TerminalWidget* terminal) {
@@ -561,15 +580,10 @@ void TerminalTab::updateSplitState() {
 }
 
 void TerminalTab::applyConfig(ghostty_config_t config) {
-  ghostty_config_color_s color{};
-  if (config != nullptr &&
-      ghostty_config_get(config, &color, "split-divider-color",
-                         std::strlen("split-divider-color"))) {
-    setStyleSheet(QStringLiteral("QSplitter::handle { background: rgb(%1, %2, "
-                                 "%3); }")
-                      .arg(color.r)
-                      .arg(color.g)
-                      .arg(color.b));
+  if (const std::optional<QColor> color =
+          qhostty::configColor(config, "split-divider-color")) {
+    setStyleSheet(QStringLiteral("QSplitter::handle { background: %1; }")
+                      .arg(color->name()));
   } else {
     setStyleSheet(QString());
   }
@@ -582,19 +596,17 @@ void TerminalTab::collapseSplitter(QSplitter* splitter) {
 
   QWidget* remaining = splitter->widget(0);
   remaining->setParent(nullptr);
-  if (auto* parentSplitter =
-          qobject_cast<QSplitter*>(splitter->parentWidget())) {
-    const int index = parentSplitter->indexOf(splitter);
-    parentSplitter->replaceWidget(index, remaining);
-  } else {
-    m_layout->replaceWidget(splitter, remaining);
-  }
+  replaceContent(splitter, remaining);
   splitter->deleteLater();
 }
 
-void TerminalTab::equalizeSplitter(QSplitter* splitter) {
-  if (splitter != nullptr && splitter->count() > 0) {
-    splitter->setSizes(QList<int>(splitter->count(), 1));
+void TerminalTab::replaceContent(QWidget* current, QWidget* replacement) {
+  if (auto* splitter = qobject_cast<QSplitter*>(current->parentWidget())) {
+    splitter->replaceWidget(splitter->indexOf(current), replacement);
+  } else {
+    // The caller owns the old item.
+    const std::unique_ptr<QLayoutItem> item(
+        m_layout->replaceWidget(current, replacement));
   }
 }
 

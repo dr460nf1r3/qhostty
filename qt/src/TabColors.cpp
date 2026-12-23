@@ -2,7 +2,12 @@
 
 #include <QCoreApplication>
 #include <QGuiApplication>
+#include <QPainter>
 #include <QPalette>
+#include <QPixmap>
+
+#include <algorithm>
+#include <array>
 
 #if defined(QHOSTTY_HAS_KCOLORSCHEME)
 #include <KColorScheme>
@@ -11,81 +16,131 @@
 namespace qhostty {
 namespace {
 
-QString label(const char* text) {
-  return QCoreApplication::translate("TabColors", text);
+struct RoleName {
+  TabColorRole role;
+  const char* id;
+  const char* label;
+};
+
+constexpr std::array roleNames = {
+    RoleName{TabColorRole::Accent, "accent",
+             QT_TRANSLATE_NOOP("TabColors", "Accent")},
+    RoleName{TabColorRole::Positive, "positive",
+             QT_TRANSLATE_NOOP("TabColors", "Positive")},
+    RoleName{TabColorRole::Neutral, "neutral",
+             QT_TRANSLATE_NOOP("TabColors", "Neutral")},
+    RoleName{TabColorRole::Negative, "negative",
+             QT_TRANSLATE_NOOP("TabColors", "Negative")},
+    RoleName{TabColorRole::Active, "active",
+             QT_TRANSLATE_NOOP("TabColors", "Active")},
+    RoleName{TabColorRole::Link, "link",
+             QT_TRANSLATE_NOOP("TabColors", "Link")},
+    RoleName{TabColorRole::Visited, "visited",
+             QT_TRANSLATE_NOOP("TabColors", "Visited")},
+};
+
+const RoleName* nameOf(TabColorRole role) {
+  const auto* found = std::find_if(
+      roleNames.cbegin(), roleNames.cend(),
+      [role](const RoleName& name) { return name.role == role; });
+  return found == roleNames.cend() ? nullptr : found;
 }
 
 }  // namespace
 
 QList<TabColorRole> tabColorRoles() {
-  QList<TabColorRole> roles{
-      {QStringLiteral("accent"), label(QT_TRANSLATE_NOOP("TabColors", "Accent"))},
-  };
-#if defined(QHOSTTY_HAS_KCOLORSCHEME)
-  roles += {
-      {QStringLiteral("positive"),
-       label(QT_TRANSLATE_NOOP("TabColors", "Positive"))},
-      {QStringLiteral("neutral"),
-       label(QT_TRANSLATE_NOOP("TabColors", "Neutral"))},
-      {QStringLiteral("negative"),
-       label(QT_TRANSLATE_NOOP("TabColors", "Negative"))},
-      {QStringLiteral("active"),
-       label(QT_TRANSLATE_NOOP("TabColors", "Active"))},
-  };
-#endif
-  roles += {
-      {QStringLiteral("link"), label(QT_TRANSLATE_NOOP("TabColors", "Link"))},
-      {QStringLiteral("visited"),
-       label(QT_TRANSLATE_NOOP("TabColors", "Visited"))},
-  };
+  QList<TabColorRole> roles;
+  for (const RoleName& name : roleNames) {
+    if (tabColor(name.role).isValid()) {
+      roles.append(name.role);
+    }
+  }
   return roles;
 }
 
-QColor tabColor(const QString& id) {
+QString tabColorLabel(TabColorRole role) {
+  const RoleName* name = nameOf(role);
+  return name == nullptr
+             ? QString()
+             : QCoreApplication::translate("TabColors", name->label);
+}
+
+QString tabColorId(TabColorRole role) {
+  const RoleName* name = nameOf(role);
+  return name == nullptr ? QString() : QString::fromLatin1(name->id);
+}
+
+TabColorRole tabColorRoleFromId(const QString& id) {
+  const auto* found = std::find_if(
+      roleNames.cbegin(), roleNames.cend(),
+      [&id](const RoleName& name) { return id == QLatin1StringView(name.id); });
+  return found == roleNames.cend() ? TabColorRole::None : found->role;
+}
+
+QColor tabColor(TabColorRole role) {
   const QPalette palette = QGuiApplication::palette();
 #if defined(QHOSTTY_HAS_KCOLORSCHEME)
   const KColorScheme scheme(QPalette::Active, KColorScheme::Window);
-  if (id == QStringLiteral("positive")) {
-    return scheme.foreground(KColorScheme::PositiveText).color();
-  }
-  if (id == QStringLiteral("neutral")) {
-    return scheme.foreground(KColorScheme::NeutralText).color();
-  }
-  if (id == QStringLiteral("negative")) {
-    return scheme.foreground(KColorScheme::NegativeText).color();
-  }
-  if (id == QStringLiteral("active")) {
-    return scheme.foreground(KColorScheme::ActiveText).color();
-  }
-  if (id == QStringLiteral("link")) {
-    return scheme.foreground(KColorScheme::LinkText).color();
-  }
-  if (id == QStringLiteral("visited")) {
-    return scheme.foreground(KColorScheme::VisitedText).color();
-  }
 #endif
-  if (id == QStringLiteral("accent")) {
+  switch (role) {
+    case TabColorRole::None:
+      return {};
+    case TabColorRole::Accent:
 #if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
-    return palette.color(QPalette::Accent);
+      return palette.color(QPalette::Accent);
 #else
-    return palette.color(QPalette::Highlight);
+      return palette.color(QPalette::Highlight);
+#endif
+#if defined(QHOSTTY_HAS_KCOLORSCHEME)
+    case TabColorRole::Positive:
+      return scheme.foreground(KColorScheme::PositiveText).color();
+    case TabColorRole::Neutral:
+      return scheme.foreground(KColorScheme::NeutralText).color();
+    case TabColorRole::Negative:
+      return scheme.foreground(KColorScheme::NegativeText).color();
+    case TabColorRole::Active:
+      return scheme.foreground(KColorScheme::ActiveText).color();
+    case TabColorRole::Link:
+      return scheme.foreground(KColorScheme::LinkText).color();
+    case TabColorRole::Visited:
+      return scheme.foreground(KColorScheme::VisitedText).color();
+#else
+    case TabColorRole::Link:
+      return palette.color(QPalette::Link);
+    case TabColorRole::Visited:
+      return palette.color(QPalette::LinkVisited);
+    // QPalette has no such colors.
+    case TabColorRole::Positive:
+    case TabColorRole::Neutral:
+    case TabColorRole::Negative:
+    case TabColorRole::Active:
+      return {};
 #endif
   }
-  if (id == QStringLiteral("link")) {
-    return palette.color(QPalette::Link);
+  Q_UNREACHABLE_RETURN(QColor());
+}
+
+QIcon tabColorIcon(TabColorRole role) {
+  const QColor color = tabColor(role);
+  if (!color.isValid()) {
+    return {};
   }
-  if (id == QStringLiteral("visited")) {
-    return palette.color(QPalette::LinkVisited);
-  }
-  return {};
+  constexpr int size = 16;
+  constexpr int margin = 2;
+  QPixmap pixmap(size, size);
+  pixmap.fill(Qt::transparent);
+  QPainter painter(&pixmap);
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(color);
+  painter.drawEllipse(
+      pixmap.rect().adjusted(margin, margin, -margin, -margin));
+  return QIcon(pixmap);
 }
 
 QColor tabAlertColor() {
-#if defined(QHOSTTY_HAS_KCOLORSCHEME)
-  return tabColor(QStringLiteral("active"));
-#else
-  return tabColor(QStringLiteral("accent"));
-#endif
+  const QColor active = tabColor(TabColorRole::Active);
+  return active.isValid() ? active : tabColor(TabColorRole::Accent);
 }
 
 }  // namespace qhostty

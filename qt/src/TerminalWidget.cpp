@@ -2,6 +2,7 @@
 
 #include "ClipboardPreview.h"
 #include "DragMime.h"
+#include "CloseQuestion.h"
 #include "DropText.h"
 #include "EmbeddedTabs.h"
 #include "GhosttyApp.h"
@@ -656,11 +657,10 @@ void TerminalWidget::writeClipboard(ghostty_clipboard_e location,
 void TerminalWidget::requestClose(bool processAlive) {
   if (processAlive && m_surface != nullptr &&
       ghostty_surface_needs_confirm_quit(m_surface)) {
-    const auto answer = QMessageBox::question(
+    const bool confirmed = qhostty::confirmClose(
         this, tr("Close terminal?"),
-        tr("A process is still running in this terminal."),
-        QMessageBox::Close | QMessageBox::Cancel, QMessageBox::Cancel);
-    if (answer != QMessageBox::Close) {
+        tr("A process is still running in this terminal."));
+    if (!confirmed) {
       return;
     }
   }
@@ -703,18 +703,15 @@ std::optional<bool> TerminalWidget::handleAction(
       }
       return true;
     }
-    case GHOSTTY_ACTION_INITIAL_SIZE: {
-      if (window() != nullptr &&
-          m_config.context == GHOSTTY_SURFACE_CONTEXT_WINDOW &&
-          !window()->property("qhosttyInitialSizeApplied").toBool()) {
-        const QSize size(static_cast<int>(action.action.initial_size.width),
-                         static_cast<int>(action.action.initial_size.height));
-        window()->setProperty("qhosttyInitialSizeApplied", true);
-        window()->setProperty("qhosttyDefaultSize", size);
-        window()->resize(size);
+    case GHOSTTY_ACTION_INITIAL_SIZE:
+      if (auto* owner = qobject_cast<MainWindow*>(window());
+          owner != nullptr &&
+          m_config.context == GHOSTTY_SURFACE_CONTEXT_WINDOW) {
+        owner->applyInitialSize(
+            {static_cast<int>(action.action.initial_size.width),
+             static_cast<int>(action.action.initial_size.height)});
       }
       return true;
-    }
     case GHOSTTY_ACTION_MOUSE_SHAPE:
       setMouseShape(action.action.mouse_shape);
       return true;

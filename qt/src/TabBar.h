@@ -1,0 +1,56 @@
+#pragma once
+
+#include "TabColors.h"
+
+#include <QPoint>
+#include <QTabBar>
+
+#include <ghostty_ext.h>
+
+#include <cstdint>
+
+// The tab bar of a window: its look from the configuration, and its mouse
+// actions. It does not know the terminals.
+class TabBar final : public QTabBar {
+  Q_OBJECT
+
+ public:
+  explicit TabBar(QWidget* parent = nullptr);
+
+  // useTerminalColors: false if another theme has priority over
+  // window-theme = ghostty.
+  void applyConfig(ghostty_config_t config, bool useTerminalColors);
+  [[nodiscard]] bool isAtBottom() const { return shape() == RoundedSouth; }
+  void setTabColor(int index, qhostty::TabColorRole role, bool alert);
+
+ signals:
+  // The mouse moved a tab away from the bar.
+  void tabDraggedOut(int index);
+  void newTabRequested();
+
+ protected:
+  void changeEvent(QEvent* event) override;
+  void mouseDoubleClickEvent(QMouseEvent* event) override;
+  void mouseMoveEvent(QMouseEvent* event) override;
+  void mousePressEvent(QMouseEvent* event) override;
+  void mouseReleaseEvent(QMouseEvent* event) override;
+  void tabInserted(int index) override;
+  void tabRemoved(int index) override;
+
+ private:
+  enum class Visibility : std::uint8_t {
+    Always,
+    Auto,
+    Never,
+  };
+
+  void applyColors(ghostty_config_t config, bool useTerminalColors);
+  void updateCloseFocus();
+  void updateVisibility();
+
+  Visibility m_visibility = Visibility::Auto;
+  bool m_closeFocusLeft = false;
+  QPoint m_dragStart;
+  int m_dragIndex = -1;
+  int m_middleClicked = -1;
+};
