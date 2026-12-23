@@ -512,6 +512,7 @@ MainWindow* GhosttyApp::activate(const QStringList& arguments,
       return nullptr;
     case LaunchRequest::Action::NewWindow:
     case LaunchRequest::Action::NewTab:
+    case LaunchRequest::Action::NewSplit:
       break;
   }
   const QByteArray directory = options.workingDirectory.toUtf8();
@@ -526,6 +527,18 @@ MainWindow* GhosttyApp::activate(const QStringList& arguments,
   config.initial_input = input.isEmpty() ? nullptr : input.constData();
   config.font_size = options.fontSize;
   config.wait_after_command = options.waitAfterCommand;
+
+  if (options.action == LaunchRequest::Action::NewSplit) {
+    TerminalWidget* source =
+        options.valid ? terminalForNewSplit(options.surfaceId) : nullptr;
+    TerminalTab* tab = TerminalTab::tabOf(source);
+    if (tab == nullptr) {
+      qWarning("There is no terminal for the new split");
+      return nullptr;
+    }
+    tab->newSplit(source, options.splitDirection, &config);
+    return MainWindow::ownerOf(tab);
+  }
 
   MainWindow* window = nullptr;
   if (options.action == LaunchRequest::Action::NewTab) {
@@ -551,6 +564,21 @@ MainWindow* GhosttyApp::windowForNewTab() const {
                m_activities->isInCurrentActivity(window);
       });
   return last == m_windows.crend() ? nullptr : *last;
+}
+
+TerminalWidget* GhosttyApp::terminalForNewSplit(quint64 surfaceId) const {
+  if (surfaceId == 0) {
+    const MainWindow* window = windowForNewTab();
+    const TerminalTab* tab = window == nullptr ? nullptr : window->currentTab();
+    return tab == nullptr ? nullptr : tab->activeTerminal();
+  }
+  const auto found = std::find_if(
+      m_surfaces.cbegin(), m_surfaces.cend(),
+      [surfaceId](const TerminalWidget* terminal) {
+        return terminal->surface() != nullptr &&
+               ghostty_surface_id(terminal->surface()) == surfaceId;
+      });
+  return found == m_surfaces.cend() ? nullptr : *found;
 }
 
 QDialog* GhosttyApp::openSshLink(const QString& link) {
