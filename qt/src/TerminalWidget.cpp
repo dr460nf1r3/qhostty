@@ -1079,12 +1079,16 @@ void TerminalWidget::wheelEvent(QWheelEvent* event) {
     return;
   }
 
-  const QPoint pixel = event->pixelDelta();
-  const bool precise = !pixel.isNull();
-  const QPointF delta =
-      precise ? QPointF(pixel) : QPointF(event->angleDelta()) / 120.0;
-  const ghostty_input_scroll_mods_t scrollMods = precise ? 1 : 0;
-  ghostty_surface_mouse_scroll(m_surface, delta.x(), delta.y(), scrollMods);
+  // On X11, the unit of pixelDelta depends on the driver.
+  static const bool x11 =
+      QGuiApplication::platformName() == QStringLiteral("xcb");
+  const GhosttyScroll scroll =
+      ghosttyScroll(x11 ? QPoint() : event->pixelDelta(), event->angleDelta(),
+                    devicePixelRatioF());
+  if (!scroll.delta.isNull()) {
+    ghostty_surface_mouse_scroll(m_surface, scroll.delta.x(), scroll.delta.y(),
+                                 scroll.precise ? 1 : 0);
+  }
   event->accept();
 }
 
@@ -1682,8 +1686,12 @@ void TerminalWidget::updateScrollbar(
   m_scrollBar->setRange(0, static_cast<int>(displayMaximum));
   m_scrollBar->setPageStep(pageStep);
   m_scrollBar->setValue(displayValue);
-  m_scrollBar->setVisible(m_scrollMaximum > 0);
-  layoutOverlays();
+  // The layout changes only when the scrollbar appears or disappears.
+  if (const bool visible = m_scrollMaximum > 0;
+      visible == m_scrollBar->isHidden()) {
+    m_scrollBar->setVisible(visible);
+    layoutOverlays();
+  }
 }
 
 void TerminalWidget::updateKeyState() {

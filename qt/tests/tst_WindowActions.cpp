@@ -94,6 +94,7 @@ class WindowActionsTest final : public QObject {
   void calculatesQuickTerminalGeometry();
   void enumeratesGlobalBindings();
   void mapsMouseCoordinates();
+  void scalesScrolling();
   void keepsTabAsTerminalInput();
   void controlsTabBarVisibility();
   void routesWindowActions();
@@ -348,6 +349,21 @@ void WindowActionsTest::mapsMouseCoordinates() {
   QCOMPARE(ghosttySurfaceMousePosition(logicalPosition, 1.0), logicalPosition);
   QCOMPARE(ghosttySurfaceMousePosition(logicalPosition, 1.5), logicalPosition);
   QCOMPARE(ghosttySurfaceMousePosition(logicalPosition, 2.0), logicalPosition);
+}
+
+void WindowActionsTest::scalesScrolling() {
+  // One wheel notch is one tick, and a touchpad has a pixel delta.
+  GhosttyScroll scroll = ghosttyScroll({}, {0, 120}, 1.0);
+  QVERIFY(!scroll.precise);
+  QCOMPARE(scroll.delta, QPointF(0, 1));
+  scroll = ghosttyScroll({}, {0, -60}, 2.0);
+  QCOMPARE(scroll.delta, QPointF(0, -1));
+
+  scroll = ghosttyScroll({1, -3}, {12, -36}, 1.0);
+  QVERIFY(scroll.precise);
+  QCOMPARE(scroll.delta, QPointF(10, -30));
+  scroll = ghosttyScroll({0, 2}, {0, 24}, 1.5);
+  QCOMPARE(scroll.delta, QPointF(0, 30));
 }
 
 void WindowActionsTest::enumeratesGlobalBindings() {
