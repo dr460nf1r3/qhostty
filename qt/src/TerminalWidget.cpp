@@ -1098,6 +1098,34 @@ void TerminalWidget::mouseReleaseEvent(QMouseEvent* event) {
   event->accept();
 }
 
+bool TerminalWidget::switchesTabsByScroll() const {
+  bool enabled = true;
+  ghostty_config_get(m_appliedConfig, &enabled, "gtk-horizontal-tab-scroll",
+                     std::strlen("gtk-horizontal-tab-scroll"));
+  return enabled;
+}
+
+void TerminalWidget::scrollTabs(QPoint delta) {
+  // The distance and the timeout are the same as in GTK Ghostty.
+  constexpr int distance = 120;
+  constexpr int timeoutMs = 500;
+  if (!m_tabScrollTime.isValid() || m_tabScrollTime.elapsed() > timeoutMs) {
+    m_tabScrollDelta = 0;
+  }
+  m_tabScrollTime.start();
+  // Ignore the sideways part of a vertical scroll.
+  if (std::abs(delta.x()) <= std::abs(delta.y())) {
+    return;
+  }
+  m_tabScrollDelta += delta.x();
+  if (std::abs(m_tabScrollDelta) >= distance) {
+    const bool next = m_tabScrollDelta > 0;
+    m_tabScrollDelta = 0;
+    runBindingAction(next ? QStringLiteral("next_tab")
+                          : QStringLiteral("previous_tab"));
+  }
+}
+
 void TerminalWidget::wheelEvent(QWheelEvent* event) {
   if (m_surface == nullptr) {
     return;
@@ -1122,9 +1150,15 @@ void TerminalWidget::wheelEvent(QWheelEvent* event) {
   // On X11, the unit of pixelDelta depends on the driver.
   static const bool x11 =
       QGuiApplication::platformName() == QStringLiteral("xcb");
+  QPoint pixelDelta = x11 ? QPoint() : event->pixelDelta();
+  QPoint angleDelta = event->angleDelta();
+  if (pixelDelta.x() != 0 && switchesTabsByScroll()) {
+    scrollTabs(pixelDelta);
+    pixelDelta.setX(0);
+    angleDelta.setX(0);
+  }
   const GhosttyScroll scroll =
-      ghosttyScroll(x11 ? QPoint() : event->pixelDelta(), event->angleDelta(),
-                    devicePixelRatioF());
+      ghosttyScroll(pixelDelta, angleDelta, devicePixelRatioF());
   if (!scroll.delta.isNull()) {
     ghostty_surface_mouse_scroll(m_surface, scroll.delta.x(), scroll.delta.y(),
                                  scroll.precise ? 1 : 0);

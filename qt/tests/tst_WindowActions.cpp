@@ -100,6 +100,7 @@ class WindowActionsTest final : public QObject {
   void enumeratesGlobalBindings();
   void mapsMouseCoordinates();
   void scalesScrolling();
+  void switchesTabsByHorizontalScroll();
   void zoomsWithCtrlWheel();
   void keepsTabAsTerminalInput();
   void controlsTabBarVisibility();
@@ -454,6 +455,36 @@ void WindowActionsTest::findsLocalPaths() {
   QVERIFY(at(QStringLiteral("a src"), QStringLiteral(" ")).isEmpty());
   QVERIFY(qhostty::localPathAt(QStringLiteral("src"), -1, root).isEmpty());
   QVERIFY(qhostty::localPath(QStringLiteral("src"), {}).isEmpty());
+}
+
+void WindowActionsTest::switchesTabsByHorizontalScroll() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  window.addTab();
+  window.addTab();
+  auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
+  if (window.currentTab()->activeTerminal()->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  if (QGuiApplication::platformName() == QStringLiteral("xcb")) {
+    QSKIP("X11 has no pixel distances");
+  }
+  const auto scroll = [&window](QPoint pixels) {
+    QWheelEvent event(QPointF(10, 10), QPointF(10, 10), pixels, pixels * 12,
+                      Qt::NoButton, Qt::NoModifier, Qt::ScrollUpdate, false);
+    QCoreApplication::sendEvent(window.currentTab()->activeTerminal(), &event);
+  };
+  tabBar->setCurrentIndex(1);
+  scroll({60, 0});
+  QCOMPARE(tabBar->currentIndex(), 1);
+  scroll({60, 0});
+  QCOMPARE(tabBar->currentIndex(), 2);
+  scroll({-130, 0});
+  QCOMPARE(tabBar->currentIndex(), 1);
+  scroll({-130, 200});
+  QCOMPARE(tabBar->currentIndex(), 1);
 }
 
 void WindowActionsTest::enumeratesGlobalBindings() {
