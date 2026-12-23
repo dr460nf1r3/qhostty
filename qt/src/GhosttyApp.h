@@ -11,6 +11,7 @@
 #include <ghostty_ext.h>
 
 class GlobalShortcuts;
+class LauncherProgress;
 class MainWindow;
 class Notifications;
 class QMediaPlayer;
@@ -61,6 +62,9 @@ class GhosttyApp final : public QObject {
                         const QString& body);
   [[nodiscard]] Notifications* notifications() const {
     return m_notifications;
+  }
+  [[nodiscard]] LauncherProgress* launcherProgress() const {
+    return m_launcherProgress;
   }
   void registerWindow(MainWindow* window);
   void unregisterWindow(MainWindow* window);
@@ -119,6 +123,7 @@ class GhosttyApp final : public QObject {
   QPointer<MainWindow> m_quickTerminal;
   QSet<TerminalWidget*> m_surfaces;
   Notifications* m_notifications;
+  LauncherProgress* m_launcherProgress;
   QPointer<qhostty::SettingsWindow> m_settings;
   std::atomic_bool m_tickQueued = false;
   bool m_backgroundOpaque = false;

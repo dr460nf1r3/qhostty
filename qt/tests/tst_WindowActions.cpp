@@ -5,6 +5,7 @@
 #include "GlobalShortcuts.h"
 #include "InputCoordinates.h"
 #include "InspectorWindow.h"
+#include "LauncherProgress.h"
 #include "MainWindow.h"
 #include "OpenWith.h"
 #include "QuickTerminal.h"
@@ -94,6 +95,7 @@ class WindowActionsTest final : public QObject {
   void endsZoomOnNavigation();
   void keepsZoomOnNavigationWhenConfigured();
   void colorsTabs();
+  void sumsLauncherProgress();
   void handlesTabBarClicks();
   void stylesTabBar();
   void colorsTabsWithOutputAlerts();
@@ -982,6 +984,20 @@ void WindowActionsTest::handlesTabBarClicks() {
   QVERIFY(tabBar->tabAt(empty) < 0);
   QTest::mouseDClick(tabBar, Qt::LeftButton, {}, empty);
   QCOMPARE(tabBar->count(), 3);
+}
+
+void WindowActionsTest::sumsLauncherProgress() {
+  LauncherProgress progress;
+  const int first = 0;
+  const int second = 0;
+  QVERIFY(!progress.total().has_value());
+  progress.set(&first, 20);
+  progress.set(&second, 60);
+  QCOMPARE(progress.total().value(), 0.4);
+  progress.set(&first, std::nullopt);
+  QCOMPARE(progress.total().value(), 0.6);
+  progress.set(&second, std::nullopt);
+  QVERIFY(!progress.total().has_value());
 }
 
 int main(int argc, char** argv) {
