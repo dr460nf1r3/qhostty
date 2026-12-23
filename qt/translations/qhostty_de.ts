@@ -2,10 +2,84 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="de">
 <context>
+    <name>ClipboardBridge</name>
+    <message>
+        <source>Cleared clipboard</source>
+        <translation type="unfinished">Zwischenablage geleert</translation>
+    </message>
+    <message>
+        <source>Copied to clipboard</source>
+        <translation type="unfinished">In die Zwischenablage kopiert</translation>
+    </message>
+    <message>
+        <source>Clipboard confirmation</source>
+        <translation type="unfinished">Zugriff auf die Zwischenablage</translation>
+    </message>
+    <message>
+        <source>Paste clipboard contents into the terminal?</source>
+        <translation type="unfinished">Inhalt der Zwischenablage in das Terminal einfügen?</translation>
+    </message>
+    <message>
+        <source>Allow the terminal to write to the clipboard?</source>
+        <translation type="unfinished">Dem Terminal erlauben, in die Zwischenablage zu schreiben?</translation>
+    </message>
+    <message>
+        <source>Allow the terminal to read the clipboard?</source>
+        <translation type="unfinished">Dem Terminal erlauben, die Zwischenablage zu lesen?</translation>
+    </message>
+    <message>
+        <source>Request from %1</source>
+        <translation type="unfinished">Anfrage von %1</translation>
+    </message>
+    <message>
+        <source>Remember for this session</source>
+        <translation type="unfinished">Für diese Sitzung merken</translation>
+    </message>
+</context>
+<context>
     <name>ClipboardPreview</name>
     <message>
         <source>Not shown: %1 more characters</source>
         <translation>Nicht angezeigt: %1 weitere Zeichen</translation>
+    </message>
+</context>
+<context>
+    <name>CommandNotification</name>
+    <message>
+        <source>%1 h</source>
+        <translation type="unfinished">%1 h</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation type="unfinished">%1 min</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation type="unfinished">%1 s</translation>
+    </message>
+    <message>
+        <source>%1 ms</source>
+        <translation type="unfinished">%1 ms</translation>
+    </message>
+    <message>
+        <source>Command Finished</source>
+        <translation type="unfinished">Befehl abgeschlossen</translation>
+    </message>
+    <message>
+        <source>Command Succeeded</source>
+        <translation type="unfinished">Befehl erfolgreich</translation>
+    </message>
+    <message>
+        <source>Command Failed</source>
+        <translation type="unfinished">Befehl fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Command took %1.</source>
+        <translation type="unfinished">Der Befehl dauerte %1.</translation>
+    </message>
+    <message>
+        <source>Command took %1 and exited with code %2.</source>
+        <translation type="unfinished">Der Befehl dauerte %1 und endete mit Code %2.</translation>
     </message>
 </context>
 <context>
@@ -233,6 +307,29 @@
     </message>
 </context>
 <context>
+    <name>Keys</name>
+    <message>
+        <source>Ctrl</source>
+        <translation type="unfinished">Strg</translation>
+    </message>
+    <message>
+        <source>Alt</source>
+        <translation type="unfinished">Alt</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation type="unfinished">Umschalt</translation>
+    </message>
+    <message>
+        <source>Meta</source>
+        <translation type="unfinished">Meta</translation>
+    </message>
+    <message>
+        <source>Key %1</source>
+        <translation type="unfinished">Taste %1</translation>
+    </message>
+</context>
+<context>
     <name>MainWindow</name>
     <message>
         <source>Detach Tab</source>
@@ -279,6 +376,33 @@
     <message>
         <source>Ghostty cannot start.</source>
         <translation>Ghostty kann nicht starten.</translation>
+    </message>
+</context>
+<context>
+    <name>SearchBar</name>
+    <message>
+        <source>Search</source>
+        <translation type="unfinished">Suchen</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation type="unfinished">Zurück</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation type="unfinished">Weiter</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation type="unfinished">Schließen</translation>
+    </message>
+    <message>
+        <source>%1/%2</source>
+        <translation type="unfinished">%1/%2</translation>
+    </message>
+    <message>
+        <source>–/%1</source>
+        <translation type="unfinished">–/%1</translation>
     </message>
 </context>
 <context>
@@ -374,6 +498,168 @@
     </message>
 </context>
 <context>
+    <name>TerminalContextMenu</name>
+    <message>
+        <source>Copy</source>
+        <translation type="unfinished">Kopieren</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation type="unfinished">Einfügen</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation type="unfinished">Leeren</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation type="unfinished">Zurücksetzen</translation>
+    </message>
+    <message>
+        <source>Notify on Next Command Finish</source>
+        <translation type="unfinished">Nach Befehlsende melden</translation>
+    </message>
+    <message>
+        <source>Monitor for Activity</source>
+        <translation type="unfinished">Auf Aktivität überwachen</translation>
+    </message>
+    <message>
+        <source>Monitor for Silence</source>
+        <translation type="unfinished">Auf Stille überwachen</translation>
+    </message>
+    <message>
+        <source>Keep Computer Awake During Commands</source>
+        <translation type="unfinished">Ruhezustand während Befehlen verhindern</translation>
+    </message>
+    <message>
+        <source>Split</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Change Title…</source>
+        <translation type="unfinished">Bereichtitel ändern…</translation>
+    </message>
+    <message>
+        <source>Split Up</source>
+        <translation type="unfinished">Nach oben teilen</translation>
+    </message>
+    <message>
+        <source>Split Down</source>
+        <translation type="unfinished">Nach unten teilen</translation>
+    </message>
+    <message>
+        <source>Split Left</source>
+        <translation type="unfinished">Nach links teilen</translation>
+    </message>
+    <message>
+        <source>Split Right</source>
+        <translation type="unfinished">Nach rechts teilen</translation>
+    </message>
+    <message>
+        <source>Split Automatically</source>
+        <translation type="unfinished">Automatisch teilen</translation>
+    </message>
+    <message>
+        <source>Move Split to New Tab</source>
+        <translation type="unfinished">Bereich in neuen Tab verschieben</translation>
+    </message>
+    <message>
+        <source>Close Split</source>
+        <translation type="unfinished">Bereich schließen</translation>
+    </message>
+    <message>
+        <source>Tab</source>
+        <translation type="unfinished">Tab</translation>
+    </message>
+    <message>
+        <source>Change Tab Title…</source>
+        <translation type="unfinished">Tabtitel ändern…</translation>
+    </message>
+    <message>
+        <source>New Tab</source>
+        <translation type="unfinished">Neuer Tab</translation>
+    </message>
+    <message>
+        <source>Close Tab</source>
+        <translation type="unfinished">Tab schließen</translation>
+    </message>
+    <message>
+        <source>Tab Overview</source>
+        <translation type="unfinished">Tab-Übersicht</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab Switches in Last-Used Order</source>
+        <translation type="unfinished">Strg+Tab wechselt in der zuletzt benutzten Reihenfolge</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation type="unfinished">Fenster</translation>
+    </message>
+    <message>
+        <source>New Window</source>
+        <translation type="unfinished">Neues Fenster</translation>
+    </message>
+    <message>
+        <source>Close Window</source>
+        <translation type="unfinished">Fenster schließen</translation>
+    </message>
+    <message>
+        <source>Config</source>
+        <translation type="unfinished">Konfiguration</translation>
+    </message>
+    <message>
+        <source>Settings…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Colors from Desktop</source>
+        <translation type="unfinished">Farben der Arbeitsfläche</translation>
+    </message>
+    <message>
+        <source>Open Configuration</source>
+        <translation type="unfinished">Konfiguration öffnen</translation>
+    </message>
+    <message>
+        <source>Reload Configuration</source>
+        <translation type="unfinished">Konfiguration neu laden</translation>
+    </message>
+    <message>
+        <source>Open Folder in File Manager</source>
+        <translation type="unfinished">Ordner in Dateiverwaltung öffnen</translation>
+    </message>
+    <message>
+        <source>Show in File Manager</source>
+        <translation type="unfinished">In Dateiverwaltung anzeigen</translation>
+    </message>
+</context>
+<context>
+    <name>TerminalOverlays</name>
+    <message>
+        <source>Drag to move this split</source>
+        <translation type="unfinished">Ziehen, um diesen Bereich zu verschieben</translation>
+    </message>
+    <message>
+        <source>Read-only</source>
+        <translation type="unfinished">Schreibgeschützt</translation>
+    </message>
+    <message>
+        <source>The terminal renderer stopped unexpectedly.</source>
+        <translation type="unfinished">Der Terminal-Renderer wurde unerwartet beendet.</translation>
+    </message>
+    <message>
+        <source>The shell exited with status %1.</source>
+        <translation type="unfinished">Die Shell wurde mit Status %1 beendet.</translation>
+    </message>
+    <message>
+        <source>Table: %1</source>
+        <translation type="unfinished">Tabelle: %1</translation>
+    </message>
+    <message>
+        <source>Sequence: %1</source>
+        <translation type="unfinished">Sequenz: %1</translation>
+    </message>
+</context>
+<context>
     <name>TerminalTab</name>
     <message>
         <source>Terminal</source>
@@ -391,158 +677,6 @@
 <context>
     <name>TerminalWidget</name>
     <message>
-        <source>Search</source>
-        <translation>Suchen</translation>
-    </message>
-    <message>
-        <source>Previous</source>
-        <translation>Zurück</translation>
-    </message>
-    <message>
-        <source>Next</source>
-        <translation>Weiter</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation>Schließen</translation>
-    </message>
-    <message>
-        <source>Drag to move this split</source>
-        <translation>Ziehen, um diesen Bereich zu verschieben</translation>
-    </message>
-    <message>
-        <source>Read-only</source>
-        <translation>Schreibgeschützt</translation>
-    </message>
-    <message>
-        <source>Copy</source>
-        <translation>Kopieren</translation>
-    </message>
-    <message>
-        <source>Paste</source>
-        <translation>Einfügen</translation>
-    </message>
-    <message>
-        <source>Notify on Next Command Finish</source>
-        <translation>Nach Befehlsende melden</translation>
-    </message>
-    <message>
-        <source>Clear</source>
-        <translation>Leeren</translation>
-    </message>
-    <message>
-        <source>Reset</source>
-        <translation>Zurücksetzen</translation>
-    </message>
-    <message>
-        <source>Split</source>
-        <translation>Bereich</translation>
-    </message>
-    <message>
-        <source>Change Title…</source>
-        <translation>Bereichtitel ändern…</translation>
-    </message>
-    <message>
-        <source>Split Up</source>
-        <translation>Nach oben teilen</translation>
-    </message>
-    <message>
-        <source>Split Down</source>
-        <translation>Nach unten teilen</translation>
-    </message>
-    <message>
-        <source>Split Left</source>
-        <translation>Nach links teilen</translation>
-    </message>
-    <message>
-        <source>Split Right</source>
-        <translation>Nach rechts teilen</translation>
-    </message>
-    <message>
-        <source>Close Split</source>
-        <translation>Bereich schließen</translation>
-    </message>
-    <message>
-        <source>Tab</source>
-        <translation>Tab</translation>
-    </message>
-    <message>
-        <source>Change Tab Title…</source>
-        <translation>Tabtitel ändern…</translation>
-    </message>
-    <message>
-        <source>New Tab</source>
-        <translation>Neuer Tab</translation>
-    </message>
-    <message>
-        <source>Close Tab</source>
-        <translation>Tab schließen</translation>
-    </message>
-    <message>
-        <source>Window</source>
-        <translation>Fenster</translation>
-    </message>
-    <message>
-        <source>New Window</source>
-        <translation>Neues Fenster</translation>
-    </message>
-    <message>
-        <source>Close Window</source>
-        <translation>Fenster schließen</translation>
-    </message>
-    <message>
-        <source>Config</source>
-        <translation>Konfiguration</translation>
-    </message>
-    <message>
-        <source>Open Configuration</source>
-        <translation>Konfiguration öffnen</translation>
-    </message>
-    <message>
-        <source>Reload Configuration</source>
-        <translation>Konfiguration neu laden</translation>
-    </message>
-    <message>
-        <source>Paste clipboard contents into the terminal?</source>
-        <translation>Inhalt der Zwischenablage in das Terminal einfügen?</translation>
-    </message>
-    <message>
-        <source>Allow the terminal to write to the clipboard?</source>
-        <translation>Dem Terminal erlauben, in die Zwischenablage zu schreiben?</translation>
-    </message>
-    <message>
-        <source>Allow the terminal to read the clipboard?</source>
-        <translation>Dem Terminal erlauben, die Zwischenablage zu lesen?</translation>
-    </message>
-    <message>
-        <source>Request from %1</source>
-        <translation>Anfrage von %1</translation>
-    </message>
-    <message>
-        <source>Clipboard confirmation</source>
-        <translation>Zugriff auf die Zwischenablage</translation>
-    </message>
-    <message>
-        <source>Remember for this session</source>
-        <translation>Für diese Sitzung merken</translation>
-    </message>
-    <message>
-        <source>Allow the terminal to write to the clipboard?
-
-%1</source>
-        <translation>Dem Terminal erlauben, in die Zwischenablage zu schreiben?
-
-%1</translation>
-    </message>
-    <message>
-        <source>Cleared clipboard</source>
-        <translation>Zwischenablage geleert</translation>
-    </message>
-    <message>
-        <source>Copied to clipboard</source>
-        <translation>In die Zwischenablage kopiert</translation>
-    </message>
-    <message>
         <source>Close terminal?</source>
         <translation>Terminal schließen?</translation>
     </message>
@@ -557,86 +691,6 @@
     <message>
         <source>Export failed</source>
         <translation>Export fehlgeschlagen</translation>
-    </message>
-    <message>
-        <source>The terminal renderer stopped unexpectedly.</source>
-        <translation>Der Terminal-Renderer wurde unerwartet beendet.</translation>
-    </message>
-    <message>
-        <source>The shell exited with status %1.</source>
-        <translation>Die Shell wurde mit Status %1 beendet.</translation>
-    </message>
-    <message>
-        <source>Ctrl</source>
-        <translation>Strg</translation>
-    </message>
-    <message>
-        <source>Alt</source>
-        <translation>Alt</translation>
-    </message>
-    <message>
-        <source>Shift</source>
-        <translation>Umschalt</translation>
-    </message>
-    <message>
-        <source>Meta</source>
-        <translation>Meta</translation>
-    </message>
-    <message>
-        <source>Key %1</source>
-        <translation>Taste %1</translation>
-    </message>
-    <message>
-        <source>%1/%2</source>
-        <translation>%1/%2</translation>
-    </message>
-    <message>
-        <source>–/%1</source>
-        <translation>–/%1</translation>
-    </message>
-    <message>
-        <source>Command Finished</source>
-        <translation>Befehl abgeschlossen</translation>
-    </message>
-    <message>
-        <source>Command Succeeded</source>
-        <translation>Befehl erfolgreich</translation>
-    </message>
-    <message>
-        <source>Command Failed</source>
-        <translation>Befehl fehlgeschlagen</translation>
-    </message>
-    <message>
-        <source>%1 h</source>
-        <translation>%1 h</translation>
-    </message>
-    <message>
-        <source>%1 min</source>
-        <translation>%1 min</translation>
-    </message>
-    <message>
-        <source>%1 s</source>
-        <translation>%1 s</translation>
-    </message>
-    <message>
-        <source>%1 ms</source>
-        <translation>%1 ms</translation>
-    </message>
-    <message>
-        <source>Command took %1.</source>
-        <translation>Der Befehl dauerte %1.</translation>
-    </message>
-    <message>
-        <source>Command took %1 and exited with code %2.</source>
-        <translation>Der Befehl dauerte %1 und endete mit Code %2.</translation>
-    </message>
-    <message>
-        <source>Table: %1</source>
-        <translation>Tabelle: %1</translation>
-    </message>
-    <message>
-        <source>Sequence: %1</source>
-        <translation>Sequenz: %1</translation>
     </message>
     <message>
         <source>Activity</source>
@@ -655,52 +709,8 @@
         <translation>Keine Ausgabe in %1 seit %2 Sekunden</translation>
     </message>
     <message>
-        <source>Monitor for Activity</source>
-        <translation>Auf Aktivität überwachen</translation>
-    </message>
-    <message>
-        <source>Monitor for Silence</source>
-        <translation>Auf Stille überwachen</translation>
-    </message>
-    <message>
         <source>Terminal</source>
         <translation>Terminal</translation>
-    </message>
-    <message>
-        <source>Settings…</source>
-        <translation>Einstellungen…</translation>
-    </message>
-    <message>
-        <source>Split Automatically</source>
-        <translation>Automatisch teilen</translation>
-    </message>
-    <message>
-        <source>Ctrl+Tab Switches in Last-Used Order</source>
-        <translation>Strg+Tab wechselt in der zuletzt benutzten Reihenfolge</translation>
-    </message>
-    <message>
-        <source>Move Split to New Tab</source>
-        <translation>Bereich in neuen Tab verschieben</translation>
-    </message>
-    <message>
-        <source>Tab Overview</source>
-        <translation>Tab-Übersicht</translation>
-    </message>
-    <message>
-        <source>Open Folder in File Manager</source>
-        <translation>Ordner in Dateiverwaltung öffnen</translation>
-    </message>
-    <message>
-        <source>Show in File Manager</source>
-        <translation>In Dateiverwaltung anzeigen</translation>
-    </message>
-    <message>
-        <source>Keep Computer Awake During Commands</source>
-        <translation>Ruhezustand während Befehlen verhindern</translation>
-    </message>
-    <message>
-        <source>Colors from Desktop</source>
-        <translation>Farben der Arbeitsfläche</translation>
     </message>
     <message>
         <source>Bell</source>
