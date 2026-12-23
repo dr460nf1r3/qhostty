@@ -229,6 +229,7 @@ class TerminalWidget final : public QOpenGLWidget {
   QPointer<QMenu> m_webShortcutsMenu;
   QPoint m_contextMenuPosition;
   bool m_contextMenuPending = false;
+  int m_zoomDelta = 0;
   QStringList m_keySequence;
   QStringList m_keyTables;
   uint64_t m_scrollMaximum = 0;
