@@ -1,17 +1,27 @@
 cmake_minimum_required(VERSION 3.25)
 project(qhostty VERSION 0.1.0 LANGUAGES C CXX)
 
-set(CMAKE_AUTOMOC ON)
-set(CMAKE_AUTOUIC ON)
-set(CMAKE_AUTORCC ON)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 # The KPart shares the process with a host application, which can have
 # classes with the same names.
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core DBus Gui Network Widgets OpenGL OpenGLWidgets)
-find_package(Qt6 6.5 REQUIRED COMPONENTS LinguistTools)
+find_package(Qt6 6.5 REQUIRED COMPONENTS
+  Core
+  DBus
+  Gui
+  LinguistTools
+  Network
+  OpenGL
+  OpenGLWidgets
+  Widgets
+)
+qt_standard_project_setup(REQUIRES 6.5)
+
 find_package(OpenGL REQUIRED COMPONENTS EGL)
 option(QHOSTTY_GENERIC_WAYLAND_BLUR
   "Blur through ext-background-effect-v1 without KDE Frameworks. Uses Qt private API, so the build works only with the exact Qt version it was built with."
@@ -27,6 +37,7 @@ find_package(KF6GlobalAccel QUIET)
 find_package(KF6KIO QUIET)
 find_package(KF6Config QUIET)
 find_package(KF6ColorScheme QUIET)
+find_package(KF6Notifications QUIET)
 find_package(KF6Parts QUIET)
 
 include(cmake/Ghostty.cmake)
@@ -38,11 +49,13 @@ qt_add_library(qhostty_frontend STATIC
   src/ClipboardPreview.cpp
   src/ClipboardPreview.h
   src/CommandPalette.cpp
+  src/CommandPalette.h
   src/DBusApplication.cpp
   src/DBusApplication.h
-  src/CommandPalette.h
-  src/DropText.cpp
+  src/DesktopColors.cpp
+  src/DesktopColors.h
   src/DragMime.h
+  src/DropText.cpp
   src/DropText.h
   src/EmbeddedTabs.cpp
   src/EmbeddedTabs.h
@@ -52,28 +65,31 @@ qt_add_library(qhostty_frontend STATIC
   src/FramePresenter.h
   src/GhosttyApp.cpp
   src/GhosttyApp.h
-  src/InspectorWindow.cpp
-  src/InspectorWindow.h
-  src/InputCoordinates.cpp
-  src/InputCoordinates.h
-  src/KeyEventTranslation.cpp
-  src/KeyEventTranslation.h
-  src/KeyboardLayout.cpp
-  src/KeyboardLayout.h
-  src/LauncherProgress.cpp
-  src/LauncherProgress.h
-  src/Notifications.cpp
-  src/Notifications.h
-  src/OutputMonitor.cpp
-  src/OutputMonitor.h
   src/GlobalMenu.cpp
   src/GlobalMenu.h
   src/GlobalShortcuts.cpp
   src/GlobalShortcuts.h
+  src/InputCoordinates.cpp
+  src/InputCoordinates.h
+  src/InspectorWindow.cpp
+  src/InspectorWindow.h
+  src/KeyboardLayout.cpp
+  src/KeyboardLayout.h
+  src/KeyEventTranslation.cpp
+  src/KeyEventTranslation.h
+  src/KRunnerPlugin.cpp
+  src/KRunnerPlugin.h
+  src/LauncherProgress.cpp
+  src/LauncherProgress.h
   src/MainWindow.cpp
   src/MainWindow.h
+  src/NotificationBackend.h
+  src/Notifications.cpp
+  src/Notifications.h
   src/OpenWith.cpp
   src/OpenWith.h
+  src/OutputMonitor.cpp
+  src/OutputMonitor.h
   src/PresetDialog.cpp
   src/PresetDialog.h
   src/Presets.cpp
@@ -84,20 +100,24 @@ qt_add_library(qhostty_frontend STATIC
   src/SessionStore.h
   src/SingleInstance.cpp
   src/SingleInstance.h
+  src/SleepInhibitor.cpp
+  src/SleepInhibitor.h
   src/SplitAlgorithms.cpp
   src/SplitAlgorithms.h
+  src/SshLink.cpp
+  src/SshLink.h
   src/SystemdIntegration.cpp
   src/SystemdIntegration.h
   src/TabColors.cpp
   src/TabColors.h
   src/TabOverview.cpp
   src/TabOverview.h
-  src/TerminalTab.cpp
-  src/TerminalTab.h
   src/TerminalAccessible.cpp
   src/TerminalAccessible.h
   src/TerminalProcess.cpp
   src/TerminalProcess.h
+  src/TerminalTab.cpp
+  src/TerminalTab.h
   src/TerminalText.cpp
   src/TerminalText.h
   src/TerminalWidget.cpp
@@ -140,7 +160,6 @@ qt_add_resources(qhostty_frontend qhostty_settings_hints
   FILES settings/hints.json)
 add_dependencies(qhostty_frontend qhostty_libghostty)
 target_include_directories(qhostty_frontend PUBLIC src)
-target_compile_features(qhostty_frontend PUBLIC cxx_std_20)
 target_compile_options(qhostty_frontend PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(qhostty_frontend PUBLIC
   Ghostty::Core
@@ -234,15 +253,22 @@ if(TARGET KF6::KIOWidgets AND TARGET KF6::ConfigCore)
     KF6::ConfigCore)
   target_compile_definitions(qhostty_frontend PRIVATE QHOSTTY_HAS_KIO=1)
 endif()
+if(TARGET KF6::Notifications)
+  target_sources(qhostty_frontend PRIVATE src/NotificationBackendKde.cpp)
+  target_link_libraries(qhostty_frontend PRIVATE KF6::Notifications)
+else()
+  target_sources(qhostty_frontend PRIVATE src/NotificationBackendDBus.cpp)
+endif()
 if(TARGET KF6::GlobalAccel)
   target_link_libraries(qhostty_frontend PRIVATE KF6::GlobalAccel)
   target_compile_definitions(qhostty_frontend PRIVATE
     QHOSTTY_HAS_GLOBAL_ACCEL=1)
 endif()
 
+qt_add_resources(QHOSTTY_RESOURCES resources/qhostty.qrc)
 qt_add_executable(qhostty
   src/main.cpp
-  resources/qhostty.qrc
+  ${QHOSTTY_RESOURCES}
 )
 target_compile_options(qhostty PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(qhostty PRIVATE qhostty_frontend)
@@ -298,39 +324,35 @@ endif()
 include(CTest)
 if(BUILD_TESTING)
   find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
-  qt_add_executable(qhostty_keybind_text_test
+
+  # qhostty_add_test(<name> SOURCES <file>... [LIBRARIES <target>...])
+  function(qhostty_add_test name)
+    cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "SOURCES;LIBRARIES")
+    set(target "qhostty_${name}_test")
+    qt_add_executable(${target} ${arg_SOURCES})
+    target_include_directories(${target} PRIVATE src)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    target_link_libraries(${target} PRIVATE
+      ${arg_LIBRARIES}
+      Qt6::Core
+      Qt6::Test
+    )
+    set_target_properties(${target} PROPERTIES
+      BUILD_RPATH "${GHOSTTY_PREFIX}/lib")
+    add_test(NAME qhostty_${name} COMMAND ${target})
+  endfunction()
+
+  qhostty_add_test(keybind_text SOURCES
     tests/tst_KeybindText.cpp
     src/settings/editors/KeybindText.cpp
     src/settings/editors/KeybindText.h
   )
-  target_include_directories(qhostty_keybind_text_test PRIVATE src)
-  target_compile_features(qhostty_keybind_text_test PRIVATE cxx_std_20)
-  target_compile_options(qhostty_keybind_text_test PRIVATE
-    -Wall -Wextra -Wpedantic)
-  target_link_libraries(qhostty_keybind_text_test PRIVATE
-    Qt6::Core
-    Qt6::Test
-  )
-  add_test(NAME qhostty_keybind_text
-    COMMAND qhostty_keybind_text_test)
-
-  qt_add_executable(qhostty_config_file_test
+  qhostty_add_test(config_file SOURCES
     tests/tst_ConfigFile.cpp
     src/settings/ConfigFile.cpp
     src/settings/ConfigFile.h
   )
-  target_include_directories(qhostty_config_file_test PRIVATE src)
-  target_compile_features(qhostty_config_file_test PRIVATE cxx_std_20)
-  target_compile_options(qhostty_config_file_test PRIVATE
-    -Wall -Wextra -Wpedantic)
-  target_link_libraries(qhostty_config_file_test PRIVATE
-    Qt6::Core
-    Qt6::Test
-  )
-  add_test(NAME qhostty_config_file
-    COMMAND qhostty_config_file_test)
-
-  qt_add_executable(qhostty_config_schema_test
+  qhostty_add_test(config_schema SOURCES
     tests/tst_ConfigSchema.cpp
     src/settings/ConfigSchema.cpp
     src/settings/ConfigSchema.h
@@ -339,96 +361,54 @@ if(BUILD_TESTING)
   qt_add_resources(qhostty_config_schema_test qhostty_test_config_schema
     PREFIX /settings
     FILES "${GHOSTTY_CONFIG_SCHEMA}")
-  target_include_directories(qhostty_config_schema_test PRIVATE src)
-  target_compile_features(qhostty_config_schema_test PRIVATE cxx_std_20)
-  target_compile_options(qhostty_config_schema_test PRIVATE
-    -Wall -Wextra -Wpedantic)
-  target_link_libraries(qhostty_config_schema_test PRIVATE
-    Qt6::Core
-    Qt6::Test
+  qhostty_add_test(ssh_link SOURCES
+    tests/tst_SshLink.cpp
+    src/SshLink.cpp
+    src/SshLink.h
   )
-  add_test(NAME qhostty_config_schema
-    COMMAND qhostty_config_schema_test)
-
-  qt_add_executable(qhostty_split_algorithms_test
-    tests/tst_SplitAlgorithms.cpp
-    src/SplitAlgorithms.cpp
-    src/SplitAlgorithms.h
+  qhostty_add_test(split_algorithms
+    SOURCES
+      tests/tst_SplitAlgorithms.cpp
+      src/SplitAlgorithms.cpp
+      src/SplitAlgorithms.h
+    LIBRARIES
+      Ghostty::Core
   )
   add_dependencies(qhostty_split_algorithms_test qhostty_libghostty)
-  target_include_directories(qhostty_split_algorithms_test PRIVATE
-    src
-    "${GHOSTTY_PREFIX}/include"
-  )
-  target_compile_features(qhostty_split_algorithms_test PRIVATE cxx_std_20)
-  target_compile_options(qhostty_split_algorithms_test PRIVATE
-    -Wall -Wextra -Wpedantic)
-  target_link_libraries(qhostty_split_algorithms_test PRIVATE
-    Qt6::Core
-    Qt6::Test
-  )
-  add_test(NAME qhostty_split_algorithms
-    COMMAND qhostty_split_algorithms_test)
-
-  qt_add_executable(qhostty_key_event_translation_test
-    tests/tst_KeyEventTranslation.cpp
-    src/KeyEventTranslation.cpp
-    src/KeyEventTranslation.h
-    src/KeyboardLayout.cpp
-    src/KeyboardLayout.h
+  qhostty_add_test(key_event_translation
+    SOURCES
+      tests/tst_KeyEventTranslation.cpp
+      src/KeyEventTranslation.cpp
+      src/KeyEventTranslation.h
+      src/KeyboardLayout.cpp
+      src/KeyboardLayout.h
+    LIBRARIES
+      Ghostty::Core
+      Qt6::Gui
+      PkgConfig::XkbCommon
+      PkgConfig::WaylandClient
+      PkgConfig::Xcb
   )
   add_dependencies(qhostty_key_event_translation_test qhostty_libghostty)
-  target_include_directories(qhostty_key_event_translation_test PRIVATE
-    src
-    "${GHOSTTY_PREFIX}/include"
+  qhostty_add_test(single_instance
+    SOURCES
+      tests/tst_SingleInstance.cpp
+      src/SingleInstance.cpp
+      src/SingleInstance.h
+    LIBRARIES
+      Qt6::Network
   )
-  target_compile_features(qhostty_key_event_translation_test PRIVATE cxx_std_20)
-  target_compile_options(qhostty_key_event_translation_test PRIVATE
-    -Wall -Wextra -Wpedantic)
-  target_link_libraries(qhostty_key_event_translation_test PRIVATE
-    Qt6::Core
-    Qt6::Gui
-    Qt6::Test
-    PkgConfig::XkbCommon
-    PkgConfig::WaylandClient
-    PkgConfig::Xcb
+  qhostty_add_test(window_actions
+    SOURCES
+      tests/tst_WindowActions.cpp
+    LIBRARIES
+      qhostty_frontend
   )
-  add_test(NAME qhostty_key_event_translation
-    COMMAND qhostty_key_event_translation_test)
-
-  qt_add_executable(qhostty_window_actions_test
-    tests/tst_WindowActions.cpp)
-  target_compile_options(qhostty_window_actions_test PRIVATE
-    -Wall -Wextra -Wpedantic)
-  target_link_libraries(qhostty_window_actions_test PRIVATE
-    qhostty_frontend
-    Qt6::Test
-  )
-  set_target_properties(qhostty_window_actions_test PROPERTIES
-    BUILD_RPATH "${GHOSTTY_PREFIX}/lib")
-  add_test(NAME qhostty_window_actions COMMAND qhostty_window_actions_test)
   set_tests_properties(qhostty_window_actions PROPERTIES
     ENVIRONMENT
       "QT_QPA_PLATFORM=offscreen;QHOSTTY_DISABLE_GLOBAL_SHORTCUTS=1")
-
-  qt_add_executable(qhostty_single_instance_test
-    tests/tst_SingleInstance.cpp
-    src/SingleInstance.cpp
-    src/SingleInstance.h
-  )
-  target_include_directories(qhostty_single_instance_test PRIVATE src)
-  target_compile_features(qhostty_single_instance_test PRIVATE cxx_std_20)
-  target_compile_options(qhostty_single_instance_test PRIVATE
-    -Wall -Wextra -Wpedantic)
-  target_link_libraries(qhostty_single_instance_test PRIVATE
-    Qt6::Core
-    Qt6::Network
-    Qt6::Test
-  )
-  add_test(NAME qhostty_single_instance COMMAND qhostty_single_instance_test)
 endif()
 
-include(GNUInstallDirs)
 set(QHOSTTY_APP_ID "io.github.dr460nf1r3.qhostty")
 
 install(TARGETS qhostty RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
@@ -463,8 +443,16 @@ if(QHOSTTY_INSTALL_GHOSTTY_RESOURCES)
     file(CREATE_LINK ../x/xterm-ghostty \"\${terminfo}/g/ghostty\" SYMBOLIC)
   ")
 endif()
-install(FILES resources/linux/${QHOSTTY_APP_ID}.desktop
+install(FILES
+  resources/linux/${QHOSTTY_APP_ID}.desktop
+  resources/linux/${QHOSTTY_APP_ID}-ssh.desktop
   DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+install(FILES resources/linux/${QHOSTTY_APP_ID}-runner.desktop
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/krunner/dbusplugins"
+  RENAME "${QHOSTTY_APP_ID}.desktop")
+# The name of the file is the component name of the notifications.
+install(FILES resources/linux/${QHOSTTY_APP_ID}.notifyrc
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/knotifications6")
 
 # The systemd user service and D-Bus activation start Qhostty in the
 # background. See README.md.

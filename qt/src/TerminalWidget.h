@@ -1,5 +1,8 @@
 #pragma once
 
+#include "FramePresenter.h"
+#include "Notifications.h"
+
 #include <QByteArray>
 #include <QElapsedTimer>
 #include <QOpenGLWidget>
@@ -13,8 +16,6 @@
 
 #include <optional>
 #include <utility>
-
-#include "FramePresenter.h"
 
 class QAction;
 class QDragEnterEvent;
@@ -136,6 +137,7 @@ class TerminalWidget final : public QOpenGLWidget {
   void dragMoveEvent(QDragMoveEvent* event) override;
   void dragLeaveEvent(QDragLeaveEvent* event) override;
   void dropEvent(QDropEvent* event) override;
+  void changeEvent(QEvent* event) override;
   void leaveEvent(QEvent* event) override;
   void focusInEvent(QFocusEvent* event) override;
   void focusOutEvent(QFocusEvent* event) override;
@@ -192,7 +194,9 @@ class TerminalWidget final : public QOpenGLWidget {
   [[nodiscard]] QString pathAt(const QPoint& position) const;
   [[nodiscard]] int offsetOfCell(int row, int column) const;
   [[nodiscard]] QPoint cellOfOffset(int offset) const;
-  void alertOutput(const QString& title, const QString& body);
+  void alertOutput(Notifications::Event event,
+                   const QString& title,
+                   const QString& body);
   [[nodiscard]] QString displayName() const;
   [[nodiscard]] TerminalWidget* draggedSurface(const QMimeData& mime) const;
   void showDropZone(const QPointF& position);
@@ -251,6 +255,7 @@ class TerminalWidget final : public QOpenGLWidget {
   QMenu* m_contextMenu = nullptr;
   QAction* m_notifyNextCommandAction = nullptr;
   QAction* m_showInFileManagerAction = nullptr;
+  QAction* m_keepAwakeAction = nullptr;
   QPointer<InspectorWindow> m_inspectorWindow;
   QPointer<QMenu> m_webShortcutsMenu;
   QPointer<QObject> m_openWith;

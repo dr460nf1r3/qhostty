@@ -3,6 +3,7 @@
 #include <QList>
 #include <QString>
 
+class GhosttyApp;
 class MainWindow;
 class QMenu;
 class QWidget;
@@ -27,6 +28,8 @@ struct Preset {
 void savePresets(const QList<Preset>& presets);
 
 void openPreset(MainWindow* window, const Preset& preset);
+// In the last window, or in a new window.
+void openPreset(GhosttyApp* app, const Preset& preset);
 
 // Adds a submenu with the presets and the editor. It is filled when it opens,
 // for the window of the owner.
