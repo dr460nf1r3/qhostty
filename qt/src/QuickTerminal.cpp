@@ -1,5 +1,6 @@
 #include "QuickTerminal.h"
 
+#include "ConfigReader.h"
 #include "MainWindow.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
@@ -19,20 +20,17 @@
 #endif
 
 #include <algorithm>
-#include <cmath>
-#include <cstring>
 
 namespace {
-QString configString(ghostty_config_t config,
-                     const char* key,
-                     const QString& fallback) {
-  const char* value = nullptr;
-  if (ghostty_config_get(config, &value, key, std::strlen(key)) &&
-      value != nullptr) {
-    return QString::fromUtf8(value);
-  }
-  return fallback;
-}
+using qhostty::configText;
+using qhostty::configValue;
+
+// The sizes of Ghostty for a terminal without quick-terminal-size.
+constexpr int defaultLongSide = 800;
+constexpr int defaultShortSide = 400;
+#ifdef QHOSTTY_HAS_LAYER_SHELL
+constexpr int screenMargin = 20;
+#endif
 
 int configSize(const ghostty_quick_terminal_size_s& value,
                int parent,
@@ -43,57 +41,176 @@ int configSize(const ghostty_quick_terminal_size_s& value,
     case GHOSTTY_QUICK_TERMINAL_SIZE_PIXELS:
       return static_cast<int>(value.value.pixels);
     case GHOSTTY_QUICK_TERMINAL_SIZE_NONE:
-    default:
-      return fallback;
+      break;
   }
+  return fallback;
 }
+
+QuickTerminalSettings::Position positionFrom(QByteArrayView name) {
+  using Position = QuickTerminalSettings::Position;
+  if (name == "bottom") {
+    return Position::Bottom;
+  }
+  if (name == "left") {
+    return Position::Left;
+  }
+  if (name == "right") {
+    return Position::Right;
+  }
+  return name == "center" ? Position::Center : Position::Top;
+}
+
+QuickTerminalSettings::Layer layerFrom(QByteArrayView name) {
+  using Layer = QuickTerminalSettings::Layer;
+  if (name == "background") {
+    return Layer::Background;
+  }
+  if (name == "bottom") {
+    return Layer::Bottom;
+  }
+  return name == "overlay" ? Layer::Overlay : Layer::Top;
+}
+
+QuickTerminalSettings::KeyboardInteractivity interactivityFrom(
+    QByteArrayView name) {
+  using Interactivity = QuickTerminalSettings::KeyboardInteractivity;
+  if (name == "none") {
+    return Interactivity::None;
+  }
+  return name == "exclusive" ? Interactivity::Exclusive
+                             : Interactivity::OnDemand;
+}
+
+// Wayland: the compositor places the window at the edge of the screen.
+void applyLayerShell([[maybe_unused]] QWindow* window,
+                     [[maybe_unused]] QScreen* screen,
+                     [[maybe_unused]] QSize size,
+                     [[maybe_unused]] const QuickTerminalSettings& settings) {
+#ifdef QHOSTTY_HAS_LAYER_SHELL
+  auto* layer = LayerShellQt::Window::get(window);
+  LayerShellQt::Window::Anchors anchors = {};
+  QMargins margins(screenMargin, screenMargin, screenMargin, screenMargin);
+  switch (settings.position) {
+    case QuickTerminalSettings::Position::Top:
+      anchors = LayerShellQt::Window::AnchorTop;
+      margins.setTop(0);
+      break;
+    case QuickTerminalSettings::Position::Bottom:
+      anchors = LayerShellQt::Window::AnchorBottom;
+      margins.setBottom(0);
+      break;
+    case QuickTerminalSettings::Position::Left:
+      anchors = LayerShellQt::Window::AnchorLeft;
+      margins.setLeft(0);
+      break;
+    case QuickTerminalSettings::Position::Right:
+      anchors = LayerShellQt::Window::AnchorRight;
+      margins.setRight(0);
+      break;
+    case QuickTerminalSettings::Position::Center:
+      break;
+  }
+  layer->setAnchors(anchors);
+  layer->setMargins(margins);
+  layer->setDesiredSize(size);
+  layer->setExclusiveZone(0);
+  layer->setScope(settings.scope);
+  layer->setScreen(screen);
+  switch (settings.layer) {
+    case QuickTerminalSettings::Layer::Background:
+      layer->setLayer(LayerShellQt::Window::LayerBackground);
+      break;
+    case QuickTerminalSettings::Layer::Bottom:
+      layer->setLayer(LayerShellQt::Window::LayerBottom);
+      break;
+    case QuickTerminalSettings::Layer::Top:
+      layer->setLayer(LayerShellQt::Window::LayerTop);
+      break;
+    case QuickTerminalSettings::Layer::Overlay:
+      layer->setLayer(LayerShellQt::Window::LayerOverlay);
+      break;
+  }
+  switch (settings.keyboardInteractivity) {
+    case QuickTerminalSettings::KeyboardInteractivity::None:
+      layer->setKeyboardInteractivity(
+          LayerShellQt::Window::KeyboardInteractivityNone);
+      break;
+    case QuickTerminalSettings::KeyboardInteractivity::OnDemand:
+      layer->setKeyboardInteractivity(
+          LayerShellQt::Window::KeyboardInteractivityOnDemand);
+      break;
+    case QuickTerminalSettings::KeyboardInteractivity::Exclusive:
+      layer->setKeyboardInteractivity(
+          LayerShellQt::Window::KeyboardInteractivityExclusive);
+      break;
+  }
+  layer->setActivateOnShow(settings.keyboardInteractivity !=
+                           QuickTerminalSettings::KeyboardInteractivity::None);
+#endif
+}
+
+void applyWindowEffects(
+    [[maybe_unused]] QWindow* window,
+    [[maybe_unused]] const QuickTerminalSettings& settings) {
+#ifdef QHOSTTY_HAS_KWINDOWSYSTEM
+  if (QGuiApplication::platformName() == QStringLiteral("xcb")) {
+    KX11Extras::setOnAllDesktops(window->winId(), true);
+    NET::States states = NET::SkipTaskbar | NET::SkipPager | NET::SkipSwitcher;
+    if (settings.layer == QuickTerminalSettings::Layer::Background ||
+        settings.layer == QuickTerminalSettings::Layer::Bottom) {
+      states |= NET::KeepBelow;
+    } else {
+      states |= NET::KeepAbove;
+    }
+    KX11Extras::setState(window->winId(), states);
+    KX11Extras::setType(window->winId(), NET::Utility);
+  }
+  if (!KWindowEffects::isEffectAvailable(KWindowEffects::Slide)) {
+    return;
+  }
+  KWindowEffects::SlideFromLocation edge = KWindowEffects::NoEdge;
+  switch (settings.position) {
+    case QuickTerminalSettings::Position::Top:
+      edge = KWindowEffects::TopEdge;
+      break;
+    case QuickTerminalSettings::Position::Bottom:
+      edge = KWindowEffects::BottomEdge;
+      break;
+    case QuickTerminalSettings::Position::Left:
+      edge = KWindowEffects::LeftEdge;
+      break;
+    case QuickTerminalSettings::Position::Right:
+      edge = KWindowEffects::RightEdge;
+      break;
+    case QuickTerminalSettings::Position::Center:
+      break;
+  }
+  KWindowEffects::slideWindow(window, edge);
+#endif
+}
+
 }  // namespace
 
 QuickTerminalSettings QuickTerminalSettings::fromConfig(
     ghostty_config_t config) {
   QuickTerminalSettings result;
-  const QString position =
-      configString(config, "quick-terminal-position", QStringLiteral("top"));
-  if (position == QStringLiteral("bottom")) {
-    result.position = Position::Bottom;
-  } else if (position == QStringLiteral("left")) {
-    result.position = Position::Left;
-  } else if (position == QStringLiteral("right")) {
-    result.position = Position::Right;
-  } else if (position == QStringLiteral("center")) {
-    result.position = Position::Center;
+  result.position = positionFrom(configText(config, "quick-terminal-position"));
+  result.screen = configText(config, "quick-terminal-screen") == "mouse"
+                      ? Screen::Mouse
+                      : Screen::Main;
+  result.layer = layerFrom(configText(config, "gtk-quick-terminal-layer"));
+  result.keyboardInteractivity = interactivityFrom(
+      configText(config, "quick-terminal-keyboard-interactivity"));
+  result.size = configValue<ghostty_config_quick_terminal_size_s>(
+                    config, "quick-terminal-size")
+                    .value_or(result.size);
+  result.autohide = configValue<bool>(config, "quick-terminal-autohide")
+                        .value_or(result.autohide);
+  if (const QByteArrayView scope =
+          configText(config, "gtk-quick-terminal-namespace");
+      !scope.isEmpty()) {
+    result.scope = QString::fromUtf8(scope);
   }
-
-  const QString screen =
-      configString(config, "quick-terminal-screen", QStringLiteral("main"));
-  result.screen =
-      screen == QStringLiteral("mouse") ? Screen::Mouse : Screen::Main;
-
-  const QString layer =
-      configString(config, "gtk-quick-terminal-layer", QStringLiteral("top"));
-  if (layer == QStringLiteral("background")) {
-    result.layer = Layer::Background;
-  } else if (layer == QStringLiteral("bottom")) {
-    result.layer = Layer::Bottom;
-  } else if (layer == QStringLiteral("overlay")) {
-    result.layer = Layer::Overlay;
-  }
-
-  const QString keyboard =
-      configString(config, "quick-terminal-keyboard-interactivity",
-                   QStringLiteral("on-demand"));
-  if (keyboard == QStringLiteral("none")) {
-    result.keyboardInteractivity = KeyboardInteractivity::None;
-  } else if (keyboard == QStringLiteral("exclusive")) {
-    result.keyboardInteractivity = KeyboardInteractivity::Exclusive;
-  }
-
-  ghostty_config_get(config, &result.size, "quick-terminal-size",
-                     std::strlen("quick-terminal-size"));
-  ghostty_config_get(config, &result.autohide, "quick-terminal-autohide",
-                     std::strlen("quick-terminal-autohide"));
-  result.scope = configString(config, "gtk-quick-terminal-namespace",
-                              QStringLiteral("qhostty-quick-terminal"));
   return result;
 }
 
@@ -118,21 +235,21 @@ QRect QuickTerminalSettings::geometry(const QRect& screenGeometry) const {
   switch (position) {
     case Position::Left:
     case Position::Right:
-      width = configSize(size.primary, screenWidth, 400);
+      width = configSize(size.primary, screenWidth, defaultShortSide);
       height = configSize(size.secondary, screenHeight, screenHeight);
       break;
     case Position::Top:
     case Position::Bottom:
       width = configSize(size.secondary, screenWidth, screenWidth);
-      height = configSize(size.primary, screenHeight, 400);
+      height = configSize(size.primary, screenHeight, defaultShortSide);
       break;
     case Position::Center:
       if (screenWidth >= screenHeight) {
-        width = configSize(size.primary, screenWidth, 800);
-        height = configSize(size.secondary, screenHeight, 400);
+        width = configSize(size.primary, screenWidth, defaultLongSide);
+        height = configSize(size.secondary, screenHeight, defaultShortSide);
       } else {
-        width = configSize(size.secondary, screenWidth, 400);
-        height = configSize(size.primary, screenHeight, 800);
+        width = configSize(size.secondary, screenWidth, defaultShortSide);
+        height = configSize(size.primary, screenHeight, defaultLongSide);
       }
       break;
   }
@@ -167,116 +284,23 @@ void showQuickTerminal(MainWindow* window,
   window->setWindowFlag(Qt::Tool, true);
   window->setWindowFlag(Qt::FramelessWindowHint, true);
 
+  // Creates the window handle.
   window->winId();
-  if (window->windowHandle() != nullptr) {
-    window->windowHandle()->setScreen(screen);
-  }
+  QWindow* handle = window->windowHandle();
+  handle->setScreen(screen);
 
-  bool layerShell = false;
 #ifdef QHOSTTY_HAS_LAYER_SHELL
-  if (QGuiApplication::platformName().startsWith(QStringLiteral("wayland")) &&
-      window->windowHandle() != nullptr) {
-    auto* layer = LayerShellQt::Window::get(window->windowHandle());
-    LayerShellQt::Window::Anchors anchors;
-    QMargins margins(20, 20, 20, 20);
-    switch (settings.position) {
-      case QuickTerminalSettings::Position::Top:
-        anchors = LayerShellQt::Window::AnchorTop;
-        margins.setTop(0);
-        break;
-      case QuickTerminalSettings::Position::Bottom:
-        anchors = LayerShellQt::Window::AnchorBottom;
-        margins.setBottom(0);
-        break;
-      case QuickTerminalSettings::Position::Left:
-        anchors = LayerShellQt::Window::AnchorLeft;
-        margins.setLeft(0);
-        break;
-      case QuickTerminalSettings::Position::Right:
-        anchors = LayerShellQt::Window::AnchorRight;
-        margins.setRight(0);
-        break;
-      case QuickTerminalSettings::Position::Center:
-        break;
-    }
-    layer->setAnchors(anchors);
-    layer->setMargins(margins);
-    layer->setDesiredSize(target.size());
-    layer->setExclusiveZone(0);
-    layer->setScope(settings.scope);
-    layer->setScreen(screen);
-    switch (settings.layer) {
-      case QuickTerminalSettings::Layer::Background:
-        layer->setLayer(LayerShellQt::Window::LayerBackground);
-        break;
-      case QuickTerminalSettings::Layer::Bottom:
-        layer->setLayer(LayerShellQt::Window::LayerBottom);
-        break;
-      case QuickTerminalSettings::Layer::Top:
-        layer->setLayer(LayerShellQt::Window::LayerTop);
-        break;
-      case QuickTerminalSettings::Layer::Overlay:
-        layer->setLayer(LayerShellQt::Window::LayerOverlay);
-        break;
-    }
-    switch (settings.keyboardInteractivity) {
-      case QuickTerminalSettings::KeyboardInteractivity::None:
-        layer->setKeyboardInteractivity(
-            LayerShellQt::Window::KeyboardInteractivityNone);
-        break;
-      case QuickTerminalSettings::KeyboardInteractivity::OnDemand:
-        layer->setKeyboardInteractivity(
-            LayerShellQt::Window::KeyboardInteractivityOnDemand);
-        break;
-      case QuickTerminalSettings::KeyboardInteractivity::Exclusive:
-        layer->setKeyboardInteractivity(
-            LayerShellQt::Window::KeyboardInteractivityExclusive);
-        break;
-    }
-    layer->setActivateOnShow(
-        settings.keyboardInteractivity !=
-        QuickTerminalSettings::KeyboardInteractivity::None);
-    layerShell = true;
-  }
+  const bool layerShell =
+      QGuiApplication::platformName().startsWith(QStringLiteral("wayland"));
+#else
+  constexpr bool layerShell = false;
 #endif
-  if (!layerShell) {
+  if (layerShell) {
+    applyLayerShell(handle, screen, target.size(), settings);
+  } else {
     window->setGeometry(target);
   }
-#ifdef QHOSTTY_HAS_KWINDOWSYSTEM
-  if (QGuiApplication::platformName() == QStringLiteral("xcb")) {
-    KX11Extras::setOnAllDesktops(window->winId(), true);
-    NET::States states = NET::SkipTaskbar | NET::SkipPager | NET::SkipSwitcher;
-    if (settings.layer == QuickTerminalSettings::Layer::Background ||
-        settings.layer == QuickTerminalSettings::Layer::Bottom) {
-      states |= NET::KeepBelow;
-    } else {
-      states |= NET::KeepAbove;
-    }
-    KX11Extras::setState(window->winId(), states);
-    KX11Extras::setType(window->winId(), NET::Utility);
-  }
-  if (KWindowEffects::isEffectAvailable(KWindowEffects::Slide) &&
-      window->windowHandle() != nullptr) {
-    KWindowEffects::SlideFromLocation edge = KWindowEffects::NoEdge;
-    switch (settings.position) {
-      case QuickTerminalSettings::Position::Top:
-        edge = KWindowEffects::TopEdge;
-        break;
-      case QuickTerminalSettings::Position::Bottom:
-        edge = KWindowEffects::BottomEdge;
-        break;
-      case QuickTerminalSettings::Position::Left:
-        edge = KWindowEffects::LeftEdge;
-        break;
-      case QuickTerminalSettings::Position::Right:
-        edge = KWindowEffects::RightEdge;
-        break;
-      case QuickTerminalSettings::Position::Center:
-        break;
-    }
-    KWindowEffects::slideWindow(window->windowHandle(), edge);
-  }
-#endif
+  applyWindowEffects(handle, settings);
   window->show();
   window->raise();
   window->activateWindow();

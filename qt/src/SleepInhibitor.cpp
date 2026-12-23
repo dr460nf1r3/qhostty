@@ -20,8 +20,7 @@ using namespace std::chrono_literals;
 
 const QString service =
     QStringLiteral("org.freedesktop.PowerManagement.Inhibit");
-const QString path =
-    QStringLiteral("/org/freedesktop/PowerManagement/Inhibit");
+const QString path = QStringLiteral("/org/freedesktop/PowerManagement/Inhibit");
 
 constexpr auto pollInterval = 2s;
 
@@ -55,10 +54,11 @@ void SleepInhibitor::setWatched(TerminalWidget* terminal, bool watched) {
 }
 
 void SleepInhibitor::update() {
-  m_wanted = std::any_of(m_terminals.cbegin(), m_terminals.cend(),
-                         [](const TerminalWidget* terminal) {
-                           return qhostty::commandPid(terminal->surface()) > 0;
-                         });
+  m_wanted =
+      std::any_of(m_terminals.cbegin(), m_terminals.cend(),
+                  [](const TerminalWidget* terminal) {
+                    return qhostty::commandPid(terminal->surface()).has_value();
+                  });
   if (m_waiting) {
     return;
   }

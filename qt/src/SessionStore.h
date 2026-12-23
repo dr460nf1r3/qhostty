@@ -3,6 +3,8 @@
 #include <QJsonArray>
 #include <QString>
 
+#include <cstdint>
+
 #include <ghostty.h>
 
 namespace qhostty {
@@ -10,7 +12,7 @@ namespace qhostty {
 // The windows of the last session, for window-save-state.
 class SessionStore final {
  public:
-  enum class Mode {
+  enum class Mode : std::uint8_t {
     // Save when the desktop session ends, and restore once.
     Default,
     Never,

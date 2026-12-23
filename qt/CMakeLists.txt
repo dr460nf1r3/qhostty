@@ -80,8 +80,14 @@ qt_add_library(qhostty_frontend STATIC
   src/GhosttyConfig.h
   src/GlobalMenu.cpp
   src/GlobalMenu.h
+  src/ActivationToken.cpp
+  src/ActivationToken.h
   src/GlobalShortcuts.cpp
   src/GlobalShortcuts.h
+  src/PortalShortcuts.cpp
+  src/PortalShortcuts.h
+  src/ShortcutTranslation.cpp
+  src/ShortcutTranslation.h
   src/InputCoordinates.cpp
   src/InputCoordinates.h
   src/InspectorWindow.cpp
