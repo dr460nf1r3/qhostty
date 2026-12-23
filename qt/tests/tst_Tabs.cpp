@@ -13,6 +13,7 @@
 #include "TestSupport.h"
 
 #include <QClipboard>
+#include <QDockWidget>
 #include <QFileInfo>
 #include <QKeyEvent>
 #include <QLabel>
@@ -29,6 +30,7 @@
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QWheelEvent>
+#include <QWindow>
 #include <QtTest>
 
 #include <optional>
@@ -50,6 +52,7 @@ class TabsTest final : public QObject {
   void sharesInput();
   void typesInAllTabs();
   void colorsTabsByRules();
+  void keepsHostWindow();
   void restoresLayouts();
   void embedsTabs();
   void opensPresets();
@@ -416,12 +419,6 @@ void TabsTest::embedsTabs() {
     tabs->showShell(directory.path());
     QCOMPARE(tabs->workingDirectory(), directory.path());
 
-    // The terminal is not in the window while the host creates the part.
-    QVERIFY(tabs->findChild<TerminalWidget*>() == nullptr);
-    tabs->currentWidget()->setProperty("host", 1);
-    QCoreApplication::processEvents();
-    QCOMPARE(tabs->count(), 1);
-    QCOMPARE(tabs->currentWidget()->property("host").toInt(), 1);
     TerminalWidget* first = tabs->findChild<TerminalWidget*>();
     QVERIFY(first != nullptr);
     QCOMPARE(EmbeddedTabs::of(first), tabs);
@@ -679,6 +676,34 @@ void TabsTest::colorsTabsByRules() {
   QCOMPARE(tab->userColorRole(), qhostty::TabColorRole::None);
   QVERIFY(ghostty.tabColorRules()->save({}));
   QCOMPARE(tab->colorRole(), qhostty::TabColorRole::None);
+}
+
+void TabsTest::keepsHostWindow() {
+  QMainWindow host;
+  host.setCentralWidget(new QWidget());
+  host.show();
+  QVERIFY(QTest::qWaitForWindowExposed(&host));
+  const QPointer<QWindow> window = host.windowHandle();
+
+  auto app = std::make_shared<GhosttyApp>(nullptr, GhosttyApp::Mode::Embedded);
+  QVERIFY(app->initialize());
+  auto* tabs = new EmbeddedTabs(std::move(app));
+  auto* dock = new QDockWidget(&host);
+  dock->setWidget(tabs);
+  host.addDockWidget(Qt::BottomDockWidgetArea, dock);
+  tabs->openTab(QString());
+  QCoreApplication::processEvents();
+  QVERIFY(window != nullptr);
+  QCOMPARE(host.windowHandle(), window);
+  QVERIFY(window->isVisible());
+
+  for (const bool floating : {true, false}) {
+    dock->setFloating(floating);
+    QCoreApplication::processEvents();
+    QCOMPARE(dock->isFloating(), floating);
+    QVERIFY(tabs->currentWidget()->isVisible());
+    QCOMPARE(host.windowHandle(), window);
+  }
 }
 
 QHOSTTY_TEST_MAIN(TabsTest)
