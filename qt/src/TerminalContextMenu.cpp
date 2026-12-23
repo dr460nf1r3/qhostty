@@ -1,5 +1,6 @@
 #include "TerminalContextMenu.h"
 
+#include "ClosedItems.h"
 #include "EmbeddedTabs.h"
 #include "GhosttyApp.h"
 #include "Layouts.h"
@@ -37,6 +38,12 @@ TerminalContextMenu::TerminalContextMenu(GhosttyApp* app,
   addSplitMenu();
   addTabMenu();
   addWindowMenu();
+  if (!m_app->isEmbedded()) {
+    m_undoAction =
+        addBindingAction(this, tr("Undo Close"), QStringLiteral("undo"));
+    m_redoAction =
+        addBindingAction(this, tr("Redo Close"), QStringLiteral("redo"));
+  }
   addInputMenu();
   qhostty::addOutputMenu(this, m_terminal);
   addSeparator();
@@ -229,17 +236,22 @@ void TerminalContextMenu::addConfigMenu() {
                    QStringLiteral("reload_config"));
 }
 
-void TerminalContextMenu::addBindingAction(QMenu* menu,
-                                           const QString& label,
-                                           const QString& binding) {
+QAction* TerminalContextMenu::addBindingAction(QMenu* menu,
+                                               const QString& label,
+                                               const QString& binding) {
   QAction* action = menu->addAction(label);
   action->setData(binding);
   connect(action, &QAction::triggered, m_terminal,
           [this, binding] { m_terminal->runBindingAction(binding); });
+  return action;
 }
 
 void TerminalContextMenu::updateActions() {
   m_keepAwakeAction->setVisible(SleepInhibitor::isAvailable());
+  if (m_undoAction != nullptr) {
+    m_undoAction->setVisible(m_app->closedItems()->canUndo());
+    m_redoAction->setVisible(m_app->closedItems()->canRedo());
+  }
   delete m_webShortcutsMenu;
   const QString selection = qhostty::selectionText(m_terminal->surface());
   m_webShortcutsMenu =

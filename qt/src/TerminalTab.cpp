@@ -1,6 +1,7 @@
 #include "TerminalTab.h"
 
 #include "CloseQuestion.h"
+#include "ClosedItems.h"
 #include "ConfigReader.h"
 #include "DragMime.h"
 #include "GhosttyApp.h"
@@ -71,6 +72,12 @@ TerminalTab* TerminalTab::moveToNewTab(GhosttyApp* app,
     return nullptr;
   }
   source->releaseTerminal(terminal);
+  return fromTerminal(app, terminal, parent);
+}
+
+TerminalTab* TerminalTab::fromTerminal(GhosttyApp* app,
+                                       TerminalWidget* terminal,
+                                       QWidget* parent) {
   return new TerminalTab(app, parent, static_cast<QWidget*>(terminal));
 }
 
@@ -389,18 +396,64 @@ void TerminalTab::placeTerminal(TerminalWidget* terminal,
   updateSplitState();
 }
 
-void TerminalTab::closeSurface(TerminalWidget* surface) {
+void TerminalTab::closeTerminal(TerminalWidget* terminal) {
   if (terminals().size() <= 1) {
     emit closeRequested(this);
     return;
   }
 
-  const bool wasActive = surface == m_active;
-  releaseTerminal(surface);
-  surface->deleteLater();
+  const bool wasActive = terminal == m_active;
+  // Closing a split ends the zoom, and hidden splits have no size.
+  endZoom();
+  const SplitPlace place = placeOf(terminal);
+  releaseTerminal(terminal);
+  if (!m_app->closedItems()->keep(ClosedSplit{terminal, place})) {
+    terminal->deleteLater();
+  }
   if (wasActive && m_active != nullptr) {
     m_active->setFocus(Qt::OtherFocusReason);
   }
+}
+
+SplitPlace TerminalTab::placeOf(TerminalWidget* terminal) {
+  SplitPlace place;
+  place.tab = this;
+  const auto* splitter = qobject_cast<QSplitter*>(terminal->parentWidget());
+  if (splitter != nullptr && splitter->count() > 1) {
+    const int index = splitter->indexOf(terminal);
+    place.beforeNeighbor = index == 0;
+    place.neighbor = splitter->widget(place.beforeNeighbor ? 1 : index - 1);
+    place.orientation = splitter->orientation();
+    place.sizes = splitter->sizes();
+  }
+  return place;
+}
+
+void TerminalTab::reopenTerminal(TerminalWidget* terminal,
+                                 const SplitPlace& place) {
+  connectTerminal(terminal);
+  if (place.neighbor == nullptr || tabOf(place.neighbor) != this) {
+    // The layout changed.
+    placeTerminal(terminal, m_active, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+    return;
+  }
+  endZoom();
+  auto* splitter = qobject_cast<QSplitter*>(place.neighbor->parentWidget());
+  if (splitter == nullptr || splitter->orientation() != place.orientation) {
+    splitter = newSplitter(place.orientation);
+    replaceContent(place.neighbor, splitter);
+    splitter->addWidget(place.neighbor);
+    place.neighbor->show();
+  }
+  const int neighborIndex = splitter->indexOf(place.neighbor);
+  splitter->insertWidget(
+      place.beforeNeighbor ? neighborIndex : neighborIndex + 1, terminal);
+  terminal->show();
+  if (splitter->count() == place.sizes.size()) {
+    splitter->setSizes(place.sizes);
+  }
+  updateZoomVisibility();
+  updateSplitState();
 }
 
 std::optional<bool> TerminalTab::handleAction(TerminalWidget* source,
@@ -654,7 +707,7 @@ void TerminalTab::connectTerminal(TerminalWidget* terminal) {
   connect(terminal, &TerminalWidget::tabTitleChanged, this,
           [this](const QString& title) { setTitleOverride(title); });
   connect(terminal, &TerminalWidget::closeRequested, this,
-          [this](TerminalWidget* surface) { closeSurface(surface); });
+          [this](TerminalWidget* closed) { closeTerminal(closed); });
   connect(terminal, &TerminalWidget::configChanged, this,
           &TerminalTab::configChanged);
   connect(terminal, &TerminalWidget::newTabRequested, this,

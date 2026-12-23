@@ -2,6 +2,7 @@
 
 #include "BackgroundBlur.h"
 #include "CloseQuestion.h"
+#include "ClosedItems.h"
 #include "CommandPalette.h"
 #include "ConfigReader.h"
 #include "DragMime.h"
@@ -183,14 +184,17 @@ int MainWindow::addTab(const ghostty_surface_config_s* baseConfig) {
   return adoptTab(tab, tr("Terminal"));
 }
 
-int MainWindow::adoptTab(TerminalTab* tab, const QString& title) {
+int MainWindow::adoptTab(TerminalTab* tab,
+                         const QString& title,
+                         std::optional<int> position) {
   if (tab == nullptr) {
     return -1;
   }
   tab->setParent(m_stack);
-  const int index = m_newTabAtEnd || m_stack->count() == 0
-                        ? m_stack->count()
-                        : m_tabBar->currentIndex() + 1;
+  const int next = m_newTabAtEnd || m_stack->count() == 0
+                       ? m_stack->count()
+                       : m_tabBar->currentIndex() + 1;
+  const int index = std::clamp(position.value_or(next), 0, m_stack->count());
   m_stack->insertWidget(index, tab);
   m_tabBar->insertTab(index, title);
   m_tabBar->setCurrentIndex(index);
@@ -476,6 +480,12 @@ void MainWindow::closeEvent(QCloseEvent* event) {
   }
   if (!isQuickTerminal()) {
     m_app->saveSession(this);
+    if (m_app->endsWithout(this)) {
+      // The closed terminals would keep the application running.
+      m_app->closedItems()->clear();
+    } else {
+      keepTabs();
+    }
   }
   event->accept();
 }
@@ -519,12 +529,41 @@ void MainWindow::closeTabs(ghostty_action_close_tab_mode_e mode,
 }
 
 void MainWindow::removeTab(TerminalTab* tab) {
-  if (TerminalTab* taken = takeTab(m_stack->indexOf(tab)).tab) {
-    // A signal of the tab can be the caller. The window must not go first.
-    taken->setParent(this);
-    taken->deleteLater();
-    closeIfEmpty();
+  const int index = m_stack->indexOf(tab);
+  if (index < 0) {
+    return;
   }
+  // The window closes with its last tab.
+  if (m_stack->count() > 1 || !keepTabs()) {
+    const TakenTab taken = takeTab(index);
+    if (!m_app->closedItems()->keep(
+            ClosedTab{taken.tab, taken.title, index, this})) {
+      // A signal of the tab can be the caller. The window must not go first.
+      taken.tab->setParent(this);
+      taken.tab->deleteLater();
+    }
+  }
+  closeIfEmpty();
+}
+
+bool MainWindow::keepTabs() {
+  if (isQuickTerminal() || m_stack->count() == 0) {
+    return false;
+  }
+  ClosedWindow closed;
+  closed.currentIndex = m_tabBar->currentIndex();
+  closed.geometry = saveGeometry();
+  for (TerminalTab* tab : tabs()) {
+    const int index = m_stack->indexOf(tab);
+    closed.tabs.append({tab, m_tabBar->tabText(index), index, nullptr});
+  }
+  if (!m_app->closedItems()->keep(closed)) {
+    return false;
+  }
+  while (m_stack->count() > 0) {
+    takeTab(0);
+  }
+  return true;
 }
 
 MainWindow::TakenTab MainWindow::takeTab(int index) {

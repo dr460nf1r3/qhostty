@@ -54,6 +54,9 @@ void addGlobalMenu(MainWindow* window, GhosttyApp* app) {
   add(file, QT_TRANSLATE_NOOP("GlobalMenu", "Quit"), "quit");
 
   QMenu* edit = bar->addMenu(label(QT_TRANSLATE_NOOP("GlobalMenu", "Edit")));
+  add(edit, QT_TRANSLATE_NOOP("GlobalMenu", "Undo Close"), "undo");
+  add(edit, QT_TRANSLATE_NOOP("GlobalMenu", "Redo Close"), "redo");
+  edit->addSeparator();
   add(edit, QT_TRANSLATE_NOOP("GlobalMenu", "Copy"), "copy_to_clipboard");
   add(edit, QT_TRANSLATE_NOOP("GlobalMenu", "Paste"), "paste_from_clipboard");
   add(edit, QT_TRANSLATE_NOOP("GlobalMenu", "Select All"), "select_all");

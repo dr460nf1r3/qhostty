@@ -18,6 +18,7 @@ class QBoxLayout;
 class QSplitter;
 class QTimer;
 class TerminalWidget;
+struct SplitPlace;
 
 class TerminalTab final : public QWidget {
   Q_OBJECT
@@ -29,6 +30,10 @@ class TerminalTab final : public QWidget {
   // Moves the terminal from its tab to a new tab. Returns null for the only
   // terminal of a tab.
   static TerminalTab* moveToNewTab(GhosttyApp* app,
+                                   TerminalWidget* terminal,
+                                   QWidget* parent);
+
+  static TerminalTab* fromTerminal(GhosttyApp* app,
                                    TerminalWidget* terminal,
                                    QWidget* parent);
 
@@ -70,6 +75,10 @@ class TerminalTab final : public QWidget {
   bool moveTerminal(TerminalWidget* terminal,
                     TerminalWidget* target,
                     ghostty_action_split_direction_e direction);
+  // Closes without a question. The tab closes with its last terminal.
+  void closeTerminal(TerminalWidget* terminal);
+  // Puts a closed split back.
+  void reopenTerminal(TerminalWidget* terminal, const SplitPlace& place);
   [[nodiscard]] static TerminalTab* tabOf(const QWidget* widget);
   // Which terminals get the keyboard input of a terminal in this tab.
   enum class InputScope : std::uint8_t {
@@ -120,7 +129,7 @@ class TerminalTab final : public QWidget {
                      TerminalWidget* target,
                      ghostty_action_split_direction_e direction);
   void releaseTerminal(TerminalWidget* terminal);
-  void closeSurface(TerminalWidget* surface);
+  [[nodiscard]] SplitPlace placeOf(TerminalWidget* terminal);
   bool focusSplit(ghostty_action_goto_split_e direction);
   bool resizeSplit(const ghostty_action_resize_split_s& resize);
   void equalizeSplits();

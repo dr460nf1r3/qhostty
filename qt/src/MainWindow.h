@@ -48,7 +48,12 @@ class MainWindow final : public QMainWindow {
   ~MainWindow() override;
 
   int addTab(const ghostty_surface_config_s* baseConfig = nullptr);
-  int adoptTab(TerminalTab* tab, const QString& title);
+  // Without an index, window-new-tab-position decides.
+  int adoptTab(TerminalTab* tab,
+               const QString& title,
+               std::optional<int> position = std::nullopt);
+  // Closes the tab without a question.
+  void removeTab(TerminalTab* tab);
   // A tab from TerminalTab::saveLayout.
   int openTab(const QJsonObject& state);
   // Input in one terminal goes to all terminals in all tabs.
@@ -107,9 +112,10 @@ class MainWindow final : public QMainWindow {
   // Asks first if a process still runs.
   void closeTab(int index);
   void closeTabs(ghostty_action_close_tab_mode_e mode, TerminalTab* source);
-  void removeTab(TerminalTab* tab);
   void detachTab(int index, std::optional<QPoint> position = std::nullopt);
   TakenTab takeTab(int index);
+  // Keeps the tabs for undo. False if they stay in the window.
+  bool keepTabs();
   void closeIfEmpty();
   void startTabDrag(int index);
   void showTabMenu(const QPoint& position);
