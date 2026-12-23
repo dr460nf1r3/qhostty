@@ -4,6 +4,7 @@
 #include "CgroupScope.h"
 #include "ClipboardBridge.h"
 #include "CloseQuestion.h"
+#include "ClosedItems.h"
 #include "ConfigErrorDialog.h"
 #include "ConfigReader.h"
 #include "DesktopColors.h"
@@ -84,6 +85,7 @@ GhosttyApp::GhosttyApp(QObject* parent, Mode mode)
       m_launcherProgress(new LauncherProgress(mode == Mode::Standalone, this)),
       m_sleepInhibitor(new SleepInhibitor(this)),
       m_activities(new ActivityTracker(this)),
+      m_closedItems(new ClosedItems(this)),
       m_tabColorRules(new qhostty::TabColorRules(this)) {
   // An embedded terminal shows no tab colors.
   if (!isEmbedded()) {
@@ -102,9 +104,10 @@ GhosttyApp::~GhosttyApp() {
   while (!m_windows.isEmpty()) {
     delete *m_windows.begin();
   }
-  if (!m_surfaces.isEmpty()) {
-    qWarning() << "Destroying GhosttyApp with" << m_surfaces.size()
-               << "live surfaces";
+  delete m_closedItems;
+  // Closed terminals can still wait for their deletion.
+  while (!m_surfaces.isEmpty()) {
+    delete *m_surfaces.cbegin();
   }
 
   if (m_app != nullptr) {
@@ -620,6 +623,17 @@ void GhosttyApp::unregisterWindow(MainWindow* window) {
   m_activities->remove(window);
 }
 
+bool GhosttyApp::endsWithout(const MainWindow* window) const {
+  return qhostty::configValue<bool>(config(), "quit-after-last-window-closed")
+             .value_or(true) &&
+         std::none_of(m_windows.cbegin(), m_windows.cend(),
+                      [window](const MainWindow* other) {
+                        // A window without tabs is about to close.
+                        return other != window && !other->isQuickTerminal() &&
+                               !other->tabs().isEmpty();
+                      });
+}
+
 void GhosttyApp::registerSurface(TerminalWidget* widget) {
   m_surfaces.insert(widget);
 }
@@ -815,9 +829,9 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
       qWarning() << "The GTK inspector is unavailable in the Qt frontend";
       return false;
     case GHOSTTY_ACTION_UNDO:
+      return m_closedItems->undo();
     case GHOSTTY_ACTION_REDO:
-      qWarning() << "Structural undo and redo are not supported on Linux";
-      return false;
+      return m_closedItems->redo();
     default:
       qWarning() << "Unhandled Ghostty action tag" << action.tag;
       return false;
@@ -848,6 +862,7 @@ bool GhosttyApp::closeAllWindows() {
   const QList<QPointer<MainWindow>> windows = {m_windows.cbegin(),
                                                m_windows.cend()};
   m_session.allWindowsClosing(config(), m_windows);
+  m_closedItems->stop();
   for (const QPointer<MainWindow>& window : windows) {
     if (window != nullptr) {
       window->closeConfirmed();

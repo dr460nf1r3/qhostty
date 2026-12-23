@@ -34,9 +34,9 @@ class TerminalContextMenu final : public QMenu {
   void setInputScope(TerminalTab::InputScope scope);
   void addConfigMenu();
   // Runs a Ghostty action such as "new_tab".
-  void addBindingAction(QMenu* menu,
-                        const QString& label,
-                        const QString& binding);
+  QAction* addBindingAction(QMenu* menu,
+                            const QString& label,
+                            const QString& binding);
   // The entries for the text under the pointer.
   void updateActions();
 
@@ -46,6 +46,8 @@ class TerminalContextMenu final : public QMenu {
   QAction* m_openAtLineAction = nullptr;
   QAction* m_showInFileManagerAction = nullptr;
   QAction* m_keepAwakeAction = nullptr;
+  QAction* m_undoAction = nullptr;
+  QAction* m_redoAction = nullptr;
   QPointer<QMenu> m_webShortcutsMenu;
   QPointer<QObject> m_openWith;
   QPointer<QMenu> m_shareMenu;

@@ -1,3 +1,4 @@
+#include "ClosedItems.h"
 #include "CommandPalette.h"
 #include "GhosttyApp.h"
 #include "MainWindow.h"
@@ -40,6 +41,11 @@ class WindowActionsTest final : public QObject {
   void movesSplitToNewTab();
   void restoresWindows();
   void closesSplitsAtOnce();
+  void reopensClosedTab();
+  void reopensClosedSplits();
+  void reopensClosedWindow();
+  void endsClosedTerminals();
+  void keepsProcessOfClosedTab();
   void asksOnceForAllTabs();
   void hidesQuickTerminalOnFocusLoss();
   void fadesSplitHandle();
@@ -382,6 +388,189 @@ void WindowActionsTest::closesSplitsAtOnce() {
   }
   // The closed terminals must go before the application.
   QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}
+
+namespace {
+bool perform(GhosttyApp& ghostty, ghostty_action_tag_e tag) {
+  return tag == GHOSTTY_ACTION_UNDO ? ghostty.closedItems()->undo()
+                                    : ghostty.closedItems()->redo();
+}
+
+QList<int> splitSizes(const TerminalTab* tab) {
+  QList<int> result;
+  for (const QSplitter* splitter : tab->findChildren<QSplitter*>()) {
+    result += splitter->sizes();
+  }
+  return result;
+}
+}  // namespace
+
+void WindowActionsTest::reopensClosedTab() {
+  const ConfigHome home("undo-timeout = 1m\n");
+  QVERIFY(home.isValid());
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.addTab();
+  window.addTab();
+  window.show();
+  TerminalTab* tab = window.tabs().at(1);
+  const QPointer<TerminalWidget> terminal = tab->activeTerminal();
+  tab->setTitleOverride(QStringLiteral("work"));
+  QVERIFY(!perform(ghostty, GHOSTTY_ACTION_UNDO));
+
+  window.removeTab(tab);
+  QCOMPARE(window.tabs().size(), 2);
+  QVERIFY(perform(ghostty, GHOSTTY_ACTION_UNDO));
+  QCOMPARE(window.tabs().size(), 3);
+  QCOMPARE(window.tabs().at(1), tab);
+  QCOMPARE(window.currentTab(), tab);
+  QCOMPARE(tab->activeTerminal(), terminal.data());
+  auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
+  QCOMPARE(tabBar->tabText(1), QStringLiteral("work"));
+
+  QVERIFY(perform(ghostty, GHOSTTY_ACTION_REDO));
+  QCOMPARE(window.tabs().size(), 2);
+  QVERIFY(!perform(ghostty, GHOSTTY_ACTION_REDO));
+  QVERIFY(perform(ghostty, GHOSTTY_ACTION_UNDO));
+  QCOMPARE(window.tabs().at(1), tab);
+}
+
+void WindowActionsTest::reopensClosedSplits() {
+  const ConfigHome home("undo-timeout = 1m\n");
+  QVERIFY(home.isValid());
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.resize(900, 700);
+  window.show();
+  // Left, and on the right one above the other.
+  TerminalTab* tab = window.currentTab();
+  TerminalWidget* left = tab->activeTerminal();
+  TerminalWidget* top = tab->newSplit(left, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  TerminalWidget* bottom = tab->newSplit(top, GHOSTTY_SPLIT_DIRECTION_DOWN);
+  QCoreApplication::processEvents();
+  tab->findChild<QSplitter*>()->setSizes({300, 599});
+  const QList<TerminalWidget*> order = {left, top, bottom};
+  QCOMPARE(tab->terminals(), order);
+  const QList<int> sizes = splitSizes(tab);
+
+  for (TerminalWidget* closing : order) {
+    tab->closeTerminal(closing);
+    QCOMPARE(tab->terminals().size(), 2);
+    // The splitters without content go with the next events.
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QVERIFY(perform(ghostty, GHOSTTY_ACTION_UNDO));
+    QCoreApplication::processEvents();
+    QCOMPARE(tab->terminals(), order);
+    QCOMPARE(tab->activeTerminal(), closing);
+    QCOMPARE(splitSizes(tab), sizes);
+  }
+
+  // The last closed split comes back first.
+  tab->closeTerminal(bottom);
+  tab->closeTerminal(top);
+  QVERIFY(perform(ghostty, GHOSTTY_ACTION_UNDO));
+  QVERIFY(perform(ghostty, GHOSTTY_ACTION_UNDO));
+  QCOMPARE(tab->terminals(), order);
+
+  // The tab of the split is gone.
+  window.addTab();
+  tab->closeTerminal(bottom);
+  delete tab;
+  QVERIFY(perform(ghostty, GHOSTTY_ACTION_UNDO));
+  QCOMPARE(TerminalTab::tabOf(bottom)->terminals().size(), 1);
+}
+
+void WindowActionsTest::reopensClosedWindow() {
+  const ConfigHome home("undo-timeout = 1m\n");
+  QVERIFY(home.isValid());
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow* other = ghostty.createWindow();
+  QPointer<MainWindow> closing = ghostty.createWindow();
+  closing->addTab();
+  closing->addTab();
+  closing->resize(640, 480);
+  const QList<TerminalTab*> tabs = closing->tabs();
+  auto* tabBar = closing->findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
+  tabBar->setCurrentIndex(1);
+  closing->closeConfirmed();
+  QTRY_VERIFY(closing == nullptr);
+
+  QVERIFY(perform(ghostty, GHOSTTY_ACTION_UNDO));
+  QCOMPARE(ghostty.windows().size(), 2);
+  MainWindow* reopened = ghostty.windows().constLast();
+  QCOMPARE(reopened->tabs(), tabs);
+  QCOMPARE(reopened->currentTab(), tabs.at(1));
+  QCOMPARE(reopened->size(), QSize(640, 480));
+
+  // The window closes with its last tab, and comes back with it.
+  reopened->removeTab(tabs.at(0));
+  reopened->removeTab(tabs.at(1));
+  closing = reopened;
+  reopened->removeTab(tabs.at(2));
+  QTRY_VERIFY(closing == nullptr);
+  QVERIFY(perform(ghostty, GHOSTTY_ACTION_UNDO));
+  QCOMPARE(ghostty.windows().constLast()->tabs(), {tabs.at(2)});
+
+  // Without another window, the application ends.
+  closing = ghostty.windows().constLast();
+  closing->closeConfirmed();
+  QVERIFY(ghostty.closedItems()->canUndo());
+  other->closeConfirmed();
+  QTRY_VERIFY(!ghostty.closedItems()->canUndo());
+}
+
+void WindowActionsTest::endsClosedTerminals() {
+  for (const QByteArray& timeout : {QByteArray("0s"), QByteArray("300ms")}) {
+    const ConfigHome home("undo-timeout = " + timeout + "\n");
+    QVERIFY(home.isValid());
+    GhosttyApp ghostty;
+    QVERIFY(ghostty.initialize());
+    MainWindow window(&ghostty);
+    window.addTab();
+    window.show();
+    const QPointer<TerminalTab> tab = window.currentTab();
+    window.removeTab(tab);
+    QCOMPARE(ghostty.closedItems()->canUndo(), timeout != "0s");
+    QTRY_VERIFY(tab == nullptr);
+    QVERIFY(!perform(ghostty, GHOSTTY_ACTION_UNDO));
+  }
+}
+
+void WindowActionsTest::keepsProcessOfClosedTab() {
+  const ConfigHome home(
+      "undo-timeout = 1m\nconfirm-close-surface = false\n"
+      "keybind = ctrl+alt+z=performable:undo\n");
+  QVERIFY(home.isValid());
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  if (window.currentTab()->activeTerminal()->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  window.addTab();
+  TerminalTab* tab = window.currentTab();
+  const TerminalWidget* terminal = tab->activeTerminal();
+  QTRY_VERIFY(terminal->surface() != nullptr);
+  const ghostty_surface_t surface = terminal->surface();
+  QVERIFY(tab->activeTerminal()->runBindingAction(QStringLiteral("close_tab")));
+  QTRY_COMPARE(window.tabs().size(), 1);
+  QTest::qWait(100);
+  QVERIFY(window.currentTab()->activeTerminal()->runBindingAction(
+      QStringLiteral("undo")));
+  QCOMPARE(window.currentTab(), tab);
+  QTRY_VERIFY(terminal->isVisible());
+  QCOMPARE(terminal->surface(), surface);
+  QVERIFY(!ghostty_surface_process_exited(surface));
+
+  // A shell that ends by itself cannot come back.
+  QVERIFY(
+      tab->activeTerminal()->runBindingAction(QStringLiteral("text:exit\\n")));
+  QTRY_COMPARE_WITH_TIMEOUT(window.tabs().size(), 1, 10000);
+  QVERIFY(!ghostty.closedItems()->canUndo());
 }
 
 void WindowActionsTest::asksOnceForAllTabs() {

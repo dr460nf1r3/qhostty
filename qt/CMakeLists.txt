@@ -56,6 +56,8 @@ qt_add_library(qhostty_frontend STATIC
   src/ClipboardBridge.cpp
   src/ClipboardBridge.h
   src/ClipboardPreview.cpp
+  src/ClosedItems.cpp
+  src/ClosedItems.h
   src/CloseQuestion.cpp
   src/CloseQuestion.h
   src/CommandNotification.cpp
