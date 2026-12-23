@@ -11,15 +11,18 @@
 #include "LauncherProgress.h"
 #include "MainWindow.h"
 #include "OpenWith.h"
-#include "QuickTerminal.h"
 #include "PresetDialog.h"
+#include "QuickTerminal.h"
+#include "SearchBar.h"
 #include "TabColors.h"
 #include "TabOverview.h"
+#include "TerminalOverlays.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 
 #include <QAction>
 #include <QApplication>
+#include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -28,12 +31,11 @@
 #include <QMainWindow>
 #include <QMenu>
 #include <QMimeData>
-#include <QUrl>
-#include <QWheelEvent>
-#include <QDir>
+#include <QPalette>
 #include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QScrollBar>
 #include <QSettings>
 #include <QSplitter>
@@ -41,8 +43,8 @@
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
-#include <QPalette>
-#include <QScopeGuard>
+#include <QUrl>
+#include <QWheelEvent>
 #include <QtTest>
 
 #include <cmath>
@@ -121,7 +123,8 @@ class WindowActionsTest final : public QObject {
   void routesTerminalStateActions();
   void calculatesQuickTerminalGeometry();
   void enumeratesGlobalBindings();
-  void mapsMouseCoordinates();
+  void searches();
+  void keepsExitStatus();
   void scalesScrolling();
   void switchesTabsByHorizontalScroll();
   void zoomsWithCtrlWheel();
@@ -238,10 +241,10 @@ void WindowActionsTest::opensForwardedTabsAndWindows() {
   auto* tabBar = first->findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
   QCOMPARE(tabBar->count(), 1);
 
-  MainWindow* tabbed = ghostty.activate(
-      {QStringLiteral("qhostty"), QStringLiteral("+new-tab"),
-       QStringLiteral("--title=Logs")},
-      directory);
+  MainWindow* tabbed =
+      ghostty.activate({QStringLiteral("qhostty"), QStringLiteral("+new-tab"),
+                        QStringLiteral("--title=Logs")},
+                       directory);
   QCOMPARE(tabbed, first);
   QCOMPARE(tabBar->count(), 2);
   QCOMPARE(first->currentTab()->title(), QStringLiteral("Logs"));
@@ -264,8 +267,7 @@ void WindowActionsTest::splitsSpaceEvenly() {
   QTRY_VERIFY(source->width() > 900);
   const int total = source->width();
 
-  TerminalWidget* second =
-      tab->newSplit(source, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  TerminalWidget* second = tab->newSplit(source, GHOSTTY_SPLIT_DIRECTION_RIGHT);
   QVERIFY(second != nullptr);
   auto* splitter = qobject_cast<QSplitter*>(source->parentWidget());
   QVERIFY(splitter != nullptr);
@@ -379,11 +381,48 @@ void WindowActionsTest::keepsTabAsTerminalInput() {
   QCOMPARE(QApplication::focusWidget(), terminal);
 }
 
-void WindowActionsTest::mapsMouseCoordinates() {
-  const QPointF logicalPosition(37.25, 81.5);
-  QCOMPARE(ghosttySurfaceMousePosition(logicalPosition, 1.0), logicalPosition);
-  QCOMPARE(ghosttySurfaceMousePosition(logicalPosition, 1.5), logicalPosition);
-  QCOMPARE(ghosttySurfaceMousePosition(logicalPosition, 2.0), logicalPosition);
+void WindowActionsTest::searches() {
+  SearchBar search;
+  QSignalSpy next(&search, &SearchBar::nextRequested);
+  QSignalSpy previous(&search, &SearchBar::previousRequested);
+  QSignalSpy closed(&search, &SearchBar::closeRequested);
+  QSignalSpy changed(&search, &SearchBar::needleChanged);
+  search.open(QStringLiteral("needle"));
+  // Ghostty already knows this text.
+  QCOMPARE(changed.size(), 0);
+  auto* edit = search.findChild<QLineEdit*>();
+  auto* count = search.findChild<QLabel*>();
+  QCOMPARE(edit->text(), QStringLiteral("needle"));
+
+  search.setTotal(3);
+  QCOMPARE(count->text(), QStringLiteral("–/3"));
+  // Ghostty counts from 0.
+  search.setSelected(0);
+  QCOMPARE(count->text(), QStringLiteral("1/3"));
+  search.open({});
+  QCOMPARE(edit->text(), QStringLiteral("needle"));
+  QVERIFY(count->text().isEmpty());
+
+  QTest::keyClick(edit, Qt::Key_Return);
+  QTest::keyClick(edit, Qt::Key_Return, Qt::ShiftModifier);
+  QTest::keyClick(edit, Qt::Key_Escape);
+  QCOMPARE(next.size(), 1);
+  QCOMPARE(previous.size(), 1);
+  QCOMPARE(closed.size(), 1);
+}
+
+void WindowActionsTest::keepsExitStatus() {
+  QWidget terminal;
+  TerminalOverlays overlays(&terminal);
+  auto* status = terminal.findChild<QLabel*>(QStringLiteral("qhostty-status"));
+  overlays.setExitCode(3);
+  QVERIFY(status->text().contains(u'3'));
+  // The renderer reports its health at any time.
+  overlays.setRendererFailed(true);
+  QVERIFY(!status->text().contains(u'3'));
+  overlays.setRendererFailed(false);
+  QVERIFY(!status->isHidden());
+  QVERIFY(status->text().contains(u'3'));
 }
 
 void WindowActionsTest::scalesScrolling() {
@@ -510,7 +549,8 @@ void WindowActionsTest::findsLocalPaths() {
            words);
   QCOMPARE(qhostty::localPath(QStringLiteral("two words.txt"), root), words);
 
-  QVERIFY(at(QStringLiteral("in src/b.cpp"), QStringLiteral("b.cpp")).isEmpty());
+  QVERIFY(
+      at(QStringLiteral("in src/b.cpp"), QStringLiteral("b.cpp")).isEmpty());
   QVERIFY(at(QStringLiteral("a src"), QStringLiteral(" ")).isEmpty());
   QVERIFY(qhostty::localPathAt(QStringLiteral("src"), -1, root).isEmpty());
   QVERIFY(qhostty::localPath(QStringLiteral("src"), {}).isEmpty());
@@ -680,10 +720,9 @@ void WindowActionsTest::routesTerminalStateActions() {
            QStringLiteral("prompt_surface_title"),
            QStringLiteral("new_split:up"), QStringLiteral("new_split:down"),
            QStringLiteral("new_split:left"), QStringLiteral("new_split:right"),
-           QStringLiteral("new_split:auto"),
-           QStringLiteral("close_surface"), QStringLiteral("prompt_tab_title"),
-           QStringLiteral("new_tab"), QStringLiteral("close_tab"),
-           QStringLiteral("toggle_tab_overview"),
+           QStringLiteral("new_split:auto"), QStringLiteral("close_surface"),
+           QStringLiteral("prompt_tab_title"), QStringLiteral("new_tab"),
+           QStringLiteral("close_tab"), QStringLiteral("toggle_tab_overview"),
            QStringLiteral("new_window"), QStringLiteral("close_window"),
            QStringLiteral("open_config"), QStringLiteral("reload_config")}));
   auto* notifyNext = terminal->findChild<QAction*>(
@@ -996,15 +1035,17 @@ void WindowActionsTest::stylesTabBar() {
     ghostty_config_free(config);
   };
 
-  apply("window-theme = ghostty\nbackground = #102030\nforeground = #f0e0d0\n"
-        "window-title-font-family = Some Font\n");
+  apply(
+      "window-theme = ghostty\nbackground = #102030\nforeground = #f0e0d0\n"
+      "window-title-font-family = Some Font\n");
   QCOMPARE(tabBar->palette().color(QPalette::Window), QColor(0x10, 0x20, 0x30));
   QCOMPARE(tabBar->palette().color(QPalette::WindowText),
            QColor(0xf0, 0xe0, 0xd0));
   QCOMPARE(tabBar->font().family(), QStringLiteral("Some Font"));
 
-  apply("window-theme = ghostty\nbackground = #102030\n"
-        "window-titlebar-background = #405060\n");
+  apply(
+      "window-theme = ghostty\nbackground = #102030\n"
+      "window-titlebar-background = #405060\n");
   QCOMPARE(tabBar->palette().color(QPalette::Window), QColor(0x40, 0x50, 0x60));
 
   apply("background = #102030\n");
@@ -1111,8 +1152,8 @@ void WindowActionsTest::restoresWindows() {
   QVERIFY(!MainWindow::hasTabs({}));
 
   MainWindow window(&ghostty, nullptr, nullptr, false);
-  window.restoreState(QJsonDocument::fromJson(QJsonDocument(state).toJson())
-                          .object());
+  window.restoreState(
+      QJsonDocument::fromJson(QJsonDocument(state).toJson()).object());
   auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
   QCOMPARE(window.size(), QSize(700, 500));
   QCOMPARE(tabBar->count(), 3);
@@ -1180,8 +1221,8 @@ void WindowActionsTest::showsTabOverview() {
 void WindowActionsTest::opensPresets() {
   QTemporaryDir directory;
   const QList<qhostty::Preset> presets{
-      {QStringLiteral("server"), QStringLiteral("sleep 60"),
-       directory.path(), qhostty::TabColorRole::Link},
+      {QStringLiteral("server"), QStringLiteral("sleep 60"), directory.path(),
+       qhostty::TabColorRole::Link},
       {QStringLiteral("a & b"), {}, {}, qhostty::TabColorRole::None}};
   QVERIFY(qhostty::savePresets(
       {presets.first(), presets.first(), presets.first()}));

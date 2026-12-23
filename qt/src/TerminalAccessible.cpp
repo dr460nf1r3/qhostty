@@ -1,5 +1,6 @@
 #include "TerminalAccessible.h"
 
+#include "TerminalAccessibleText.h"
 #include "TerminalWidget.h"
 
 #include <QAccessibleWidget>
@@ -30,7 +31,7 @@ class TerminalAccessible final : public QAccessibleWidget,
       return terminal()->title();
     }
     if (type == QAccessible::Value) {
-      return terminal()->accessibleText();
+      return content()->text();
     }
     return QAccessibleWidget::text(type);
   }
@@ -46,7 +47,7 @@ class TerminalAccessible final : public QAccessibleWidget,
   // QAccessibleTextInterface
 
   void selection(int index, int* start, int* end) const override {
-    const auto range = terminal()->accessibleSelection();
+    const auto range = content()->selection();
     if (index == 0 && range.has_value()) {
       *start = range->first;
       *end = range->second;
@@ -56,7 +57,7 @@ class TerminalAccessible final : public QAccessibleWidget,
   }
 
   int selectionCount() const override {
-    return terminal()->accessibleSelection().has_value() ? 1 : 0;
+    return content()->selection().has_value() ? 1 : 0;
   }
 
   // The selection belongs to the terminal and the mouse. Screen readers
@@ -65,14 +66,12 @@ class TerminalAccessible final : public QAccessibleWidget,
   void removeSelection(int) override {}
   void setSelection(int, int, int) override {}
 
-  int cursorPosition() const override {
-    return terminal()->accessibleCursor();
-  }
+  int cursorPosition() const override { return content()->cursor(); }
 
   void setCursorPosition(int) override {}
 
   QString text(int start, int end) const override {
-    const QString all = terminal()->accessibleText();
+    const QString all = content()->text();
     start = std::clamp(start, 0, int(all.size()));
     end = std::clamp(end, start, int(all.size()));
     return all.mid(start, end - start);
@@ -99,19 +98,17 @@ class TerminalAccessible final : public QAccessibleWidget,
     return boundary(offset, type, 0, start, end);
   }
 
-  int characterCount() const override {
-    return int(terminal()->accessibleText().size());
-  }
+  int characterCount() const override { return int(content()->text().size()); }
 
   QRect characterRect(int offset) const override {
-    const QRect local = terminal()->accessibleCharacterRect(offset);
+    const QRect local = content()->characterRect(offset);
     return local.isValid()
                ? QRect(terminal()->mapToGlobal(local.topLeft()), local.size())
                : QRect();
   }
 
   int offsetAtPoint(const QPoint& point) const override {
-    return terminal()->accessibleOffsetAt(terminal()->mapFromGlobal(point));
+    return content()->offsetAt(terminal()->mapFromGlobal(point));
   }
 
   void scrollToSubstring(int, int) override {}
@@ -125,6 +122,9 @@ class TerminalAccessible final : public QAccessibleWidget,
   TerminalWidget* terminal() const {
     return static_cast<TerminalWidget*>(widget());
   }
+  TerminalAccessibleText* content() const {
+    return terminal()->accessibleText();
+  }
 
   // The text unit at, before or after the offset. Lines end at newlines;
   // the other units come from QTextBoundaryFinder.
@@ -133,7 +133,7 @@ class TerminalAccessible final : public QAccessibleWidget,
                    int direction,
                    int* start,
                    int* end) const {
-    const QString all = terminal()->accessibleText();
+    const QString all = content()->text();
     *start = *end = -1;
     if (all.isEmpty()) {
       return {};

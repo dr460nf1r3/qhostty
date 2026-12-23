@@ -1,8 +1,10 @@
 #include "KeyEventTranslation.h"
 
 #include <QChar>
+#include <QCoreApplication>
 #include <QKeyEvent>
 #include <QString>
+#include <QStringList>
 
 #include "KeyboardLayout.h"
 
@@ -19,6 +21,10 @@ int baseKey(const QKeyEvent& event) {
     return static_cast<int>(QChar::toUpper(static_cast<char32_t>(codepoint)));
   }
   return event.key();
+}
+
+QString label(const char* text) {
+  return QCoreApplication::translate("Keys", text);
 }
 }  // namespace
 
@@ -120,4 +126,108 @@ ghostty_input_key_e ghosttyLogicalKey(const QKeyEvent& event) {
     default:
       return GHOSTTY_KEY_UNIDENTIFIED;
   }
+}
+
+ghostty_input_mods_e ghosttyModifiers(Qt::KeyboardModifiers keyboardModifiers) {
+  int result = GHOSTTY_MODS_NONE;
+  if (keyboardModifiers.testFlag(Qt::ShiftModifier)) {
+    result |= GHOSTTY_MODS_SHIFT;
+  }
+  if (keyboardModifiers.testFlag(Qt::ControlModifier)) {
+    result |= GHOSTTY_MODS_CTRL;
+  }
+  if (keyboardModifiers.testFlag(Qt::AltModifier)) {
+    result |= GHOSTTY_MODS_ALT;
+  }
+  if (keyboardModifiers.testFlag(Qt::MetaModifier)) {
+    result |= GHOSTTY_MODS_SUPER;
+  }
+  return static_cast<ghostty_input_mods_e>(result);
+}
+
+ghostty_input_mods_e ghosttyModifiers(const QKeyEvent& event) {
+  // The evdev codes of the right modifier keys, plus 8.
+  constexpr quint32 rightShift = 0x3e;
+  constexpr quint32 rightCtrl = 0x69;
+  constexpr quint32 rightAlt = 0x6c;
+  constexpr quint32 rightSuper = 0x86;
+  int result = ghosttyModifiers(event.modifiers());
+  switch (event.nativeScanCode()) {
+    case rightShift:
+      result |= GHOSTTY_MODS_SHIFT_RIGHT;
+      break;
+    case rightCtrl:
+      result |= GHOSTTY_MODS_CTRL_RIGHT;
+      break;
+    case rightAlt:
+      result |= GHOSTTY_MODS_ALT_RIGHT;
+      break;
+    case rightSuper:
+      result |= GHOSTTY_MODS_SUPER_RIGHT;
+      break;
+    default:
+      break;
+  }
+  return static_cast<ghostty_input_mods_e>(result);
+}
+
+ghostty_input_mouse_button_e ghosttyMouseButton(Qt::MouseButton button) {
+  switch (button) {
+    case Qt::LeftButton:
+      return GHOSTTY_MOUSE_LEFT;
+    case Qt::RightButton:
+      return GHOSTTY_MOUSE_RIGHT;
+    case Qt::MiddleButton:
+      return GHOSTTY_MOUSE_MIDDLE;
+    case Qt::BackButton:
+      return GHOSTTY_MOUSE_FOUR;
+    case Qt::ForwardButton:
+      return GHOSTTY_MOUSE_FIVE;
+    case Qt::TaskButton:
+      return GHOSTTY_MOUSE_SIX;
+    case Qt::ExtraButton4:
+      return GHOSTTY_MOUSE_SEVEN;
+    case Qt::ExtraButton5:
+      return GHOSTTY_MOUSE_EIGHT;
+    case Qt::ExtraButton6:
+      return GHOSTTY_MOUSE_NINE;
+    case Qt::ExtraButton7:
+      return GHOSTTY_MOUSE_TEN;
+    case Qt::ExtraButton8:
+      return GHOSTTY_MOUSE_ELEVEN;
+    default:
+      return GHOSTTY_MOUSE_UNKNOWN;
+  }
+}
+
+QString ghosttyTriggerText(const ghostty_input_trigger_s& trigger) {
+  QStringList parts;
+  if (trigger.mods & GHOSTTY_MODS_CTRL) {
+    parts.append(label(QT_TRANSLATE_NOOP("Keys", "Ctrl")));
+  }
+  if (trigger.mods & GHOSTTY_MODS_ALT) {
+    parts.append(label(QT_TRANSLATE_NOOP("Keys", "Alt")));
+  }
+  if (trigger.mods & GHOSTTY_MODS_SHIFT) {
+    parts.append(label(QT_TRANSLATE_NOOP("Keys", "Shift")));
+  }
+  if (trigger.mods & GHOSTTY_MODS_SUPER) {
+    parts.append(label(QT_TRANSLATE_NOOP("Keys", "Meta")));
+  }
+  if (trigger.tag == GHOSTTY_TRIGGER_UNICODE) {
+    const char32_t codepoint = static_cast<char32_t>(trigger.key.unicode);
+    parts.append(QString::fromUcs4(&codepoint, 1));
+  } else if (trigger.tag == GHOSTTY_TRIGGER_PHYSICAL) {
+    const auto key = trigger.key.physical;
+    if (key >= GHOSTTY_KEY_A && key <= GHOSTTY_KEY_Z) {
+      parts.append(QChar(QLatin1Char('A').unicode() + key - GHOSTTY_KEY_A));
+    } else if (key >= GHOSTTY_KEY_DIGIT_0 && key <= GHOSTTY_KEY_DIGIT_9) {
+      parts.append(
+          QChar(QLatin1Char('0').unicode() + key - GHOSTTY_KEY_DIGIT_0));
+    } else {
+      parts.append(label(QT_TRANSLATE_NOOP("Keys", "Key %1"))
+                       .arg(static_cast<int>(key)));
+    }
+  }
+  return parts.join(u'+');
 }

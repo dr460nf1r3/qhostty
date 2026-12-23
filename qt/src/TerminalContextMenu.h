@@ -1,0 +1,46 @@
+#pragma once
+
+#include <QMenu>
+#include <QPoint>
+#include <QPointer>
+
+class GhosttyApp;
+class OutputMonitor;
+class TerminalWidget;
+
+// The context menu of a terminal.
+class TerminalContextMenu final : public QMenu {
+  Q_OBJECT
+
+ public:
+  // The terminal is also the parent.
+  TerminalContextMenu(GhosttyApp* app,
+                      TerminalWidget* terminal,
+                      OutputMonitor* monitor);
+
+  void popupAt(const QPoint& globalPosition);
+  // The user wants to know when the next command ends. Resets the switch.
+  [[nodiscard]] bool takeNotifyNextCommand();
+
+ private:
+  void addMonitorActions(OutputMonitor* monitor);
+  void addSplitMenu();
+  void addTabMenu();
+  void addWindowMenu();
+  void addConfigMenu();
+  // Runs a Ghostty action such as "new_tab".
+  void addBindingAction(QMenu* menu,
+                        const QString& label,
+                        const QString& binding);
+  // The entries for the text under the pointer.
+  void updateActions();
+
+  GhosttyApp* m_app;
+  TerminalWidget* m_terminal;
+  QAction* m_notifyNextCommandAction = nullptr;
+  QAction* m_showInFileManagerAction = nullptr;
+  QAction* m_keepAwakeAction = nullptr;
+  QPointer<QMenu> m_webShortcutsMenu;
+  QPointer<QObject> m_openWith;
+  QPoint m_position;
+};

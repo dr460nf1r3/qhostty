@@ -46,9 +46,15 @@ qt_add_library(qhostty_frontend STATIC
   src/BackgroundBlur.h
   src/CgroupScope.cpp
   src/CgroupScope.h
+  src/CellGrid.cpp
+  src/CellGrid.h
+  src/ClipboardBridge.cpp
+  src/ClipboardBridge.h
   src/ClipboardPreview.cpp
   src/CloseQuestion.cpp
   src/CloseQuestion.h
+  src/CommandNotification.cpp
+  src/CommandNotification.h
   src/ConfigErrorDialog.cpp
   src/ConfigErrorDialog.h
   src/ConfigReader.h
@@ -92,6 +98,8 @@ qt_add_library(qhostty_frontend STATIC
   src/LauncherProgress.h
   src/MainWindow.cpp
   src/MainWindow.h
+  src/MouseCursor.cpp
+  src/MouseCursor.h
   src/NotificationBackend.h
   src/Notifications.cpp
   src/Notifications.h
@@ -109,6 +117,8 @@ qt_add_library(qhostty_frontend STATIC
   src/QuitTimer.h
   src/RecentTabSwitcher.cpp
   src/RecentTabSwitcher.h
+  src/SearchBar.cpp
+  src/SearchBar.h
   src/SessionManager.cpp
   src/SessionManager.h
   src/SessionStore.cpp
@@ -131,6 +141,12 @@ qt_add_library(qhostty_frontend STATIC
   src/TabOverview.h
   src/TerminalAccessible.cpp
   src/TerminalAccessible.h
+  src/TerminalAccessibleText.cpp
+  src/TerminalAccessibleText.h
+  src/TerminalContextMenu.cpp
+  src/TerminalContextMenu.h
+  src/TerminalOverlays.cpp
+  src/TerminalOverlays.h
   src/TerminalProcess.cpp
   src/TerminalProcess.h
   src/TerminalTab.cpp
