@@ -5,6 +5,7 @@
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
+#include <QDir>
 #include <QFileInfo>
 #include <QUrl>
 
@@ -78,6 +79,10 @@ void DBusApplication::ActivateAction(const QString& name,
                                      const QVariantMap& platformData) {
   if (name == QStringLiteral("new-window")) {
     Activate(platformData);
+  } else if (name == QStringLiteral("new-tab")) {
+    useActivationToken(platformData);
+    m_app->activate({QStringLiteral("qhostty"), QStringLiteral("+new-tab")},
+                    QDir::homePath());
   } else if (name == QStringLiteral("toggle-quick-terminal")) {
     m_app->toggleQuickTerminal();
   }
