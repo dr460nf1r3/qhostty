@@ -4,22 +4,31 @@
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QCoreApplication>
 #include <QFile>
 #include <QGridLayout>
 #include <QLabel>
 #include <QPainter>
-#include <QProcess>
 #include <QRegularExpression>
 #include <QSignalBlocker>
 
+#include <optional>
+
 namespace qhostty {
+
+namespace {
+const QString lightPrefix = QStringLiteral("light:");
+const QString darkPrefix = QStringLiteral("dark:");
+
+constexpr int paletteSize = 16;
+constexpr int swatchDistance = 12;
+constexpr int textWidth = 40;
+}  // namespace
 
 // The background, the foreground and the 16 palette colors of a theme.
 class ThemePreview final : public QWidget {
  public:
   explicit ThemePreview(QWidget* parent) : QWidget(parent) {
-    setFixedSize(16 * 12 + 40, 24);
+    setFixedSize(paletteSize * swatchDistance + textWidth, 24);
   }
 
   void setThemeFile(const QString& path) {
@@ -29,13 +38,15 @@ class ThemePreview final : public QWidget {
     QFile file(path);
     if (!path.isEmpty() && file.open(QIODevice::ReadOnly)) {
       const ConfigValues values = parseConfigValues(file.readAll());
-      m_background = QColor(values.value(QStringLiteral("background")).value(0));
-      m_foreground = QColor(values.value(QStringLiteral("foreground")).value(0));
-      m_colors.fill(QColor(), 16);
+      m_background =
+          QColor(values.value(QStringLiteral("background")).value(0));
+      m_foreground =
+          QColor(values.value(QStringLiteral("foreground")).value(0));
+      m_colors.fill(QColor(), paletteSize);
       for (const QString& entry : values.value(QStringLiteral("palette"))) {
         const qsizetype separator = entry.indexOf(u'=');
         const int index = entry.left(separator).toInt();
-        if (separator > 0 && index >= 0 && index < 16) {
+        if (separator > 0 && index >= 0 && index < paletteSize) {
           m_colors[index] = QColor(entry.mid(separator + 1));
         }
       }
@@ -54,8 +65,10 @@ class ThemePreview final : public QWidget {
     painter.drawText(QRect(0, 0, 36, height()), Qt::AlignCenter,
                      QStringLiteral("Ab"));
     for (qsizetype index = 0; index < m_colors.size(); ++index) {
-      painter.fillRect(QRect(40 + int(index) * 12, 6, 10, 12),
-                       m_colors.at(index));
+      painter.fillRect(
+          QRect(textWidth + static_cast<int>(index) * swatchDistance, 6, 10,
+                12),
+          m_colors.at(index));
     }
   }
 
@@ -86,7 +99,7 @@ ThemeEditor::ThemeEditor(QWidget* parent) : ValueEditor(parent) {
   m_dark->setVisible(false);
   m_darkPreview->setVisible(false);
 
-  const auto edited = [this]() {
+  const auto edited = [this] {
     updatePreviews();
     emit changed();
   };
@@ -102,33 +115,36 @@ ThemeEditor::ThemeEditor(QWidget* parent) : ValueEditor(parent) {
 }
 
 void ThemeEditor::loadThemes() {
-  auto* process = new QProcess(this);
-  connect(process, &QProcess::finished, this, [this, process]() {
-    // Lines are "name (location) path".
-    static const QRegularExpression line(
-        QStringLiteral("^(.+) \\((\\w+)\\) (/.+)$"));
-    QStringList names;
-    for (const QByteArray& raw : process->readAllStandardOutput().split('\n')) {
-      const QRegularExpressionMatch match = line.match(QString::fromUtf8(raw));
-      if (match.hasMatch() && !m_paths.contains(match.captured(1))) {
-        names.append(match.captured(1));
-        m_paths.insert(match.captured(1), match.captured(3));
-      }
+  runGhosttyCommand({QStringLiteral("+list-themes"), QStringLiteral("--plain"),
+                     QStringLiteral("--path")},
+                    this, [this](const std::optional<QByteArray>& output) {
+                      setThemes(output.value_or(QByteArray()));
+                    });
+}
+
+void ThemeEditor::setThemes(const QByteArray& list) {
+  // Lines are "name (location) path".
+  static const QRegularExpression pattern(
+      QStringLiteral("^(.+) \\((\\w+)\\) (/.+)$"));
+  QStringList names;
+  const QList<QByteArray> lines = list.split('\n');
+  for (const QByteArray& line : lines) {
+    const QRegularExpressionMatch match =
+        pattern.match(QString::fromUtf8(line));
+    if (match.hasMatch() && !m_paths.contains(match.captured(1))) {
+      names.append(match.captured(1));
+      m_paths.insert(match.captured(1), match.captured(3));
     }
-    for (QComboBox* combo : {m_light, m_dark}) {
-      const QString current = combo->currentText();
-      const QSignalBlocker blocker(combo);
-      combo->clear();
-      combo->addItem(QString());
-      combo->addItems(names);
-      combo->setCurrentText(current);
-    }
-    updatePreviews();
-    process->deleteLater();
-  });
-  process->start(QCoreApplication::applicationFilePath(),
-                 {QStringLiteral("+list-themes"), QStringLiteral("--plain"),
-                  QStringLiteral("--path")});
+  }
+  for (QComboBox* combo : {m_light, m_dark}) {
+    const QString current = combo->currentText();
+    const QSignalBlocker blocker(combo);
+    combo->clear();
+    combo->addItem(QString());
+    combo->addItems(names);
+    combo->setCurrentText(current);
+  }
+  updatePreviews();
 }
 
 void ThemeEditor::updatePreviews() {
@@ -150,15 +166,14 @@ void ThemeEditor::setValues(const QStringList& values) {
   QString light = value;
   QString dark;
   // "light:A,dark:B" in any order.
-  if (value.contains(QStringLiteral("light:")) ||
-      value.contains(QStringLiteral("dark:"))) {
+  if (value.contains(lightPrefix) || value.contains(darkPrefix)) {
     light.clear();
     for (const QString& part : value.split(u',')) {
       const QString trimmed = part.trimmed();
-      if (trimmed.startsWith(QStringLiteral("light:"))) {
-        light = trimmed.mid(6).trimmed();
-      } else if (trimmed.startsWith(QStringLiteral("dark:"))) {
-        dark = trimmed.mid(5).trimmed();
+      if (trimmed.startsWith(lightPrefix)) {
+        light = trimmed.mid(lightPrefix.size()).trimmed();
+      } else if (trimmed.startsWith(darkPrefix)) {
+        dark = trimmed.mid(darkPrefix.size()).trimmed();
       }
     }
   }

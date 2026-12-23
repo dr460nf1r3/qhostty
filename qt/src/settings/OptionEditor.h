@@ -5,16 +5,12 @@
 #include <QStringList>
 #include <QWidget>
 
-#include <functional>
-
 class QLabel;
 class QToolButton;
 
 namespace qhostty {
-class ValueEditor;
-}
 
-namespace qhostty {
+class ValueEditor;
 
 // One row of the settings window: the name, an editor that fits the kind
 // of the option, a button for the documentation, and a reset button.
@@ -42,24 +38,19 @@ class OptionEditor final : public QWidget {
   [[nodiscard]] bool matches(const QString& text) const;
 
  signals:
+  // The user changed or reset the value.
   void edited();
-  void resetRequested();
 
  private:
-  QWidget* createEditor();
   void updateState();
 
   ConfigOption m_option;
   QStringList m_defaults;
-  QLabel* m_name;
-  QLabel* m_docs;
-  QLabel* m_error;
-  QToolButton* m_reset;
-  QWidget* m_editor = nullptr;
-  ValueEditor* m_custom = nullptr;
-  std::function<QStringList()> m_get;
-  std::function<void(const QStringList&)> m_set;
-  bool m_updating = false;
+  ValueEditor* m_editor;
+  QLabel* m_name = nullptr;
+  QLabel* m_docs = nullptr;
+  QLabel* m_error = nullptr;
+  QToolButton* m_reset = nullptr;
 };
 
 }  // namespace qhostty

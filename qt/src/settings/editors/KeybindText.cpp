@@ -5,12 +5,16 @@
 namespace qhostty {
 
 std::pair<QString, QString> splitKeybind(const QString& entry) {
-  for (qsizetype index = 1; index < entry.size(); ++index) {
-    if (entry.at(index) == u'=' && entry.at(index - 1) != u'+') {
-      return {entry.left(index).trimmed(), entry.mid(index + 1).trimmed()};
-    }
+  constexpr char16_t equals = u'=';
+  qsizetype index = entry.indexOf(equals);
+  while (index >= 0 && index + 1 < entry.size() &&
+         (entry.at(index + 1) == equals || entry.at(index + 1) == u'+')) {
+    index = entry.indexOf(equals, index + 1);
   }
-  return {entry.trimmed(), QString()};
+  if (index < 0) {
+    return {entry.trimmed(), {}};
+  }
+  return {entry.left(index).trimmed(), entry.mid(index + 1).trimmed()};
 }
 
 QString triggerFromKey(QKeyCombination combination) {
@@ -44,7 +48,7 @@ QString triggerFromKey(QKeyCombination combination) {
     name = QStringLiteral("f%1").arg(key - Qt::Key_F1 + 1);
   }
   if (name.isEmpty() && key >= 0x20 && key < 0x110000) {
-    name = QString(QChar::fromUcs4(char32_t(key))).toLower();
+    name = QString(QChar::fromUcs4(static_cast<char32_t>(key))).toLower();
   }
   if (name.isEmpty()) {
     return {};

@@ -1,6 +1,27 @@
 #include "settings/ConfigFile.h"
 
+#include <algorithm>
+
 namespace qhostty {
+
+namespace {
+
+// Empty for comments and empty lines.
+QString keyOf(const QString& line) {
+  const QString trimmed = line.trimmed();
+  if (trimmed.isEmpty() || trimmed.startsWith(u'#')) {
+    return {};
+  }
+  const qsizetype separator = trimmed.indexOf(u'=');
+  return separator < 0 ? trimmed : trimmed.left(separator).trimmed();
+}
+
+QString valueOf(const QString& line) {
+  const qsizetype separator = line.indexOf(u'=');
+  return separator < 0 ? QString() : line.mid(separator + 1).trimmed();
+}
+
+}  // namespace
 
 ConfigFile::ConfigFile(QString text) {
   m_finalNewline = text.isEmpty() || text.endsWith(u'\n');
@@ -20,57 +41,56 @@ QString ConfigFile::text() const {
   return result;
 }
 
-QString ConfigFile::keyOf(const QString& line) const {
-  const QString trimmed = line.trimmed();
-  if (trimmed.isEmpty() || trimmed.startsWith(u'#')) {
-    return {};
-  }
-  const qsizetype separator = trimmed.indexOf(u'=');
-  return separator < 0 ? trimmed : trimmed.left(separator).trimmed();
-}
-
 QStringList ConfigFile::values(const QString& key) const {
   QStringList result;
   for (const QString& line : m_lines) {
     if (keyOf(line) == key) {
-      const qsizetype separator = line.indexOf(u'=');
-      result.append(separator < 0 ? QString()
-                                  : line.mid(separator + 1).trimmed());
+      result.append(valueOf(line));
     }
   }
   return result;
 }
 
 void ConfigFile::setValues(const QString& key, const QStringList& values) {
-  qsizetype position = -1;
-  for (qsizetype index = m_lines.size() - 1; index >= 0; --index) {
+  // An empty value sets the key to its empty state, for example no font.
+  const QStringList wanted = values.isEmpty() ? QStringList{{}} : values;
+  QList<qsizetype> lines;
+  for (qsizetype index = 0; index < m_lines.size(); ++index) {
     if (keyOf(m_lines.at(index)) == key) {
-      m_lines.removeAt(index);
-      position = index;
+      lines.append(index);
     }
   }
-  QStringList lines;
-  for (const QString& value : values) {
-    lines.append(key + QStringLiteral(" = ") + value);
+
+  // Keep the equal lines at the start and at the end.
+  const qsizetype common = (std::min)(lines.size(), wanted.size());
+  qsizetype first = 0;
+  while (first < common &&
+         valueOf(m_lines.at(lines.at(first))) == wanted.at(first)) {
+    ++first;
   }
-  // An empty value sets the key to its empty state, for example no font.
-  if (values.isEmpty()) {
-    lines.append(key + QStringLiteral(" = "));
+  qsizetype last = 0;
+  while (last < common - first &&
+         valueOf(m_lines.at(lines.at(lines.size() - 1 - last))) ==
+             wanted.at(wanted.size() - 1 - last)) {
+    ++last;
   }
-  if (position < 0) {
-    position = m_lines.size();
+
+  qsizetype position = m_lines.size();
+  if (first < lines.size()) {
+    position = lines.at(first);
+  } else if (!lines.isEmpty()) {
+    position = lines.constLast() + 1;
   }
-  for (qsizetype index = 0; index < lines.size(); ++index) {
-    m_lines.insert(position + index, lines.at(index));
+  for (qsizetype index = lines.size() - last - 1; index >= first; --index) {
+    m_lines.removeAt(lines.at(index));
+  }
+  for (qsizetype index = first; index < wanted.size() - last; ++index) {
+    m_lines.insert(position++, key + QStringLiteral(" = ") + wanted.at(index));
   }
 }
 
 void ConfigFile::remove(const QString& key) {
-  for (qsizetype index = m_lines.size() - 1; index >= 0; --index) {
-    if (keyOf(m_lines.at(index)) == key) {
-      m_lines.removeAt(index);
-    }
-  }
+  m_lines.removeIf([&key](const QString& line) { return keyOf(line) == key; });
 }
 
 }  // namespace qhostty

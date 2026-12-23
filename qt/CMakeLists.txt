@@ -163,12 +163,16 @@ qt_add_library(qhostty_frontend STATIC
   src/settings/ConfigFile.h
   src/settings/ConfigSchema.cpp
   src/settings/ConfigSchema.h
+  src/settings/ConfigStore.cpp
+  src/settings/ConfigStore.h
   src/settings/ConfigValues.cpp
   src/settings/ConfigValues.h
   src/settings/OptionEditor.cpp
   src/settings/OptionEditor.h
   src/settings/SettingsWindow.cpp
   src/settings/SettingsWindow.h
+  src/settings/editors/BasicEditors.cpp
+  src/settings/editors/BasicEditors.h
   src/settings/editors/FontFamilyEditor.cpp
   src/settings/editors/FontFamilyEditor.h
   src/settings/editors/KeybindEditor.cpp
@@ -433,6 +437,14 @@ if(BUILD_TESTING)
     LIBRARIES
       Qt6::Network
   )
+  qhostty_add_test(settings
+    SOURCES
+      tests/tst_Settings.cpp
+    LIBRARIES
+      qhostty_frontend
+  )
+  set_tests_properties(qhostty_settings PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
   qhostty_add_test(window_actions
     SOURCES
       tests/tst_WindowActions.cpp

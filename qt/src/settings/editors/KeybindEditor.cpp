@@ -21,6 +21,8 @@
 namespace qhostty {
 namespace {
 
+constexpr int fromFileRole = Qt::UserRole;
+
 // Completes action names in the action column.
 class ActionDelegate final : public QStyledItemDelegate {
  public:
@@ -68,9 +70,9 @@ KeybindEditor::KeybindEditor(QWidget* parent)
   auto* buttons = new QHBoxLayout();
   auto* add = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")),
                               tr("Add"), this);
-  auto* recordButton = new QPushButton(
-      QIcon::fromTheme(QStringLiteral("input-keyboard")), tr("Record Key…"),
-      this);
+  auto* recordButton =
+      new QPushButton(QIcon::fromTheme(QStringLiteral("input-keyboard")),
+                      tr("Record Key…"), this);
   auto* remove = new QPushButton(
       QIcon::fromTheme(QStringLiteral("list-remove")), tr("Remove"), this);
   m_showDefaults = new QToolButton(this);
@@ -88,13 +90,13 @@ KeybindEditor::KeybindEditor(QWidget* parent)
   m_defaults->hide();
   layout->addWidget(m_defaults);
 
-  connect(add, &QPushButton::clicked, this, [this]() {
+  connect(add, &QPushButton::clicked, this, [this] {
     addRow(QString(), QString());
     m_table->setCurrentCell(m_table->rowCount() - 1, 0);
     record();
   });
   connect(recordButton, &QPushButton::clicked, this, &KeybindEditor::record);
-  connect(remove, &QPushButton::clicked, this, [this]() {
+  connect(remove, &QPushButton::clicked, this, [this] {
     if (m_table->currentRow() >= 0) {
       m_table->removeRow(m_table->currentRow());
       emit changed();
@@ -115,44 +117,52 @@ void KeybindEditor::addRow(const QString& trigger, const QString& action) {
 }
 
 void KeybindEditor::record() {
-  const int row = m_table->currentRow();
-  if (row < 0) {
+  if (m_table->currentRow() < 0) {
     return;
   }
-  QDialog dialog(this);
-  dialog.setWindowTitle(tr("Record Key"));
-  auto* layout = new QVBoxLayout(&dialog);
-  layout->addWidget(new QLabel(tr("Press the key combination."), &dialog));
+  auto* dialog = new QDialog(this);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->setWindowTitle(tr("Record Key"));
+  auto* layout = new QVBoxLayout(dialog);
+  layout->addWidget(new QLabel(tr("Press the key combination."), dialog));
   auto* hint = new QLabel(tr("Use the trigger field for sequences such as "
                              "ctrl+a>n and for prefixes such as global:."),
-                          &dialog);
+                          dialog);
   hint->setWordWrap(true);
   hint->setForegroundRole(QPalette::PlaceholderText);
   layout->addWidget(hint);
-  auto* edit = new QKeySequenceEdit(&dialog);
+  auto* edit = new QKeySequenceEdit(dialog);
   edit->setMaximumSequenceLength(1);
   layout->addWidget(edit);
   auto* box = new QDialogButtonBox(
-      QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+      QDialogButtonBox::Ok | QDialogButtonBox::Cancel, dialog);
   layout->addWidget(box);
-  connect(box, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-  connect(box, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  connect(box, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+  connect(box, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
   // The edit takes all keys, Return too, so one recorded key finishes.
-  connect(edit, &QKeySequenceEdit::editingFinished, &dialog, [&dialog, edit]() {
+  connect(edit, &QKeySequenceEdit::editingFinished, dialog, [dialog, edit] {
     if (!edit->keySequence().isEmpty()) {
-      dialog.accept();
+      dialog->accept();
     }
   });
+  // The dialog is modal, so the current row stays.
+  connect(dialog, &QDialog::accepted, this, [this, edit] {
+    if (!edit->keySequence().isEmpty()) {
+      setTrigger(triggerFromKey(edit->keySequence()[0]));
+    }
+  });
+  dialog->open();
   edit->setFocus();
-  if (dialog.exec() != QDialog::Accepted || edit->keySequence().isEmpty()) {
+}
+
+void KeybindEditor::setTrigger(const QString& trigger) {
+  const int row = m_table->currentRow();
+  if (trigger.isEmpty() || row < 0) {
     return;
   }
-  const QString trigger = triggerFromKey(edit->keySequence()[0]);
-  if (!trigger.isEmpty()) {
-    m_table->item(row, 0)->setText(trigger);
-    m_table->setCurrentCell(row, 1);
-    m_table->editItem(m_table->item(row, 1));
-  }
+  m_table->item(row, 0)->setText(trigger);
+  m_table->setCurrentCell(row, 1);
+  m_table->editItem(m_table->item(row, 1));
 }
 
 QStringList KeybindEditor::values() const {
@@ -161,6 +171,12 @@ QStringList KeybindEditor::values() const {
     const QString trigger = m_table->item(row, 0)->text().trimmed();
     const QString action = m_table->item(row, 1)->text().trimmed();
     if (trigger.isEmpty()) {
+      // An empty line of the file removes the keybinds before it. A new row
+      // without a trigger is not complete.
+      if (action.isEmpty() &&
+          m_table->item(row, 0)->data(fromFileRole).toBool()) {
+        result.append(QString());
+      }
       continue;
     }
     // Entries such as "clear" have no action.
@@ -177,6 +193,8 @@ void KeybindEditor::setValues(const QStringList& values) {
   for (const QString& entry : values) {
     const auto [trigger, action] = splitKeybind(entry);
     addRow(trigger, action);
+    const QSignalBlocker blocker(m_table);
+    m_table->item(m_table->rowCount() - 1, 0)->setData(fromFileRole, true);
   }
 }
 
