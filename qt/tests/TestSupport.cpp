@@ -58,6 +58,9 @@ int runTests(int argc, char** argv, QObject* (*create)()) {
                      configHome.path());
   QCoreApplication::setOrganizationName(QStringLiteral("qhostty-test"));
   QCoreApplication::setApplicationName(QStringLiteral("qhostty-test"));
+  // Qt Test sets this later. A new variable moves the environment, which the
+  // core has read by then.
+  qputenv("QT_QTESTLIB_RUNNING", "1");
   if (ghostty_init(static_cast<uintptr_t>(argc), argv) != GHOSTTY_SUCCESS) {
     return EXIT_FAILURE;
   }
