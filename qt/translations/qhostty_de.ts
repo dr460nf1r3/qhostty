@@ -479,6 +479,10 @@
         <source>Move Split to New Tab</source>
         <translation>Bereich in neuen Tab verschieben</translation>
     </message>
+    <message>
+        <source>Tab Overview</source>
+        <translation>Tab-Übersicht</translation>
+    </message>
 </context>
 <context>
     <name>WebShortcuts</name>
@@ -765,6 +769,17 @@
     <message>
         <source>Reload Configuration</source>
         <translation>Konfiguration neu laden</translation>
+    </message>
+    <message>
+        <source>Tab Overview</source>
+        <translation>Tab-Übersicht</translation>
+    </message>
+</context>
+<context>
+    <name>TabOverview</name>
+    <message>
+        <source>Search tabs</source>
+        <translation>Tabs suchen</translation>
     </message>
 </context>
 </TS>

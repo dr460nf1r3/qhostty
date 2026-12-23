@@ -10,6 +10,7 @@
 #include "OpenWith.h"
 #include "QuickTerminal.h"
 #include "TabColors.h"
+#include "TabOverview.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 
@@ -18,6 +19,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
 #include <QMimeData>
 #include <QUrl>
@@ -97,6 +100,7 @@ class WindowActionsTest final : public QObject {
   void endsZoomOnNavigation();
   void keepsZoomOnNavigationWhenConfigured();
   void colorsTabs();
+  void showsTabOverview();
   void restoresWindows();
   void movesSplitToNewTab();
   void sumsLauncherProgress();
@@ -632,6 +636,7 @@ void WindowActionsTest::routesTerminalStateActions() {
            QStringLiteral("new_split:auto"),
            QStringLiteral("close_surface"), QStringLiteral("prompt_tab_title"),
            QStringLiteral("new_tab"), QStringLiteral("close_tab"),
+           QStringLiteral("toggle_tab_overview"),
            QStringLiteral("new_window"), QStringLiteral("close_window"),
            QStringLiteral("open_config"), QStringLiteral("reload_config")}));
   auto* notifyNext = terminal->findChild<QAction*>(
@@ -1077,6 +1082,50 @@ void WindowActionsTest::restoresWindows() {
   QVERIFY(inner != nullptr);
   QCOMPARE(inner->orientation(), Qt::Vertical);
   QCOMPARE(inner->widget(0), tab->activeTerminal());
+}
+
+void WindowActionsTest::showsTabOverview() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.addTab();
+  window.addTab();
+  window.show();
+  auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
+  for (int index = 0; index < 3; ++index) {
+    tabBar->setTabText(index, QStringLiteral("tab %1").arg(index));
+  }
+  ghostty_action_s action{};
+  action.tag = GHOSTTY_ACTION_TOGGLE_TAB_OVERVIEW;
+  const auto toggle = [&]() {
+    static_cast<void>(
+        window.handleAction(window.currentTab()->activeTerminal(), action));
+    return window.findChild<TabOverview*>();
+  };
+
+  QPointer<TabOverview> overview = toggle();
+  QVERIFY(overview != nullptr);
+  auto* list = overview->findChild<QListWidget*>();
+  auto* search = overview->findChild<QLineEdit*>();
+  QCOMPARE(list->count(), 3);
+  QCOMPARE(list->currentRow(), 2);
+  search->setText(QStringLiteral("TAB 1"));
+  QCOMPARE(list->currentRow(), 1);
+  QVERIFY(list->item(0)->isHidden());
+  QTest::keyClick(search, Qt::Key_Return);
+  QCOMPARE(tabBar->currentIndex(), 1);
+  QTRY_VERIFY(overview == nullptr);
+
+  // Escape and the action close it without a change.
+  overview = toggle();
+  search = overview->findChild<QLineEdit*>();
+  QTest::keyClick(search, Qt::Key_Left);
+  QTest::keyClick(search, Qt::Key_Escape);
+  QTRY_VERIFY(overview == nullptr);
+  overview = toggle();
+  toggle();
+  QTRY_VERIFY(overview == nullptr);
+  QCOMPARE(tabBar->currentIndex(), 1);
 }
 
 int main(int argc, char** argv) {

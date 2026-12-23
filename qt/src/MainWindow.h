@@ -23,6 +23,7 @@ class QShowEvent;
 class QStackedWidget;
 class QTabBar;
 class QVBoxLayout;
+class TabOverview;
 class TerminalTab;
 class TerminalWidget;
 
@@ -105,6 +106,7 @@ class MainWindow final : public QMainWindow {
   bool selectRecentTab(bool forward);
   void finishRecentTabs();
   void updateRecentTabs();
+  void toggleTabOverview();
   void toggleCommandPalette(TerminalWidget* source);
 
   GhosttyApp* m_app;
@@ -113,6 +115,7 @@ class MainWindow final : public QMainWindow {
   Role m_role;
   TabBarVisibility m_tabBarVisibility = TabBarVisibility::Auto;
   QPointer<CommandPalette> m_commandPalette;
+  QPointer<TabOverview> m_tabOverview;
   bool m_quickTerminalAutohide = false;
   QString m_titleOverride;
   QPoint m_tabDragStart;
