@@ -26,6 +26,7 @@ const DesiredSize = font.face.DesiredSize;
 const Face = font.Face;
 const SharedGrid = font.SharedGrid;
 const discovery = @import("discovery.zig");
+const synthetic_style = @import("synthetic_style.zig");
 const configpkg = @import("../config.zig");
 const Config = configpkg.Config;
 const global = @import("../global.zig");
@@ -195,7 +196,8 @@ fn collection(
                 {
                     var disco_it = try disco.discover(self.alloc, desc);
                     defer disco_it.deinit();
-                    if (try disco_it.next()) |face| {
+                    if (try disco_it.next()) |found| {
+                        const face = synthetic_style.apply(found, desc, key.style_options);
                         log.info("font {s}: {s}", .{
                             field,
                             try face.name(&name_buf),
@@ -587,6 +589,8 @@ pub const Key = struct {
     /// freetype backend is enabled.
     freetype_load_flags: font.face.FreetypeLoadFlags = font.face.freetype_load_flags_default,
 
+    style_options: synthetic_style.Options = .{},
+
     const style_offsets_len = std.enums.directEnumArrayLen(Style, 0);
     const StyleOffsets = [style_offsets_len]usize;
 
@@ -710,6 +714,7 @@ pub const Key = struct {
             .codepoint_map = codepoint_map,
             .metric_modifiers = metric_modifiers,
             .font_size = font_size,
+            .style_options = .init(config),
             .freetype_load_flags = if (font.face.FreetypeLoadFlags != void)
                 config.@"freetype-load-flags"
             else
@@ -744,6 +749,7 @@ pub const Key = struct {
         self.codepoint_map.hash(hasher);
         autoHash(hasher, self.metric_modifiers.count());
         autoHash(hasher, self.freetype_load_flags);
+        autoHash(hasher, self.style_options);
         if (self.metric_modifiers.count() > 0) {
             inline for (@typeInfo(Metrics.Key).@"enum".field_names) |field| {
                 const key = @field(Metrics.Key, field);
@@ -850,4 +856,8 @@ test SharedGridSet {
     // If I deref grid1 then we should have a count of 0
     set.deref(key1);
     try testing.expectEqual(@as(usize, 0), set.count());
+}
+
+test {
+    _ = synthetic_style;
 }
