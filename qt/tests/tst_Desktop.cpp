@@ -61,7 +61,7 @@ class DesktopTest final : public QObject {
   void findsLocalPaths();
   void opensEditorsAtLine();
   void prefersUserFont();
-  void bindsFullscreenAsKde();
+  void usesKdeShortcuts();
   void previewsClipboardText();
   void sumsLauncherProgress();
   void listsPlaces();
@@ -252,32 +252,48 @@ void DesktopTest::prefersUserFont() {
   }
 }
 
-void DesktopTest::bindsFullscreenAsKde() {
-  const auto isBound = [](const GhosttyConfig& config, uint32_t keycode,
-                          ghostty_input_mods_e mods) {
+void DesktopTest::usesKdeShortcuts() {
+  struct Key {
+    // The key codes of XKB.
+    uint32_t code;
+    int mods;
+    const char* text = nullptr;
+    char32_t unshifted = 0;
+  };
+  constexpr int ctrlShift = GHOSTTY_MODS_CTRL | GHOSTTY_MODS_SHIFT;
+  constexpr Key ctrlEnter{36, GHOSTTY_MODS_CTRL};
+  constexpr Key f11{95, GHOSTTY_MODS_NONE};
+  constexpr Key resizeWithSuper{111, ctrlShift | GHOSTTY_MODS_SUPER};
+  const auto isBound = [](const GhosttyConfig& config, const Key& pressed) {
     ghostty_input_key_s key = {};
     key.action = GHOSTTY_ACTION_PRESS;
-    key.mods = mods;
-    key.keycode = keycode;
+    key.mods = static_cast<ghostty_input_mods_e>(pressed.mods);
+    key.keycode = pressed.code;
+    key.text = pressed.text;
+    key.unshifted_codepoint = pressed.unshifted;
     return ghostty_config_key_is_binding(config.handle(), key);
   };
-  // The key codes of XKB.
-  constexpr uint32_t enter = 36;
-  constexpr uint32_t f11 = 95;
   {
     const ConfigHome home("");
     QVERIFY(home.isValid());
     const GhosttyConfig config = GhosttyConfig::load();
-    QVERIFY(isBound(config, f11, GHOSTTY_MODS_NONE));
-    QVERIFY(!isBound(config, enter, GHOSTTY_MODS_CTRL));
+    QVERIFY(!isBound(config, ctrlEnter));
+    QVERIFY(!isBound(config, resizeWithSuper));
+    QVERIFY(isBound(config, f11));
+    QVERIFY(isBound(config, {111, ctrlShift | GHOSTTY_MODS_ALT}));
+    QVERIFY(isBound(config, {69, GHOSTTY_MODS_NONE}));
+    QVERIFY(isBound(config, {69, GHOSTTY_MODS_SHIFT}));
+    QVERIFY(isBound(config, {59, ctrlShift, "<", U','}));
+    QVERIFY(isBound(config, {18, ctrlShift, "(", U'9'}));
+    QVERIFY(isBound(config, {19, ctrlShift, ")", U'0'}));
   }
   {
     const ConfigHome home(
         "keybind = f11=unbind\nkeybind = ctrl+enter=toggle_fullscreen\n");
     QVERIFY(home.isValid());
     const GhosttyConfig config = GhosttyConfig::load();
-    QVERIFY(!isBound(config, f11, GHOSTTY_MODS_NONE));
-    QVERIFY(isBound(config, enter, GHOSTTY_MODS_CTRL));
+    QVERIFY(!isBound(config, f11));
+    QVERIFY(isBound(config, ctrlEnter));
   }
 }
 

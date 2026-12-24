@@ -710,6 +710,7 @@ pub const Action = union(enum) {
     /// * `new_window`: Launch the editor specified in `$EDITOR` or `$VISUAL` in
     ///   a new Ghostty window to edit the configuration file. GTK only. (Available
     ///   since 1.4.0.)
+    /// * `settings`: Open the settings window. Qhostty only.
     open_config: OpenConfig,
 
     /// Reload the configuration.
@@ -1226,6 +1227,9 @@ pub const Action = union(enum) {
 
         /// Open the config in a new window using $EDITOR or $VISUAL
         new_window,
+
+        /// Open the settings window.
+        settings,
 
         pub const default: OpenConfig = .os_open;
     };
