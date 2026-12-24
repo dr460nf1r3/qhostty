@@ -1,5 +1,7 @@
+#include "TestSupport.h"
 #include "settings/ConfigSchema.h"
 #include "settings/ConfigStore.h"
+#include "settings/SettingsWindow.h"
 #include "settings/editors/ValueEditor.h"
 
 #include <QApplication>
@@ -28,6 +30,7 @@ class SettingsTest final : public QObject {
   void keepsValues_data();
   void keepsValues();
   void offersFontStyles();
+  void closesWithEscape();
 
  private:
   void write(const QByteArray& content) const;
@@ -182,6 +185,16 @@ void SettingsTest::offersFontStyles() {
   editor->setValues({QStringLiteral("default")});
   QCOMPARE(combo->currentIndex(), 0);
   QCOMPARE(editor->values(), QStringList{QStringLiteral("default")});
+}
+
+void SettingsTest::closesWithEscape() {
+  const ConfigHome home("");
+  QVERIFY(home.isValid());
+  qhostty::SettingsWindow window([] {});
+  window.show();
+  QVERIFY(QTest::qWaitForWindowActive(&window));
+  QTest::keyClick(&window, Qt::Key_Escape);
+  QVERIFY(window.isHidden());
 }
 
 int main(int argc, char** argv) {

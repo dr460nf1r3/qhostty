@@ -18,6 +18,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QShortcut>
 #include <QScrollBar>
 #include <QSplitter>
 #include <QVBoxLayout>
@@ -122,6 +123,8 @@ SettingsWindow::SettingsWindow(std::function<void()> reload,
     }
   });
   connect(m_buttons, &QDialogButtonBox::rejected, this, &QWidget::close);
+  auto* closeShortcut = new QShortcut(QKeySequence::Cancel, this);
+  connect(closeShortcut, &QShortcut::activated, this, &QWidget::close);
   connect(m_search, &QLineEdit::textChanged, this, &SettingsWindow::filter);
   connect(m_categoryList, &QListWidget::currentRowChanged, this,
           &SettingsWindow::filter);
