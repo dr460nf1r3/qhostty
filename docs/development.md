@@ -59,7 +59,7 @@ All of these are optional. If a library is not found, Qhostty is built without t
 | KF6ColorScheme | Tab colors from the KDE color scheme |
 | KF6Notifications | Popup and sound for each type of notification in System Settings |
 | KF6Purpose | The share menu |
-| KF6Parts | The terminal panel of Dolphin and Kate |
+| KF6Parts | The terminals of Dolphin, Kate and Yakuake |
 | PlasmaActivities | New tabs and KRunner results of the current activity |
 
 KRunner, the progress on the taskbar icon and _Keep Computer Awake During Commands_ use D-Bus and do not need a KDE library. Kirigami is not used.

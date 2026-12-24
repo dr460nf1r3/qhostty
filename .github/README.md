@@ -4,7 +4,7 @@ Qhostty is a Qt 6 frontend for the [Ghostty](https://ghostty.org/) terminal, wri
 
 Qhostty is experimental and is not affiliated with the Ghostty project. It is rebased onto the development branch of Ghostty every day, so it also gets changes that are not part of a Ghostty release. Development targets Plasma on Wayland. X11 is supported as well.
 
-[Install](#install) · [First steps](#first-steps) · [Features](#features) · [Dolphin and Kate](#terminal-panel-of-dolphin-and-kate) · [Known issues](#known-issues) · [Development](/docs/development.md)
+[Install](#install) · [First steps](#first-steps) · [Features](#features) · [Dolphin, Kate and Yakuake](#dolphin-kate-and-yakuake) · [Known issues](#known-issues) · [Development](/docs/development.md)
 
 ![Qhostty window with two tabs, a blurred background and the open context menu](/docs/screenshots/main-window.png)
 
@@ -125,9 +125,9 @@ Touchscreens, input methods and screen readers are supported. The command palett
 
 The interface is translated to German.
 
-## Terminal panel of Dolphin and Kate
+## Dolphin, Kate and Yakuake
 
-Dolphin and Kate load the terminal panel from a Konsole plugin with a fixed name. Qhostty installs a plugin with the same name to a separate directory, so it does not replace the one from Konsole. To use it, create `~/.config/plasma-workspace/env/qhostty.sh` with the following content:
+Dolphin and Kate load their terminal panel from a Konsole plugin with a fixed name, and Yakuake loads its terminals from the same plugin. Qhostty installs a plugin with this name to a separate directory, so it does not replace the one from Konsole. To use it, create `~/.config/plasma-workspace/env/qhostty.sh` with the following content:
 
 ```sh
 export QT_PLUGIN_PATH="/usr/lib/qhostty/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
@@ -135,9 +135,11 @@ export QT_PLUGIN_PATH="/usr/lib/qhostty/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PAT
 
 Then log out and log in again, as Plasma only reads this directory when the session starts. `/usr/lib` is the library directory on Arch Linux and may be different on your system.
 
-If the panel still shows Konsole, run `echo $QT_PLUGIN_PATH` in it. If the output does not contain the directory, the script was not read.
+If the application still shows Konsole, run `echo $QT_PLUGIN_PATH` in its terminal. If the output does not contain the directory, the script was not read.
 
-The panel uses the Ghostty configuration, including `background-opacity` and `background-blur`. New windows and the settings are opened in Qhostty itself.
+The terminals use the Ghostty configuration, including `background-opacity` and `background-blur`. New windows and the settings are opened in Qhostty itself.
+
+In Yakuake, the size and position of the window and the shortcuts for its tabs and splits are set in Yakuake. The profiles of Konsole have no effect.
 
 ## Background service
 
