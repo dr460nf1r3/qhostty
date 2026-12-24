@@ -198,6 +198,7 @@ class TerminalWidget final : public QOpenGLWidget {
   [[nodiscard]] QString displayName() const;
   [[nodiscard]] QList<QPointer<TerminalWidget>> inputPeers() const;
   [[nodiscard]] qhostty::FileLocation fileUnder(const QPoint& position) const;
+  void openClickedFile(const QMouseEvent& event);
   // Ctrl over the path of an image shows a preview.
   void updateImagePreview(Qt::KeyboardModifiers modifiers);
   void hideImagePreview();
@@ -248,6 +249,12 @@ class TerminalWidget final : public QOpenGLWidget {
   bool m_focusUpdateScheduled = false;
   std::optional<bool> m_pendingSurfaceFocus = std::nullopt;
 
+  // The URL or path under the pointer while Ctrl is pressed.
+  QString m_link;
+  // The file under the pointer when Ctrl+click opens a link.
+  qhostty::FileLocation m_clickedFile;
+  bool m_linkOpened = false;
+  QPoint m_pressPosition;
   bool m_suppressLeftMouseRelease = false;
   bool m_mouseVisible = true;
   bool m_mouseCursorQueued = false;
