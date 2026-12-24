@@ -3,16 +3,24 @@
 #include <QColor>
 #include <QGuiApplication>
 #include <QPalette>
+#include <QStyleHints>
 
 #include <algorithm>
 #include <array>
 
 #if defined(QHOSTTY_HAS_KCOLORSCHEME)
+#include <kcolorscheme_version.h>
 #include <KColorScheme>
+#include <KColorSchemeManager>
+#include <QModelIndex>
 #endif
 
 namespace qhostty {
 namespace {
+
+// Whether KColorSchemeManager sets the colors. The style hints do not know
+// its scheme.
+bool managerActive = false;
 
 QColor accentColor(const QPalette& palette) {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
@@ -92,6 +100,43 @@ QByteArray desktopColorConfig() {
   addAnsiColors(config, background, text);
 #endif
   return config;
+}
+
+bool setApplicationColorScheme([[maybe_unused]] Qt::ColorScheme scheme) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+  QGuiApplication::styleHints()->setColorScheme(scheme);
+#endif
+#if defined(QHOSTTY_HAS_KCOLORSCHEME) && \
+    KCOLORSCHEME_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+  // Plasma can ignore the request of Qt. Do not start the manager without
+  // need, because it takes over the palette.
+  const bool desktop = scheme == Qt::ColorScheme::Unknown;
+  if (desktop ? !managerActive : applicationColorScheme() == scheme) {
+    return false;
+  }
+  auto* manager = KColorSchemeManager::instance();
+  manager->setAutosaveChanges(false);
+  manager->activateScheme(manager->indexForSchemeId(
+      desktop                           ? QString()
+      : scheme == Qt::ColorScheme::Dark ? QStringLiteral("BreezeDark")
+                                        : QStringLiteral("BreezeLight")));
+  managerActive = !desktop;
+  return true;
+#else
+  return false;
+#endif
+}
+
+Qt::ColorScheme applicationColorScheme() {
+  const Qt::ColorScheme scheme = QGuiApplication::styleHints()->colorScheme();
+  if (!managerActive && scheme != Qt::ColorScheme::Unknown) {
+    return scheme;
+  }
+  const QPalette palette = QGuiApplication::palette();
+  return palette.color(QPalette::Window).lightness() <
+                 palette.color(QPalette::WindowText).lightness()
+             ? Qt::ColorScheme::Dark
+             : Qt::ColorScheme::Light;
 }
 
 }  // namespace qhostty
