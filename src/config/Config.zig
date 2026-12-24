@@ -7104,11 +7104,22 @@ pub const Keybinds = struct {
         }
 
         // Toggle fullscreen
-        try self.set.put(
-            alloc,
-            .{ .key = .{ .physical = .enter }, .mods = inputpkg.ctrlOrSuper(.{}) },
-            .{ .toggle_fullscreen = {} },
-        );
+        if (comptime build_config.artifact == .lib and !builtin.target.os.tag.isDarwin()) {
+            // Qhostty uses the KDE shortcut, so that programs get ctrl+enter.
+            // Performable, because a terminal panel has no fullscreen.
+            try self.set.putFlags(
+                alloc,
+                .{ .key = .{ .physical = .f11 } },
+                .{ .toggle_fullscreen = {} },
+                .{ .performable = true },
+            );
+        } else {
+            try self.set.put(
+                alloc,
+                .{ .key = .{ .physical = .enter }, .mods = inputpkg.ctrlOrSuper(.{}) },
+                .{ .toggle_fullscreen = {} },
+            );
+        }
 
         // Toggle zoom a split
         try self.set.put(
