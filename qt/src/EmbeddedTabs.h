@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Notifications.h"
+
 #include <QAction>
 #include <QList>
 #include <QPointer>
@@ -22,8 +24,10 @@ class EmbeddedTabs final : public QTabWidget {
   Q_OBJECT
 
  public:
+  // The tabs have no parent until the host inserts them. Before that, the host
+  // can find the first terminal with focusWidget(), and keeps its own focus.
   explicit EmbeddedTabs(std::shared_ptr<GhosttyApp> app,
-                        QWidget* parent = nullptr);
+                        const QWidget* host = nullptr);
   ~EmbeddedTabs() override;
 
   // The tabs that contain the terminal, or null.
@@ -43,6 +47,15 @@ class EmbeddedTabs final : public QTabWidget {
   [[nodiscard]] int foregroundPid() const;
   [[nodiscard]] QString foregroundName() const;
   [[nodiscard]] QString workingDirectory() const;
+  [[nodiscard]] QString currentTitle() const;
+
+  [[nodiscard]] bool inheritsWorkingDirectory() const;
+  [[nodiscard]] bool hasBlur() const;
+
+  // The host shows the alerts for activity or silence.
+  void setMonitored(Notifications::Event event, bool enabled);
+  // Returns false if the host does not want the alert.
+  bool forwardAlert(Notifications::Event event);
 
   // Actions of the host for the context menu.
   void setHostActions(const QList<QAction*>& actions);
@@ -60,10 +73,13 @@ class EmbeddedTabs final : public QTabWidget {
  signals:
   void shortcutOverride(QKeyEvent* event, bool& override);
   void workingDirectoryChanged(const QString& directory);
+  void currentTitleChanged(const QString& title);
+  void activityDetected();
+  void silenceDetected();
   void lastTabClosed();
 
  private:
-  void addTerminalTab(TerminalTab* tab);
+  void addTerminalTab(TerminalTab* tab, const QWidget* host);
   void openTab(const ghostty_surface_config_s& config);
   // Asks first if a process still runs.
   void closeTerminalTab(TerminalTab* tab);
@@ -71,10 +87,13 @@ class EmbeddedTabs final : public QTabWidget {
   void closeIfEmpty();
   void setTitle(TerminalTab* tab, const QString& title);
   [[nodiscard]] bool hasFocusInside() const;
-  void updateFocusProxy();
+  void updateCurrentTab();
+  void applyMonitors();
   [[nodiscard]] TerminalWidget* currentTerminal() const;
 
   std::shared_ptr<GhosttyApp> m_app;
   PanelBackground* m_background;
   QList<QPointer<QAction>> m_hostActions;
+  bool m_activityMonitored = false;
+  bool m_silenceMonitored = false;
 };

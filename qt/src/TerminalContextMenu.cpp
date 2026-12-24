@@ -70,13 +70,13 @@ void TerminalContextMenu::addMonitorActions(OutputMonitor* monitor) {
   m_notifyNextCommandAction->setObjectName(
       QStringLiteral("qhostty-notify-next-command"));
   m_notifyNextCommandAction->setCheckable(true);
-  QAction* monitorActivity = addAction(tr("Monitor for Activity"));
-  monitorActivity->setCheckable(true);
-  connect(monitorActivity, &QAction::toggled, monitor,
+  m_monitorActivityAction = addAction(tr("Monitor for Activity"));
+  m_monitorActivityAction->setCheckable(true);
+  connect(m_monitorActivityAction, &QAction::toggled, monitor,
           &OutputMonitor::setActivityEnabled);
-  QAction* monitorSilence = addAction(tr("Monitor for Silence"));
-  monitorSilence->setCheckable(true);
-  connect(monitorSilence, &QAction::toggled, monitor,
+  m_monitorSilenceAction = addAction(tr("Monitor for Silence"));
+  m_monitorSilenceAction->setCheckable(true);
+  connect(m_monitorSilenceAction, &QAction::toggled, monitor,
           &OutputMonitor::setSilenceEnabled);
 
   m_keepAwakeAction = addAction(tr("Keep Computer Awake During Commands"));
@@ -247,6 +247,10 @@ QAction* TerminalContextMenu::addBindingAction(QMenu* menu,
 }
 
 void TerminalContextMenu::updateActions() {
+  // The host of the panel can also change these.
+  const OutputMonitor* monitor = m_terminal->outputMonitor();
+  m_monitorActivityAction->setChecked(monitor->isActivityEnabled());
+  m_monitorSilenceAction->setChecked(monitor->isSilenceEnabled());
   m_keepAwakeAction->setVisible(SleepInhibitor::isAvailable());
   if (m_undoAction != nullptr) {
     m_undoAction->setVisible(m_app->closedItems()->canUndo());

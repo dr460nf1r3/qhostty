@@ -73,6 +73,7 @@ class TerminalWidget final : public QOpenGLWidget {
   void pasteText(const QString& text);
   // Changes what the terminal starts. Returns false after the start.
   bool setStart(const QString& directory, const QString& command);
+  [[nodiscard]] OutputMonitor* outputMonitor() const { return m_outputMonitor; }
   // Writes to the program as typed, also before it starts.
   void writeInput(const QString& text);
   // The format for the frames of libghostty.
