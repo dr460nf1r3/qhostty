@@ -979,6 +979,17 @@
     </message>
 </context>
 <context>
+    <name>qhostty::FontStyleEditor</name>
+    <message>
+        <source>Default</source>
+        <translation>Standard</translation>
+    </message>
+    <message>
+        <source>Do not use this style</source>
+        <translation>Diesen Stil nicht verwenden</translation>
+    </message>
+</context>
+<context>
     <name>qhostty::KRunnerPlugin</name>
     <message>
         <source>Terminal Tabs</source>
@@ -1181,6 +1192,18 @@
     <message>
         <source>Save the changed settings before closing?</source>
         <translation>Die geänderten Einstellungen vor dem Schließen speichern?</translation>
+    </message>
+    <message>
+        <source>Select a font family to use a style of it.</source>
+        <translation>Wählen Sie eine Schriftfamilie, um einen Stil davon zu verwenden.</translation>
+    </message>
+    <message>
+        <source>Shells that run now can keep their cursor.</source>
+        <translation>Bereits laufende Shells können ihren Cursor behalten.</translation>
+    </message>
+    <message>
+        <source>The shell integration shows a bar at the prompt instead. &lt;a href=&quot;use&quot;&gt;Use this style at the prompt too&lt;/a&gt;</source>
+        <translation>Die Shell-Integration zeigt an der Eingabeaufforderung stattdessen einen Strich. &lt;a href=&quot;use&quot;&gt;Diesen Stil auch dort verwenden&lt;/a&gt;</translation>
     </message>
 </context>
 <context>

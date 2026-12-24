@@ -22,7 +22,7 @@ class ValueEditor : public QWidget {
   // Does not emit changed.
   virtual void setValues(const QStringList& values) = 0;
   // Values to show next to the edited ones: the defaults for keybinds,
-  // the current colors for the palette.
+  // the current colors for the palette, the font family for a font style.
   virtual void setReference(const QStringList&) {}
   // True if the editor edits only the lines of the user's config file, not
   // the effective values. Ghostty adds these to the defaults.

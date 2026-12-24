@@ -3,10 +3,13 @@
 #include "settings/editors/ValueEditor.h"
 
 #include <QApplication>
+#include <QComboBox>
+#include <QFontDatabase>
 #include <QtTest>
 
 #include <ghostty.h>
 
+#include <algorithm>
 #include <memory>
 
 using qhostty::ConfigOption;
@@ -24,6 +27,7 @@ class SettingsTest final : public QObject {
   void refusesInvalidValues();
   void keepsValues_data();
   void keepsValues();
+  void offersFontStyles();
 
  private:
   void write(const QByteArray& content) const;
@@ -145,6 +149,39 @@ void SettingsTest::keepsValues() {
   editor->setValues(values);
   QCOMPARE(editor->values(), values);
   QCOMPARE(changed.size(), 0);
+}
+
+void SettingsTest::offersFontStyles() {
+  const QStringList families =
+      QFontDatabase::families(QFontDatabase::WritingSystem::Latin);
+  const auto family =
+      std::find_if(families.cbegin(), families.cend(), [](const QString& name) {
+        return QFontDatabase::styles(name).contains(QStringLiteral("Bold"));
+      });
+  if (family == families.cend()) {
+    QSKIP("No font with a bold style");
+  }
+  ConfigOption option;
+  option.key = QStringLiteral("font-style");
+  const std::unique_ptr<qhostty::ValueEditor> editor(
+      qhostty::createValueEditor(option, nullptr));
+  const auto* combo = editor->findChild<QComboBox*>();
+  QVERIFY(combo != nullptr);
+  editor->setValues({QStringLiteral("Bold")});
+  QSignalSpy changes(editor.get(), &qhostty::ValueEditor::changed);
+  QCOMPARE(combo->findData(QStringLiteral("Bold")), -1);
+
+  // The value stays when the family changes.
+  editor->setReference({*family});
+  QCOMPARE(combo->currentData().toString(), QStringLiteral("Bold"));
+  QCOMPARE(editor->values(), QStringList{QStringLiteral("Bold")});
+  editor->setReference({});
+  QCOMPARE(editor->values(), QStringList{QStringLiteral("Bold")});
+  QCOMPARE(changes.size(), 0);
+
+  editor->setValues({QStringLiteral("default")});
+  QCOMPARE(combo->currentIndex(), 0);
+  QCOMPARE(editor->values(), QStringList{QStringLiteral("default")});
 }
 
 int main(int argc, char** argv) {

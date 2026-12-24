@@ -68,12 +68,18 @@ OptionEditor::OptionEditor(const ConfigOption& option, QWidget* parent)
   m_error->hide();
   layout->addWidget(m_error, 1, 1, 1, 3);
 
+  m_note = new QLabel(this);
+  m_note->setWordWrap(true);
+  m_note->hide();
+  layout->addWidget(m_note, 2, 1, 1, 3);
+  connect(m_note, &QLabel::linkActivated, this, &OptionEditor::noteActivated);
+
   m_docs = new QLabel(m_option.docs.trimmed(), this);
   m_docs->setWordWrap(true);
   m_docs->setTextInteractionFlags(Qt::TextSelectableByMouse);
   m_docs->setForegroundRole(QPalette::PlaceholderText);
   m_docs->hide();
-  layout->addWidget(m_docs, 2, 0, 1, 4);
+  layout->addWidget(m_docs, 3, 0, 1, 4);
   connect(help, &QToolButton::toggled, m_docs, &QWidget::setVisible);
 
   updateState();
@@ -112,6 +118,11 @@ bool OptionEditor::isDefault() const {
 void OptionEditor::setError(const QString& error) {
   m_error->setText(error);
   m_error->setVisible(!error.isEmpty());
+}
+
+void OptionEditor::setNote(const QString& note) {
+  m_note->setText(note);
+  m_note->setVisible(!note.isEmpty());
 }
 
 bool OptionEditor::matches(const QString& text) const {
