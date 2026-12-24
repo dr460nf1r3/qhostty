@@ -70,6 +70,7 @@ pub const Property = enum {
     fullnamelang,
     capability,
     embolden,
+    matrix,
     embedded_bitmap,
     decorative,
     lcd_filter,
