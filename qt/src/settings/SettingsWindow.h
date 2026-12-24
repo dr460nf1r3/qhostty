@@ -68,7 +68,6 @@ class SettingsWindow final : public QWidget {
   QString m_desktopFont;
   ConfigStore m_store;
   QList<Category> m_categories;
-  QStringList m_hidden;
   QHash<QString, OptionEditor*> m_editors;
   QHash<QString, QString> m_editorCategory;
   QSet<QString> m_edited;

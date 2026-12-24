@@ -2,16 +2,15 @@
 
 #include "settings/ConfigSchema.h"
 #include "settings/OptionEditor.h"
+#include "settings/SettingsHints.h"
 
 #include <QCloseEvent>
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDialogButtonBox>
-#include <QFile>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QJsonArray>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
@@ -60,21 +59,6 @@ constexpr QLatin1StringView promptCursorFeature("cursor");
 
 constexpr QSize defaultSize = {980, 700};
 constexpr int categoryWidth = 260;
-
-QJsonObject loadHints() {
-  QFile file(QStringLiteral(":/settings/hints.json"));
-  if (!file.open(QIODevice::ReadOnly)) {
-    qWarning() << "Cannot open the settings hints:" << file.errorString();
-    return {};
-  }
-  QJsonParseError error;
-  const QJsonDocument document =
-      QJsonDocument::fromJson(file.readAll(), &error);
-  if (error.error != QJsonParseError::NoError) {
-    qWarning() << "Cannot read the settings hints:" << error.errorString();
-  }
-  return document.object();
-}
 
 QStringList toStrings(const QJsonValue& array) {
   QStringList result;
@@ -149,8 +133,7 @@ SettingsWindow::SettingsWindow(std::function<void()> reload,
 }
 
 void SettingsWindow::buildCategories() {
-  const QJsonObject hints = loadHints();
-  m_hidden = toStrings(hints.value(QStringLiteral("hidden")));
+  const QJsonObject hints = loadSettingsHints();
   const QJsonArray categories =
       hints.value(QStringLiteral("categories")).toArray();
   for (const QJsonValue& value : categories) {
@@ -192,14 +175,9 @@ QString SettingsWindow::categoryOf(const QString& key) const {
 }
 
 void SettingsWindow::buildEditors() {
-  const QList<ConfigOption> options = loadConfigSchema();
+  const QList<ConfigOption> options =
+      visibleOptions(loadConfigSchema(), loadSettingsHints());
   for (const ConfigOption& option : options) {
-    if (std::any_of(m_hidden.cbegin(), m_hidden.cend(),
-                    [&option](const QString& prefix) {
-                      return option.key.startsWith(prefix);
-                    })) {
-      continue;
-    }
     auto* editor = new OptionEditor(option, m_scroll->widget());
     editor->setEnabled(false);
     m_rows->addWidget(editor);
