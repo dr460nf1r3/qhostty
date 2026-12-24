@@ -53,6 +53,8 @@ pub const Fontconfig = struct {
     /// Variations to apply to this font.
     variations: []const font.face.Variation,
 
+    synthetic: @import("synthetic_style.zig").Synthetic = .{},
+
     pub fn deinit(self: *Fontconfig) void {
         self.pattern.destroy();
         self.* = undefined;
@@ -239,6 +241,7 @@ fn loadFontconfig(
     var face = try Face.initFile(lib, filename, face_index, opts);
     errdefer face.deinit();
     try face.setVariations(fc.variations, opts);
+    face.synthetic = .{ .bold = fc.synthetic.bold, .italic = fc.synthetic.italic };
     return face;
 }
 
