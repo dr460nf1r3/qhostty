@@ -33,6 +33,7 @@ QLabel* createBadge(const QString& name, QWidget* parent) {
   badge->setObjectName(name);
   badge->setFrameShape(QFrame::StyledPanel);
   badge->setContentsMargins(6, 3, 6, 3);
+  badge->setAutoFillBackground(true);
   badge->hide();
   return badge;
 }
@@ -97,9 +98,9 @@ TerminalOverlays::TerminalOverlays(QWidget* terminal)
   m_dragHandle->hide();
 
   m_status->setObjectName(QStringLiteral("qhostty-status"));
-  m_status->setStyleSheet(QStringLiteral(
-      "#qhostty-status { background: rgba(32, 32, 32, 220); "
-      "color: white; border-radius: 6px; padding: 4px 10px; }"));
+  m_status->setStyleSheet(
+      QStringLiteral("#qhostty-status { background: rgba(32, 32, 32, 220); "
+                     "color: white; border-radius: 6px; padding: 4px 10px; }"));
   m_status->setAlignment(Qt::AlignCenter);
   m_status->setWordWrap(true);
   m_status->hide();
@@ -107,7 +108,6 @@ TerminalOverlays::TerminalOverlays(QWidget* terminal)
   m_readOnlyBadge->setText(tr("Read-only"));
   m_inputBadge->setBackgroundRole(QPalette::Highlight);
   m_inputBadge->setForegroundRole(QPalette::HighlightedText);
-  m_inputBadge->setAutoFillBackground(true);
 
   m_progressBar->setObjectName(QStringLiteral("qhostty-progress"));
   m_progressBar->setTextVisible(false);
@@ -153,17 +153,24 @@ void TerminalOverlays::layout() {
       {{(std::max)(margin, width - searchSize.width() - margin), margin},
        searchSize});
 
-  const auto bottom = [&area](const QSize& size) {
-    return (std::max)(0, area.height() - size.height() - margin);
-  };
-  const QSize readOnlySize = m_readOnlyBadge->sizeHint();
-  m_readOnlyBadge->setGeometry({{margin, bottom(readOnlySize)}, readOnlySize});
-  m_readOnlyBadge->raise();
-  m_inputBadge->setGeometry({{margin, margin}, m_inputBadge->sizeHint()});
-  m_inputBadge->raise();
+  // At the right, because the prompt is at the left.
+  int badgeTop = margin;
+  if (!m_searchBar->isHidden()) {
+    badgeTop += searchSize.height() + margin;
+  }
+  for (QLabel* badge : {m_readOnlyBadge, m_inputBadge}) {
+    const QSize size = badge->sizeHint();
+    badge->setGeometry(
+        {{(std::max)(margin, width - size.width() - margin), badgeTop}, size});
+    badge->raise();
+    if (!badge->isHidden()) {
+      badgeTop += size.height() + margin;
+    }
+  }
   const QSize keySize = m_keyStateBadge->sizeHint();
   m_keyStateBadge->setGeometry(
-      {{(std::max)(margin, width - keySize.width() - margin), bottom(keySize)},
+      {{(std::max)(margin, width - keySize.width() - margin),
+        (std::max)(0, area.height() - keySize.height() - margin)},
        keySize});
   m_keyStateBadge->raise();
 
