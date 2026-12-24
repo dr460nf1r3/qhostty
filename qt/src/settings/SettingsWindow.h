@@ -27,8 +27,10 @@ class SettingsWindow final : public QWidget {
   Q_OBJECT
 
  public:
-  // reload is called after a save, to reload the configuration.
+  // reload is called after a save, to reload the configuration. The desktop
+  // font is in use if the user sets no font family, or empty.
   explicit SettingsWindow(std::function<void()> reload,
+                          const QString& desktopFont = {},
                           QWidget* parent = nullptr);
 
  protected:
@@ -44,6 +46,15 @@ class SettingsWindow final : public QWidget {
 
   void buildCategories();
   void buildEditors();
+  // Keeps options in step that change the effect of each other.
+  void connectFonts();
+  void connectCursor();
+  void updateFontStyles();
+  void updateCursorNotes();
+  // Lets cursor-style also apply at the prompt.
+  void releasePromptCursor();
+  // Sets a value as if the user edited it.
+  void edit(const QString& key, const QStringList& values);
   void loadValues();
   void showValues(const ConfigValues& defaults, const ConfigValues& current);
   // The errors of the last save.
@@ -54,6 +65,7 @@ class SettingsWindow final : public QWidget {
   [[nodiscard]] QString categoryOf(const QString& key) const;
 
   std::function<void()> m_reload;
+  QString m_desktopFont;
   ConfigStore m_store;
   QList<Category> m_categories;
   QStringList m_hidden;
