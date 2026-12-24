@@ -38,7 +38,7 @@ testers.runNixOSTest {
 
     with subtest("The launcher starts Qhostty"):
         machine.send_key("meta_l")
-        machine.sleep(3)
+        machine.wait_for_text("All Applications", timeout=60)
         machine.send_chars("qhostty", delay=0.1)
         machine.wait_for_text("Qhostty", timeout=60)
         machine.screenshot("launcher")
