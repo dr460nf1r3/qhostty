@@ -295,10 +295,13 @@ std::optional<bool> TerminalWidget::handleAction(
       const auto& url = action.action.open_url;
       const QString text =
           QString::fromUtf8(url.url, static_cast<qsizetype>(url.len));
+      m_linkOpened = true;
       const qhostty::FileLocation file =
-          qhostty::localFile(text, m_workingDirectory);
-      return file.line > 0 ? qhostty::openFile(file)
-                           : QDesktopServices::openUrl(QUrl(text));
+          m_clickedFile.path.isEmpty()
+              ? qhostty::localFile(text, currentDirectory())
+              : m_clickedFile;
+      return file.path.isEmpty() ? QDesktopServices::openUrl(QUrl(text))
+                                 : qhostty::openFile(file);
     }
     case GHOSTTY_ACTION_EXPORT_TERMINAL_IO: {
       const auto& data = action.action.export_terminal_io;
@@ -313,10 +316,11 @@ std::optional<bool> TerminalWidget::handleAction(
       return true;
     case GHOSTTY_ACTION_MOUSE_OVER_LINK: {
       const auto& link = action.action.mouse_over_link;
-      setToolTip(
+      m_link =
           link.url == nullptr
               ? QString()
-              : QString::fromUtf8(link.url, static_cast<qsizetype>(link.len)));
+              : QString::fromUtf8(link.url, static_cast<qsizetype>(link.len));
+      setToolTip(m_link);
       return true;
     }
     case GHOSTTY_ACTION_RENDERER_HEALTH:
@@ -645,6 +649,7 @@ void TerminalWidget::mousePressEvent(QMouseEvent* event) {
   hideImagePreview();
   const bool hadFocus = containsFocus();
   if (event->button() == Qt::LeftButton) {
+    m_pressPosition = event->position().toPoint();
     m_suppressLeftMouseRelease = !hadFocus;
   } else if (event->button() == Qt::RightButton) {
     m_contextMenuPending = false;
@@ -676,15 +681,36 @@ void TerminalWidget::mouseReleaseEvent(QMouseEvent* event) {
   }
   if (m_surface != nullptr) {
     sendMousePosition(event->position(), event->modifiers());
+    // The action for the link must not read the terminal.
+    m_linkOpened = false;
+    if (event->button() == Qt::LeftButton &&
+        event->modifiers().testFlag(Qt::ControlModifier)) {
+      m_clickedFile = fileUnder(event->position().toPoint());
+    }
     ghostty_surface_mouse_button(m_surface, GHOSTTY_MOUSE_RELEASE,
                                  ghosttyMouseButton(event->button()),
                                  ghosttyModifiers(event->modifiers()));
+    openClickedFile(*event);
   }
   if (event->button() == Qt::RightButton && m_contextMenuPending) {
     m_contextMenuPending = false;
     m_contextMenu->popupAt(m_contextMenuPosition);
   }
   event->accept();
+}
+
+// Ghostty finds no link in a name without a folder, such as in the output of
+// ls.
+void TerminalWidget::openClickedFile(const QMouseEvent& event) {
+  const qhostty::FileLocation file = std::exchange(m_clickedFile, {});
+  const int distance =
+      (event.position().toPoint() - m_pressPosition).manhattanLength();
+  if (!file.path.isEmpty() && !m_linkOpened &&
+      event.modifiers() == Qt::ControlModifier &&
+      distance < QApplication::startDragDistance() && m_surface != nullptr &&
+      !ghostty_surface_mouse_captured(m_surface)) {
+    qhostty::openFile(file);
+  }
 }
 
 bool TerminalWidget::switchesTabsByScroll() const {
@@ -968,6 +994,11 @@ bool TerminalWidget::event(QEvent* event) {
     case QEvent::TouchEnd:
     case QEvent::TouchCancel:
       return handleTouch(static_cast<QTouchEvent*>(event));
+    case QEvent::ToolTip:
+      if (m_imagePreview->isVisible()) {
+        return true;
+      }
+      break;
     default:
       break;
   }
@@ -1442,11 +1473,11 @@ qhostty::FileLocation TerminalWidget::fileUnder(const QPoint& position) const {
   const double column = (position.x() - cells->left) / cells->cellWidth;
   const double row = (position.y() - cells->top) / cells->cellHeight;
   if (column >= 0 && column < cells->columns && row >= 0) {
-    return qhostty::localFileAt(
-        qhostty::viewportText(m_surface),
+    return qhostty::linkedFile(
+        m_link, qhostty::viewportText(m_surface),
         qhostty::viewportOffset(m_surface, static_cast<uint32_t>(column),
                                 static_cast<uint32_t>(row)),
-        m_workingDirectory);
+        currentDirectory());
   }
   return {};
 }
@@ -1457,7 +1488,7 @@ qhostty::FileLocation TerminalWidget::fileAt(const QPoint& position) const {
     return file;
   }
   return qhostty::localFile(qhostty::selectionText(m_surface).trimmed(),
-                            m_workingDirectory);
+                            currentDirectory());
 }
 
 void TerminalWidget::updateImagePreview(Qt::KeyboardModifiers modifiers) {
