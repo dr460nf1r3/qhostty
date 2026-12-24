@@ -85,6 +85,12 @@ QhosttyPart::QhosttyPart(QWidget* parentWidget,
           &QhosttyPart::overrideShortcut);
   connect(m_tabs, &EmbeddedTabs::workingDirectoryChanged, this,
           &QhosttyPart::currentDirectoryChanged);
+  connect(m_tabs, &EmbeddedTabs::currentTitleChanged, this,
+          &QhosttyPart::setWindowCaption);
+  connect(m_tabs, &EmbeddedTabs::activityDetected, this,
+          &QhosttyPart::activityDetected);
+  connect(m_tabs, &EmbeddedTabs::silenceDetected, this,
+          &QhosttyPart::silenceDetected);
   // The host hides its panel when the part is gone.
   connect(m_tabs, &EmbeddedTabs::lastTabClosed, this, &QObject::deleteLater);
 }
@@ -124,6 +130,13 @@ QString QhosttyPart::currentWorkingDirectory() const {
   return m_tabs == nullptr ? QString() : m_tabs->workingDirectory();
 }
 
+QVariant QhosttyPart::profileProperty(const QString& name) const {
+  if (m_tabs != nullptr && name == QStringLiteral("StartInCurrentSessionDir")) {
+    return m_tabs->inheritsWorkingDirectory();
+  }
+  return {};
+}
+
 bool QhosttyPart::openUrl(const QUrl& url) {
   if (!url.isLocalFile()) {
     return false;
@@ -151,6 +164,22 @@ void QhosttyPart::setContextMenuAdditionalActions(
   if (m_tabs != nullptr) {
     m_tabs->setHostActions(actions);
   }
+}
+
+void QhosttyPart::setMonitorActivityEnabled(bool enabled) {
+  if (m_tabs != nullptr) {
+    m_tabs->setMonitored(Notifications::Event::Activity, enabled);
+  }
+}
+
+void QhosttyPart::setMonitorSilenceEnabled(bool enabled) {
+  if (m_tabs != nullptr) {
+    m_tabs->setMonitored(Notifications::Event::Silence, enabled);
+  }
+}
+
+bool QhosttyPart::isBlurEnabled() const {
+  return m_tabs != nullptr && m_tabs->hasBlur();
 }
 
 K_PLUGIN_CLASS_WITH_JSON(QhosttyPart, "qhosttypart.json")

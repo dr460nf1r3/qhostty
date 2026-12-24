@@ -21,6 +21,7 @@ class PanelBackground final : public QObject {
 
   void applyConfig(ghostty_config_t config);
   void scheduleUpdate();
+  [[nodiscard]] bool hasBlur() const { return m_blur; }
 
  protected:
   bool eventFilter(QObject* watched, QEvent* event) override;

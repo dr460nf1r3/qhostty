@@ -2,6 +2,8 @@
 #include "GhosttyApp.h"
 #include "Layouts.h"
 #include "MainWindow.h"
+#include "Notifications.h"
+#include "OutputMonitor.h"
 #include "PanelBackground.h"
 #include "PresetDialog.h"
 #include "Presets.h"
@@ -35,12 +37,33 @@
 #include <QWindow>
 #include <QtTest>
 
+#include <csignal>
+
 #include <optional>
+
+namespace {
+
+ghostty_config_t transparentConfig(const QTemporaryDir& directory) {
+  const QString path = directory.filePath(QStringLiteral("config"));
+  QFile file(path);
+  if (!file.open(QIODevice::WriteOnly)) {
+    return nullptr;
+  }
+  file.write("background-opacity = 0.5\nbackground-blur = true\n");
+  file.close();
+  ghostty_config_t config = ghostty_config_new();
+  ghostty_config_load_file(config, QFile::encodeName(path).constData());
+  ghostty_config_finalize(config);
+  return config;
+}
+
+}  // namespace
 
 class TabsTest final : public QObject {
   Q_OBJECT
 
  private slots:
+  void initTestCase();
   void controlsTabBarVisibility();
   void colorsTabs();
   void showsTabOverview();
@@ -55,11 +78,18 @@ class TabsTest final : public QObject {
   void typesInAllTabs();
   void colorsTabsByRules();
   void keepsHostWindow();
+  void preparesHiddenHost();
   void makesHostTransparent();
   void restoresLayouts();
   void embedsTabs();
   void opensPresets();
 };
+
+void TabsTest::initTestCase() {
+  // Qt Test handles this signal, but Ghostty has to ignore it when a program
+  // ends.
+  std::signal(SIGPIPE, SIG_IGN);
+}
 
 void TabsTest::controlsTabBarVisibility() {
   GhosttyApp ghostty;
@@ -392,7 +422,13 @@ void TabsTest::embedsTabs() {
     QVERIFY(app->initialize());
     alive = app.get();
     QMainWindow host;
-    auto* tabs = new EmbeddedTabs(std::move(app));
+    auto* edit = new QLineEdit(&host);
+    host.setCentralWidget(edit);
+    edit->setFocus();
+    auto* tabs = new EmbeddedTabs(std::move(app), &host);
+    // The host can find the terminal, but keeps the focus.
+    QCOMPARE(tabs->focusWidget(), tabs->findChild<TerminalWidget*>());
+    QCOMPARE(host.focusWidget(), edit);
     host.setCentralWidget(tabs);
     QCOMPARE(tabs->count(), 1);
     QCOMPARE(tabs->foregroundPid(), -1);
@@ -416,7 +452,36 @@ void TabsTest::embedsTabs() {
     action.tag = GHOSTTY_ACTION_NEW_SPLIT;
     action.action.new_split = GHOSTTY_SPLIT_DIRECTION_RIGHT;
     QCOMPARE(tabs->handleAction(first, action), std::optional(true));
-    QCOMPARE(tabs->currentWidget()->findChildren<TerminalWidget*>().size(), 2);
+    const auto splits = tabs->currentWidget()->findChildren<TerminalWidget*>();
+    QCOMPARE(splits.size(), 2);
+
+    QSignalSpy titles(tabs, &EmbeddedTabs::currentTitleChanged);
+    qobject_cast<TerminalTab*>(tabs->currentWidget())
+        ->activeTerminal()
+        ->setTitle(QStringLiteral("a title"));
+    QVERIFY(!titles.isEmpty());
+    QCOMPARE(tabs->currentTitle(), QStringLiteral("a title"));
+    QCOMPARE(titles.last().first().toString(), QStringLiteral("a title"));
+
+    // Each terminal has the monitors that the host wants, also a later one.
+    using Event = Notifications::Event;
+    QSignalSpy activity(tabs, &EmbeddedTabs::activityDetected);
+    QSignalSpy silence(tabs, &EmbeddedTabs::silenceDetected);
+    QVERIFY(!tabs->forwardAlert(Event::Activity));
+    tabs->setMonitored(Event::Activity, true);
+    QVERIFY(tabs->forwardAlert(Event::Activity));
+    QVERIFY(!tabs->forwardAlert(Event::Silence));
+    QCOMPARE(activity.size(), 1);
+    QCOMPARE(silence.size(), 0);
+    QCOMPARE(tabs->handleAction(first, action), std::optional(true));
+    const auto monitored = tabs->findChildren<TerminalWidget*>();
+    QCOMPARE(monitored.size(), 4);
+    for (const TerminalWidget* terminal : monitored) {
+      QVERIFY(terminal->outputMonitor()->isActivityEnabled());
+      QVERIFY(!terminal->outputMonitor()->isSilenceEnabled());
+    }
+    tabs->setMonitored(Event::Activity, false);
+    QVERIFY(!first->outputMonitor()->isActivityEnabled());
 
     // The terminal gets all keys, unless the host wants one.
     QKeyEvent key(QEvent::ShortcutOverride, Qt::Key_F4, Qt::NoModifier);
@@ -687,6 +752,33 @@ void TabsTest::keepsHostWindow() {
   }
 }
 
+void TabsTest::preparesHiddenHost() {
+  if (QGuiApplication::platformName() == QStringLiteral("offscreen")) {
+    QSKIP("The platform has no OpenGL widgets");
+  }
+  QTemporaryDir directory;
+  ghostty_config_t config = transparentConfig(directory);
+  QMainWindow host;
+  host.setAttribute(Qt::WA_TranslucentBackground);
+  host.winId();
+  auto app = std::make_shared<GhosttyApp>(nullptr, GhosttyApp::Mode::Embedded);
+  QVERIFY(app->initialize());
+  auto* tabs = new EmbeddedTabs(std::move(app), &host);
+  host.setCentralWidget(tabs);
+  tabs->findChild<PanelBackground*>()->applyConfig(config);
+  ghostty_config_free(config);
+  QVERIFY(tabs->hasBlur());
+  QTRY_VERIFY(!tabs->hasNativeTabs());
+
+  // The window stays the same from the time when the host shows it.
+  host.show();
+  const QPointer<QWindow> window = host.windowHandle();
+  QVERIFY(QTest::qWaitForWindowExposed(&host));
+  QCoreApplication::processEvents();
+  QVERIFY(window != nullptr);
+  QCOMPARE(host.windowHandle(), window);
+}
+
 void TabsTest::makesHostTransparent() {
   if (QGuiApplication::platformName() == QStringLiteral("offscreen")) {
     QSKIP("The platform has no OpenGL widgets");
@@ -709,14 +801,7 @@ void TabsTest::makesHostTransparent() {
   QVERIFY(!host.windowHandle()->requestedFormat().hasAlpha());
 
   QTemporaryDir directory;
-  const QString path = directory.filePath(QStringLiteral("config"));
-  QFile file(path);
-  QVERIFY(file.open(QIODevice::WriteOnly));
-  file.write("background-opacity = 0.5\nbackground-blur = true\n");
-  file.close();
-  ghostty_config_t config = ghostty_config_new();
-  ghostty_config_load_file(config, QFile::encodeName(path).constData());
-  ghostty_config_finalize(config);
+  ghostty_config_t config = transparentConfig(directory);
   background->applyConfig(config);
   ghostty_config_free(config);
 

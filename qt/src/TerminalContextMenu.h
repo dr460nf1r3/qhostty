@@ -45,6 +45,8 @@ class TerminalContextMenu final : public QMenu {
   QAction* m_notifyNextCommandAction = nullptr;
   QAction* m_openAtLineAction = nullptr;
   QAction* m_showInFileManagerAction = nullptr;
+  QAction* m_monitorActivityAction = nullptr;
+  QAction* m_monitorSilenceAction = nullptr;
   QAction* m_keepAwakeAction = nullptr;
   QAction* m_undoAction = nullptr;
   QAction* m_redoAction = nullptr;
