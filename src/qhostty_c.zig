@@ -116,6 +116,17 @@ export fn ghostty_config_has_font_family(self: *const Config) bool {
     return self.@"font-family".count() > 0;
 }
 
+/// Whether the user chose a working directory. The default depends on how the
+/// app starts, so the final value does not tell.
+export fn ghostty_config_has_working_directory(self: *const Config) bool {
+    for (self._replay_steps.items) |step| switch (step) {
+        .arg => |arg| if (std.mem.startsWith(u8, arg, "--working-directory=") and
+            arg.len > "--working-directory=".len) return true,
+        else => {},
+    };
+    return false;
+}
+
 const Embedded = struct {
     const App = apprt.embedded.App;
     const Surface = apprt.embedded.Surface;

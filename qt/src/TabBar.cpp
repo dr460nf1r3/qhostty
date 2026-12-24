@@ -30,6 +30,8 @@ void TabBar::applyConfig(ghostty_config_t config, bool useTerminalColors) {
 
   setExpanding(
       qhostty::configValue<bool>(config, "gtk-wide-tabs").value_or(true));
+  // setExpanding moves the tabs but does not repaint them.
+  update();
   setShape(qhostty::configText(config, "gtk-tabs-location") == "bottom"
                ? RoundedSouth
                : RoundedNorth);

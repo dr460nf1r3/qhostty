@@ -29,6 +29,7 @@ GHOSTTY_API void ghostty_config_enumerate_global_keybinds(
     void*,
     ghostty_config_global_keybind_cb);
 GHOSTTY_API bool ghostty_config_has_font_family(ghostty_config_t);
+GHOSTTY_API bool ghostty_config_has_working_directory(ghostty_config_t);
 GHOSTTY_API void ghostty_app_set_cgroup_scope_cb(ghostty_app_t,
                                                 ghostty_cgroup_scope_cb);
 // The value of GHOSTTY_SURFACE_ID in the terminal. It is never zero.
