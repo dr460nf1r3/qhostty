@@ -54,11 +54,17 @@
 #include <optional>
 #include <utility>
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+
 namespace {
 const QString lastUsedTabOrderKey = QStringLiteral("LastUsedTabOrder");
 const QString desktopColorsKey = QStringLiteral("ColorsFromDesktop");
 const QString desktopFontKey = QStringLiteral("FontFromDesktop");
 constexpr auto desktopStyleDelay = std::chrono::milliseconds(200);
+// The windows and tabs that close together must be gone.
+constexpr auto freeMemoryDelay = std::chrono::seconds(2);
 
 // The bits of app-notifications.
 constexpr unsigned configReloadNotification = 1U << 1U;
@@ -81,6 +87,7 @@ GhosttyApp::GhosttyApp(QObject* parent, Mode mode)
       m_mode(mode),
       m_quitTimer(new QuitTimer(this)),
       m_paletteTimer(new QTimer(this)),
+      m_freeMemoryTimer(new QTimer(this)),
       m_notifications(new Notifications(this)),
       m_launcherProgress(new LauncherProgress(mode == Mode::Standalone, this)),
       m_sleepInhibitor(new SleepInhibitor(this)),
@@ -94,6 +101,12 @@ GhosttyApp::GhosttyApp(QObject* parent, Mode mode)
   m_paletteTimer->setSingleShot(true);
   connect(m_paletteTimer, &QTimer::timeout, this,
           &GhosttyApp::updateDesktopConfig);
+  m_freeMemoryTimer->setSingleShot(true);
+  m_freeMemoryTimer->setInterval(freeMemoryDelay);
+#ifdef __GLIBC__
+  // Else glibc keeps many megabytes of each closed terminal.
+  connect(m_freeMemoryTimer, &QTimer::timeout, this, [] { malloc_trim(0); });
+#endif
   connect(m_quitTimer, &QuitTimer::expired, qApp, &QCoreApplication::quit);
   if (qApp != nullptr && !isEmbedded()) {
     qApp->setQuitOnLastWindowClosed(false);
@@ -673,6 +686,7 @@ void GhosttyApp::unregisterSurface(TerminalWidget* widget) {
   m_notifications->dismiss(widget);
   m_launcherProgress->set(widget, std::nullopt);
   m_sleepInhibitor->setWatched(widget, false);
+  m_freeMemoryTimer->start();
 }
 
 void GhosttyApp::wakeupCallback(void* userdata) {

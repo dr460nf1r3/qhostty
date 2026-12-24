@@ -205,6 +205,7 @@ class GhosttyApp final : public QObject {
   std::atomic_bool m_tickQueued = false;
   QuitTimer* m_quitTimer;
   QTimer* m_paletteTimer;
+  QTimer* m_freeMemoryTimer;
   Notifications* m_notifications;
   LauncherProgress* m_launcherProgress;
   SleepInhibitor* m_sleepInhibitor;
