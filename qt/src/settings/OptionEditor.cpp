@@ -10,9 +10,11 @@
 namespace qhostty {
 namespace {
 
-// "font-size" becomes "Font size".
+// "font-size" becomes "Font size". The "gtk-" options in the window also
+// work in Qhostty.
 QString humanize(const QString& key) {
-  QString result = key;
+  const QString toolkit = QStringLiteral("gtk-");
+  QString result = key.startsWith(toolkit) ? key.sliced(toolkit.size()) : key;
   result.replace(u'-', u' ');
   if (!result.isEmpty()) {
     result[0] = result[0].toUpper();

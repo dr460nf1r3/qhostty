@@ -212,6 +212,8 @@ qt_add_library(qhostty_frontend STATIC
   src/settings/ConfigValues.h
   src/settings/OptionEditor.cpp
   src/settings/OptionEditor.h
+  src/settings/SettingsHints.cpp
+  src/settings/SettingsHints.h
   src/settings/SettingsWindow.cpp
   src/settings/SettingsWindow.h
   src/settings/editors/BasicEditors.cpp
@@ -449,11 +451,17 @@ if(BUILD_TESTING)
     tests/tst_ConfigSchema.cpp
     src/settings/ConfigSchema.cpp
     src/settings/ConfigSchema.h
+    src/settings/SettingsHints.cpp
+    src/settings/SettingsHints.h
   )
   add_dependencies(qhostty_config_schema_test qhostty_libghostty)
   qt_add_resources(qhostty_config_schema_test qhostty_test_config_schema
     PREFIX /settings
     FILES "${GHOSTTY_CONFIG_SCHEMA}")
+  qt_add_resources(qhostty_config_schema_test qhostty_test_settings_hints
+    PREFIX /settings
+    BASE settings
+    FILES settings/hints.json)
   qhostty_add_test(ssh_link SOURCES
     tests/tst_SshLink.cpp
     src/DropText.cpp

@@ -39,6 +39,8 @@ namespace {
 struct AppIdentity {
   QString appId = QStringLiteral("io.github.dr460nf1r3.qhostty");
   QByteArray instanceName = "qhostty";
+  // Empty means the language of the system.
+  QString language;
 };
 
 // The rules of GApplication IDs, which GTK Ghostty uses for class.
@@ -48,7 +50,7 @@ bool validAppId(const QString& id) {
   return id.size() <= 255 && pattern.match(id).hasMatch();
 }
 
-// class and x11-instance-name must be known before QApplication starts.
+// The options that must be known before QApplication starts.
 AppIdentity readAppIdentity() {
   AppIdentity identity;
   const GhosttyConfig config = GhosttyConfig::load();
@@ -67,6 +69,8 @@ AppIdentity readAppIdentity() {
       !value.isEmpty()) {
     identity.instanceName = value.toByteArray();
   }
+  identity.language =
+      QString::fromUtf8(qhostty::configText(config.handle(), "language"));
   return identity;
 }
 
@@ -87,8 +91,7 @@ bool helpRequested(int argc, char** argv) {
 // The folder in which a launcher starts Qhostty, for example "Open Terminal"
 // in Dolphin. Ghostty itself then uses the home folder.
 QByteArray launchFolder(ghostty_config_t config) {
-  const bool configured =
-      !qhostty::configText(config, "working-directory").isNull();
+  const bool configured = ghostty_config_has_working_directory(config);
   const QString folder = QDir::currentPath();
   const bool useFolder =
       !configured && isatty(STDIN_FILENO) == 0 &&
@@ -178,6 +181,15 @@ int main(int argc, char** argv) {
   QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
 
   QSurfaceFormat::setDefaultFormat(TerminalWidget::surfaceFormat());
+
+  if (!identity.language.isEmpty()) {
+    const QLocale locale(identity.language);
+    if (locale == QLocale::c()) {
+      qWarning().noquote() << "Ignoring unknown language" << identity.language;
+    } else {
+      QLocale::setDefault(locale);
+    }
+  }
 
   QApplication application(argc, argv);
   QAccessible::installFactory(qhostty::terminalAccessibleFactory);
