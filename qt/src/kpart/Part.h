@@ -9,8 +9,8 @@
 class EmbeddedTabs;
 class QKeyEvent;
 
-// The terminal for KDE applications such as Dolphin and Kate. It has the
-// signals and slots of the part of Konsole that these use by name.
+// The terminal for KDE applications such as Dolphin, Kate and Yakuake. It
+// has the signals and slots of the part of Konsole that these use by name.
 class QhosttyPart final : public KParts::ReadOnlyPart,
                           public TerminalInterface {
   Q_OBJECT
@@ -34,7 +34,7 @@ class QhosttyPart final : public KParts::ReadOnlyPart,
   QStringList availableProfiles() const override { return {}; }
   QString currentProfileName() const override { return {}; }
   bool setCurrentProfile(const QString&) override { return false; }
-  QVariant profileProperty(const QString&) const override { return {}; }
+  QVariant profileProperty(const QString& name) const override;
 
   bool openUrl(const QUrl& url) override;
 
@@ -42,10 +42,16 @@ class QhosttyPart final : public KParts::ReadOnlyPart,
   void newTab();
   void createSession(const QString& profile, const QString& directory);
   void setContextMenuAdditionalActions(const QList<QAction*>& actions);
+  void setMonitorActivityEnabled(bool enabled);
+  void setMonitorSilenceEnabled(bool enabled);
+  // Yakuake blurs its window if this is true.
+  [[nodiscard]] bool isBlurEnabled() const;
 
  signals:
   void currentDirectoryChanged(const QString& directory);
   void overrideShortcut(QKeyEvent* event, bool& override);
+  void activityDetected();
+  void silenceDetected();
 
  protected:
   bool openFile() override { return false; }

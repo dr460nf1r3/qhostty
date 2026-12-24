@@ -77,7 +77,10 @@ bool PanelBackground::eventFilter(QObject* watched, QEvent* event) {
 void PanelBackground::update() {
   m_updatePending = false;
   watchAncestors();
-  if (m_transparent && m_tabs->isVisible()) {
+  // Not later than necessary: Yakuake sets the position of its window when it
+  // shows the window, and a new native window would lose it.
+  if (m_transparent &&
+      (m_tabs->isVisible() || !m_tabs->window()->isVisible())) {
     prepareHost();
   }
   updateBlur();
@@ -104,10 +107,10 @@ void PanelBackground::watchAncestors() {
 void PanelBackground::prepareHost() {
   QWidget* host = m_tabs->window();
   const QWindow* window = host->windowHandle();
-  if (window == nullptr || !m_tabs->hasNativeTabs()) {
+  if (host == m_tabs || !m_tabs->hasNativeTabs()) {
     return;
   }
-  if (window->surfaceType() == QSurface::OpenGLSurface &&
+  if (window != nullptr && window->surfaceType() == QSurface::OpenGLSurface &&
       !window->requestedFormat().hasAlpha()) {
     // Something else in the host uses OpenGL. The terminals stay opaque.
     return;
