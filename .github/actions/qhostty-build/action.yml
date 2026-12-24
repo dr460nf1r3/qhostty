@@ -24,7 +24,9 @@ runs:
           appstream cmake desktop-file-utils libfontconfig-dev libfreetype-dev \
           libegl-dev libgl-dev libharfbuzz-dev libpng-dev libwayland-dev \
           libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev ninja-build zlib1g-dev \
-          libbz2-dev
+          libbz2-dev libgl1-mesa-dri libxcb-cursor0 libxcb-icccm4 \
+          libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 \
+          libxcb-xinerama0 libxcb-xkb1 xvfb
         # The system FreeType needs bzip2, but Ubuntu has no bzip2.pc.
         mkdir -p "$RUNNER_TEMP/pkgconfig"
         printf 'Name: bzip2\nDescription: bzip2\nVersion: 1.0.8\nLibs: -lbz2\n' \
@@ -42,6 +44,15 @@ runs:
     - name: Test
       shell: bash
       run: ctest --test-dir build/qt --output-on-failure
+
+    # The tests above have no OpenGL and skip this one.
+    - name: Test the renderer
+      shell: bash
+      run: |
+        QT_QPA_PLATFORM=xcb xvfb-run -a -s '-screen 0 1200x800x24' \
+          build/qt/qhostty_terminal_test showsFirstRowAtTop | tee renderer.txt
+        grep -q 'PASS.*showsFirstRowAtTop' renderer.txt
+        rm renderer.txt
 
     # A warning only: new upstream types still work as text, and the
     # daily rebase must not stop for them.
