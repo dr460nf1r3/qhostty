@@ -170,6 +170,14 @@ void WindowActionsTest::routesWindowActions() {
   QVERIFY(window.handleAction(source, action).value_or(false));
   QCOMPARE(window.size(), before);
   window.show();
+  window.setWindowState(Qt::WindowMaximized);
+  ghostty_action_s fullscreen = {};
+  fullscreen.tag = GHOSTTY_ACTION_TOGGLE_FULLSCREEN;
+  QVERIFY(window.handleAction(source, fullscreen).value_or(false));
+  QVERIFY(window.isFullScreen());
+  QVERIFY(window.handleAction(source, fullscreen).value_or(false));
+  QCOMPARE(window.windowState(), Qt::WindowMaximized);
+  window.setWindowState(Qt::WindowNoState);
   action.action.resize_window = {500, 0};
   QVERIFY(window.handleAction(source, action).value_or(false));
   QTRY_COMPARE(source->contentsRect().width(), 500);
@@ -654,11 +662,13 @@ void WindowActionsTest::asksOnceForAllTabs() {
   QTRY_VERIFY(window.hasRunningProcess());
 
   int questions = 0;
-  const auto answerNext = [&questions](QMessageBox::StandardButton answer) {
-    QTimer::singleShot(0, qApp, [&questions, answer] {
+  QString title;
+  const auto answerNext = [&](QMessageBox::StandardButton answer) {
+    QTimer::singleShot(0, qApp, [&questions, &title, answer] {
       auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
       if (box != nullptr) {
         ++questions;
+        title = box->windowTitle();
         box->button(answer)->click();
       }
     });
@@ -677,6 +687,15 @@ void WindowActionsTest::asksOnceForAllTabs() {
   QCOMPARE(window.handleAction(window.currentTab()->activeTerminal(), action),
            std::optional(true));
   QCOMPARE(questions, 3);
+  QCOMPARE(title, QStringLiteral("Close tabs?"));
+  QCOMPARE(window.tabs().size(), 1);
+
+  action.action.close_tab_mode = GHOSTTY_ACTION_CLOSE_TAB_MODE_THIS;
+  answerNext(QMessageBox::Cancel);
+  QCOMPARE(window.handleAction(window.currentTab()->activeTerminal(), action),
+           std::optional(true));
+  QCOMPARE(questions, 4);
+  QCOMPARE(title, QStringLiteral("Close tab?"));
   QCOMPARE(window.tabs().size(), 1);
 }
 
