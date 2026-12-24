@@ -42,6 +42,7 @@ class TerminalContextMenu final : public QMenu {
 
   GhosttyApp* m_app;
   TerminalWidget* m_terminal;
+  QAction* m_copyAction = nullptr;
   QAction* m_notifyNextCommandAction = nullptr;
   QAction* m_openAtLineAction = nullptr;
   QAction* m_showInFileManagerAction = nullptr;

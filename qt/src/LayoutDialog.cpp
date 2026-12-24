@@ -17,6 +17,9 @@ LayoutDialog::LayoutDialog(const QStringList& commands,
       m_commands(new QCheckBox(tr("Start these commands again:"), this)) {
   setWindowTitle(tr("Save Layout"));
   m_name->setObjectName(QStringLiteral("qhostty-layout-name"));
+  // Else the dialog is narrower than its title.
+  constexpr int columns = 40;
+  m_name->setMinimumWidth(columns * fontMetrics().averageCharWidth());
   auto* nameLabel = new QLabel(tr("Name:"), this);
   nameLabel->setBuddy(m_name);
   auto* list = new QLabel(commands.join(u'\n'), this);

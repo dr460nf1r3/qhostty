@@ -20,6 +20,7 @@
 #include "OpenWith.h"
 #include "OutputMonitor.h"
 #include "SearchBar.h"
+#include "ShortcutTranslation.h"
 #include "TerminalAccessibleText.h"
 #include "TerminalContextMenu.h"
 #include "TerminalOverlays.h"
@@ -347,6 +348,7 @@ std::optional<bool> TerminalWidget::handleAction(
       return true;
     case GHOSTTY_ACTION_END_SEARCH:
       m_overlays->searchBar()->hide();
+      m_overlays->layout();
       updateSplitDimming();
       setFocus(Qt::OtherFocusReason);
       return true;
@@ -461,6 +463,10 @@ void TerminalWidget::toggleInspector(ghostty_action_inspector_e mode) {
   if (m_inspectorWindow == nullptr) {
     m_inspectorWindow = new InspectorWindow(this, window());
   }
+  const QByteArrayView binding("inspector:toggle");
+  m_inspectorWindow->setToggleShortcut(
+      qhostty::shortcutForTrigger(ghostty_config_trigger(
+          config(), binding.data(), static_cast<uintptr_t>(binding.size()))));
   m_inspectorWindow->show();
   m_inspectorWindow->raise();
   m_inspectorWindow->activateWindow();

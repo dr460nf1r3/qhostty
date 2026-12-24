@@ -151,6 +151,12 @@ void TerminalTest::routesTerminalStateActions() {
   action.action.inspector = GHOSTTY_INSPECTOR_HIDE;
   QVERIFY(terminal->handleAction(action).value_or(false));
   QVERIFY(inspector->isHidden());
+  action.action.inspector = GHOSTTY_INSPECTOR_SHOW;
+  QVERIFY(terminal->handleAction(action).value_or(false));
+  QVERIFY(QTest::qWaitForWindowActive(inspector));
+  QTest::keyClick(inspector, Qt::Key_I,
+                  Qt::ControlModifier | Qt::ShiftModifier);
+  QVERIFY(inspector->isHidden());
 
   auto* contextMenu = terminal->findChild<QMenu*>(
       QStringLiteral("qhostty-context-menu"), Qt::FindDirectChildrenOnly);
@@ -177,6 +183,8 @@ void TerminalTest::routesTerminalStateActions() {
                         QStringLiteral("redo"),
                         QStringLiteral("open_config"),
                         QStringLiteral("reload_config")}));
+  QVERIFY(QMetaObject::invokeMethod(contextMenu, "aboutToShow"));
+  QVERIFY(!contextMenu->actions().constFirst()->isEnabled());
   auto* notifyNext = terminal->findChild<QAction*>(
       QStringLiteral("qhostty-notify-next-command"));
   QVERIFY(notifyNext != nullptr);

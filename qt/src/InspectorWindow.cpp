@@ -9,6 +9,7 @@
 #include <QMouseEvent>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
+#include <QShortcut>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
@@ -193,15 +194,22 @@ void InspectorView::syncMetrics() {
 }
 
 InspectorWindow::InspectorWindow(TerminalWidget* terminal, QWidget* parent)
-    : QDialog(parent), m_view(new InspectorView(terminal, this)) {
+    : QDialog(parent),
+      m_view(new InspectorView(terminal, this)),
+      m_toggleShortcut(new QShortcut(this)) {
   setAttribute(Qt::WA_DeleteOnClose, true);
   setWindowTitle(tr("Terminal Inspector"));
   resize(840, 620);
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
   layout->addWidget(m_view);
+  connect(m_toggleShortcut, &QShortcut::activated, this, &QWidget::hide);
 }
 
 void InspectorWindow::requestRender() {
   m_view->requestRender();
+}
+
+void InspectorWindow::setToggleShortcut(const QKeySequence& shortcut) {
+  m_toggleShortcut->setKey(shortcut);
 }
