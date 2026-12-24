@@ -893,6 +893,10 @@ void GhosttyApp::toggleVisibility() {
 }
 
 bool GhosttyApp::openConfig(ghostty_action_open_config_e mode) {
+  if (mode == GHOSTTY_ACTION_OPEN_CONFIG_SETTINGS) {
+    showSettings();
+    return true;
+  }
   const ghostty_string_s value = ghostty_config_open_path();
   const QString path =
       QString::fromUtf8(value.ptr, static_cast<qsizetype>(value.len));

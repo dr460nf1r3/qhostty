@@ -457,6 +457,7 @@ pub fn performAction(
             switch (v) {
                 .os_open => .os_open,
                 .new_window => .new_window,
+                .settings => .settings,
             },
         ),
         .reload_config => _ = try rt_app.performAction(.app, .reload_config, .{}),

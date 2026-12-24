@@ -7104,22 +7104,11 @@ pub const Keybinds = struct {
         }
 
         // Toggle fullscreen
-        if (comptime build_config.artifact == .lib and !builtin.target.os.tag.isDarwin()) {
-            // Qhostty uses the KDE shortcut, so that programs get ctrl+enter.
-            // Performable, because a terminal panel has no fullscreen.
-            try self.set.putFlags(
-                alloc,
-                .{ .key = .{ .physical = .f11 } },
-                .{ .toggle_fullscreen = {} },
-                .{ .performable = true },
-            );
-        } else {
-            try self.set.put(
-                alloc,
-                .{ .key = .{ .physical = .enter }, .mods = inputpkg.ctrlOrSuper(.{}) },
-                .{ .toggle_fullscreen = {} },
-            );
-        }
+        try self.set.put(
+            alloc,
+            .{ .key = .{ .physical = .enter }, .mods = inputpkg.ctrlOrSuper(.{}) },
+            .{ .toggle_fullscreen = {} },
+        );
 
         // Toggle zoom a split
         try self.set.put(
@@ -7421,6 +7410,85 @@ pub const Keybinds = struct {
                 alloc,
                 .{ .key = .{ .physical = .arrow_right }, .mods = .{ .alt = true } },
                 .{ .esc = "f" },
+            );
+        }
+
+        if (comptime build_config.artifact == .lib and !builtin.target.os.tag.isDarwin()) {
+            try self.putKdeDefaults(alloc);
+        }
+    }
+
+    /// The defaults of Qhostty that differ from those of Ghostty.
+    fn putKdeDefaults(self: *Keybinds, alloc: Allocator) !void {
+        const ctrl_shift: inputpkg.Mods = .{ .ctrl = true, .shift = true };
+        const ctrl_alt_shift: inputpkg.Mods = .{ .ctrl = true, .alt = true, .shift = true };
+
+        // Programs use ctrl+enter. Performable, because a terminal panel has
+        // no fullscreen.
+        self.set.remove(alloc, .{ .key = .{ .physical = .enter }, .mods = .{ .ctrl = true } });
+        try self.set.putFlags(
+            alloc,
+            .{ .key = .{ .physical = .f11 } },
+            .{ .toggle_fullscreen = {} },
+            .{ .performable = true },
+        );
+
+        // The standard shortcut for the settings.
+        try self.set.put(
+            alloc,
+            .{ .key = .{ .unicode = ',' }, .mods = ctrl_shift },
+            .{ .open_config = .settings },
+        );
+        try self.set.put(
+            alloc,
+            .{ .key = .{ .unicode = ',' }, .mods = ctrl_alt_shift },
+            .{ .reload_config = {} },
+        );
+
+        // KWin uses these keys with super in place of alt.
+        inline for (.{
+            .{ .arrow_up, .up },
+            .{ .arrow_down, .down },
+            .{ .arrow_left, .left },
+            .{ .arrow_right, .right },
+        }) |entry| {
+            const key, const direction = entry;
+            self.set.remove(alloc, .{
+                .key = .{ .physical = key },
+                .mods = .{ .super = true, .ctrl = true, .shift = true },
+            });
+            try self.set.putFlags(
+                alloc,
+                .{ .key = .{ .physical = key }, .mods = ctrl_alt_shift },
+                .{ .resize_split = .{ direction, 10 } },
+                .{ .performable = true },
+            );
+        }
+
+        try self.set.putFlags(
+            alloc,
+            .{ .key = .{ .physical = .f3 } },
+            .{ .navigate_search = .next },
+            .{ .performable = true },
+        );
+        try self.set.putFlags(
+            alloc,
+            .{ .key = .{ .physical = .f3 }, .mods = .{ .shift = true } },
+            .{ .navigate_search = .previous },
+            .{ .performable = true },
+        );
+
+        // As in Konsole. Some keyboard layouts have parentheses without shift.
+        inline for (.{ inputpkg.Mods{ .ctrl = true }, ctrl_shift }) |mods| {
+            try self.set.put(
+                alloc,
+                .{ .key = .{ .unicode = '(' }, .mods = mods },
+                .{ .new_split = .right },
+            );
+            try self.set.put(
+                alloc,
+                .{ .key = .{ .unicode = ')' }, .mods = mods },
+                .{ .new_split = .down },
             );
         }
     }
