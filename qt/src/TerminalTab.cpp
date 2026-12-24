@@ -243,6 +243,9 @@ QString TerminalTab::title() const {
     result = m_titleOverride;
   } else if (m_active != nullptr && !m_active->title().isEmpty()) {
     result = m_active->title();
+  } else if (m_active != nullptr && !m_active->workingDirectory().isEmpty()) {
+    // A restored tab starts its shell when it becomes visible.
+    result = m_active->workingDirectory();
   }
 
   // The bell-features title feature marks the tab until the terminal that

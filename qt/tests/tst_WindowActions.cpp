@@ -375,6 +375,8 @@ void WindowActionsTest::restoresWindows() {
   QCOMPARE(tabBar->tabText(1), QStringLiteral("work"));
 
   TerminalTab* tab = window.currentTab();
+  tab->setTitleOverride({});
+  QCOMPARE(tabBar->tabText(1), directory.path());
   QCOMPARE(tab->colorRole(), qhostty::TabColorRole::Link);
   QCOMPARE(tab->terminals().size(), 3);
   QCOMPARE(tab->activeTerminal()->workingDirectory(), directory.path());
