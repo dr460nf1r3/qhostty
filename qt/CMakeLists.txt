@@ -503,14 +503,6 @@ if(BUILD_TESTING)
     LIBRARIES
       Qt6::Network
   )
-  qhostty_add_test(settings
-    SOURCES
-      tests/tst_Settings.cpp
-    LIBRARIES
-      qhostty_frontend
-  )
-  set_tests_properties(qhostty_settings PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
   # These use the whole frontend.
   add_library(qhostty_test_support STATIC
     tests/TestSupport.cpp
@@ -520,6 +512,14 @@ if(BUILD_TESTING)
     qhostty_frontend
     Qt6::Test
   )
+  qhostty_add_test(settings
+    SOURCES
+      tests/tst_Settings.cpp
+    LIBRARIES
+      qhostty_test_support
+  )
+  set_tests_properties(qhostty_settings PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
   qhostty_add_test(desktop
     SOURCES
       tests/tst_Desktop.cpp
