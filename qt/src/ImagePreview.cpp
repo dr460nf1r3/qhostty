@@ -1,14 +1,16 @@
 #include "ImagePreview.h"
 
+#include <QImageReader>
 #include <QLabel>
+#include <QMimeDatabase>
 #include <QPixmap>
 #include <QScreen>
+#include <QToolTip>
 
 #if defined(QHOSTTY_HAS_KIO)
 #include <KFileItem>
 #include <KIO/PreviewJob>
 
-#include <QMimeDatabase>
 #include <QUrl>
 #endif
 
@@ -36,26 +38,48 @@ void ImagePreview::show(const QString& path, const QPoint& globalPosition) {
     return;
   }
   hide();
-#if defined(QHOSTTY_HAS_KIO)
-  if (path.isEmpty() || !QMimeDatabase().mimeTypeForFile(path).name().startsWith(
-                            QStringLiteral("image/"))) {
+  if (path.isEmpty() ||
+      !QMimeDatabase().mimeTypeForFile(path).name().startsWith(
+          QStringLiteral("image/"))) {
     return;
   }
   m_path = path;
   m_position = globalPosition;
+#if defined(QHOSTTY_HAS_KIO)
   // The job deletes itself.
   auto* job = new KIO::PreviewJob(
       KFileItemList{KFileItem(QUrl::fromLocalFile(path))}, previewSize);
   job->setDevicePixelRatio(m_popup->devicePixelRatioF());
-  connect(job, &KIO::PreviewJob::gotPreview, this,
-          [this](const KFileItem&, const QPixmap& pixmap) {
-            showPixmap(pixmap);
-          });
+  connect(
+      job, &KIO::PreviewJob::gotPreview, this,
+      [this](const KFileItem&, const QPixmap& pixmap) { showPixmap(pixmap); });
+  // The thumbnails of KIO need the package kio-extras.
+  connect(job, &KIO::PreviewJob::failed, this, &ImagePreview::readImage);
   m_job = job;
   job->start();
 #else
-  Q_UNUSED(globalPosition)
+  readImage();
 #endif
+}
+
+void ImagePreview::readImage() {
+  QImageReader reader(m_path);
+  reader.setAutoTransform(true);
+  const qreal ratio = m_popup->devicePixelRatioF();
+  const QSize size = reader.size();
+  const QSize maximum = previewSize * ratio;
+  if (size.width() > maximum.width() || size.height() > maximum.height()) {
+    reader.setScaledSize(size.scaled(maximum, Qt::KeepAspectRatio));
+  }
+  QPixmap pixmap = QPixmap::fromImageReader(&reader);
+  if (!pixmap.isNull()) {
+    pixmap.setDevicePixelRatio(ratio);
+    showPixmap(pixmap);
+  }
+}
+
+bool ImagePreview::isVisible() const {
+  return m_popup->isVisible();
 }
 
 void ImagePreview::hide() {
@@ -78,10 +102,12 @@ void ImagePreview::showPixmap(const QPixmap& pixmap) {
     if (position.y() + m_popup->height() > area.bottom()) {
       position.setY(m_position.y() - pointerDistance - m_popup->height());
     }
-    position.setX((std::max)(
-        area.left(),
-        (std::min)(position.x(), area.right() - m_popup->width())));
+    position.setX(
+        (std::max)(area.left(),
+                   (std::min)(position.x(), area.right() - m_popup->width())));
   }
   m_popup->move(position);
+  // The tooltip with the path would cover the preview.
+  QToolTip::hideText();
   m_popup->show();
 }

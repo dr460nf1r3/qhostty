@@ -28,9 +28,17 @@ struct FileLocation {
                                        qsizetype offset,
                                        const QString& workingDirectory);
 
+// The existing file of a link at the offset. The link is a URL, or a path that
+// can end too early, at a space or a bracket in the name of the file.
+[[nodiscard]] FileLocation linkedFile(const QString& link,
+                                      const QString& text,
+                                      qsizetype offset,
+                                      const QString& workingDirectory);
+
 // The arguments that open the file at its line, for editors that can do so.
 [[nodiscard]] std::optional<QStringList> editorArguments(
-    const QString& desktopId, const FileLocation& location);
+    const QString& desktopId,
+    const FileLocation& location);
 
 // Opens the default application for the file, at the line if possible.
 bool openFile(const FileLocation& location);
