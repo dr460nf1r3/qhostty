@@ -45,6 +45,7 @@ class TerminalTest final : public QObject {
 
  private slots:
   void routesTerminalStateActions();
+  void showsFirstRowAtTop();
   void searches();
   void keepsExitStatus();
   void scalesScrolling();
@@ -200,6 +201,34 @@ void TerminalTest::routesTerminalStateActions() {
   action = {};
   action.tag = GHOSTTY_ACTION_GOTO_TAB;
   QVERIFY(!terminal->handleAction(action).has_value());
+}
+
+// The renderer of Ghostty and the presenter must agree on the order of the
+// rows.
+void TerminalTest::showsFirstRowAtTop() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  ghostty_surface_config_s config = ghostty_surface_config_new();
+  config.command =
+      R"(printf '\033[48;2;0;200;0m\033[K\n\033[K\n\033[K\n\033[0m'; exec sleep 60)";
+  MainWindow window(&ghostty, nullptr, &config);
+  window.resize(600, 500);
+  window.show();
+  QVERIFY(QTest::qWaitForWindowExposed(&window));
+  TerminalWidget* terminal = window.currentTab()->activeTerminal();
+  if (terminal->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  const auto isGreen = [terminal](int y) {
+    const QImage frame = terminal->grabFramebuffer();
+    const QColor color =
+        frame.pixelColor(frame.width() / 2, y < 0 ? frame.height() + y : y);
+    return color.green() > 150 && color.red() < 100 && color.blue() < 100;
+  };
+  constexpr int distance = 25;
+  QTRY_VERIFY(isGreen(distance) || isGreen(-distance));
+  QVERIFY(isGreen(distance));
+  QVERIFY(!isGreen(-distance));
 }
 
 void TerminalTest::searches() {
