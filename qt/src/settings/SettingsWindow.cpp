@@ -47,6 +47,17 @@ namespace {
 
 const QString otherCategory = QStringLiteral("other");
 
+constexpr QLatin1StringView fontFamilyKey("font-family");
+constexpr QLatin1StringView fontStyleKey("font-style");
+constexpr QLatin1StringView fontSuffixes[] = {
+    QLatin1StringView(""), QLatin1StringView("-bold"),
+    QLatin1StringView("-italic"), QLatin1StringView("-bold-italic")};
+constexpr QLatin1StringView cursorStyleKey("cursor-style");
+constexpr QLatin1StringView cursorBlinkKey("cursor-style-blink");
+constexpr QLatin1StringView shellFeaturesKey("shell-integration-features");
+// Shows a bar at the prompt, whatever cursor-style is.
+constexpr QLatin1StringView promptCursorFeature("cursor");
+
 constexpr QSize defaultSize = {980, 700};
 constexpr int categoryWidth = 260;
 
@@ -76,9 +87,12 @@ QStringList toStrings(const QJsonValue& array) {
 
 }  // namespace
 
-SettingsWindow::SettingsWindow(std::function<void()> reload, QWidget* parent)
+SettingsWindow::SettingsWindow(std::function<void()> reload,
+                               const QString& desktopFont,
+                               QWidget* parent)
     : QWidget(parent, Qt::Window),
       m_reload(std::move(reload)),
+      m_desktopFont(desktopFont),
       m_store(ConfigStore::defaultPath()) {
   // [*] shows that there are unsaved changes.
   setWindowTitle(tr("Settings") + QStringLiteral("[*]"));
@@ -197,7 +211,95 @@ void SettingsWindow::buildEditors() {
     });
   }
   m_rows->addStretch();
+  connectFonts();
+  connectCursor();
   m_categoryList->setCurrentRow(0);
+}
+
+void SettingsWindow::connectFonts() {
+  for (const QLatin1StringView suffix : fontSuffixes) {
+    if (const OptionEditor* family = m_editors.value(fontFamilyKey + suffix)) {
+      connect(family, &OptionEditor::edited, this,
+              &SettingsWindow::updateFontStyles);
+    }
+  }
+}
+
+void SettingsWindow::updateFontStyles() {
+  const auto familyOf = [this](QLatin1StringView suffix) {
+    const OptionEditor* editor = m_editors.value(fontFamilyKey + suffix);
+    return editor == nullptr ? QStringList() : editor->values();
+  };
+  QStringList regular = familyOf({});
+  if (regular.isEmpty() && !m_desktopFont.isEmpty()) {
+    regular.append(m_desktopFont);
+  }
+  for (const QLatin1StringView suffix : fontSuffixes) {
+    OptionEditor* style = m_editors.value(fontStyleKey + suffix);
+    if (style == nullptr) {
+      continue;
+    }
+    // Without an own family, a style uses the regular one.
+    QStringList family = familyOf(suffix);
+    if (family.isEmpty()) {
+      family = regular;
+    }
+    style->setReference(family);
+    style->setNote(family.isEmpty()
+                       ? tr("Select a font family to use a style of it.")
+                       : QString());
+  }
+}
+
+void SettingsWindow::connectCursor() {
+  OptionEditor* style = m_editors.value(cursorStyleKey);
+  const OptionEditor* features = m_editors.value(shellFeaturesKey);
+  if (style == nullptr || features == nullptr) {
+    return;
+  }
+  connect(style, &OptionEditor::edited, this, [this, style] {
+    if (!style->isDefault()) {
+      releasePromptCursor();
+    }
+  });
+  connect(style, &OptionEditor::noteActivated, this,
+          &SettingsWindow::releasePromptCursor);
+  connect(features, &OptionEditor::edited, this,
+          &SettingsWindow::updateCursorNotes);
+}
+
+void SettingsWindow::updateCursorNotes() {
+  const OptionEditor* features = m_editors.value(shellFeaturesKey);
+  const bool promptCursor =
+      features != nullptr &&
+      features->values().value(0).split(u',').contains(promptCursorFeature);
+  const QString newShells = tr("Shells that run now can keep their cursor.");
+  if (OptionEditor* style = m_editors.value(cursorStyleKey)) {
+    style->setNote(
+        promptCursor
+            ? tr("The shell integration shows a bar at the prompt instead. "
+                 "<a href=\"use\">Use this style at the prompt too</a>")
+            : newShells);
+  }
+  if (OptionEditor* blink = m_editors.value(cursorBlinkKey)) {
+    blink->setNote(newShells);
+  }
+}
+
+void SettingsWindow::releasePromptCursor() {
+  const OptionEditor* features = m_editors.value(shellFeaturesKey);
+  QStringList flags = features->values().value(0).split(u',');
+  if (const qsizetype index = flags.indexOf(promptCursorFeature); index >= 0) {
+    flags[index].prepend(QStringLiteral("no-"));
+    edit(shellFeaturesKey, {flags.join(u',')});
+  }
+  updateCursorNotes();
+}
+
+void SettingsWindow::edit(const QString& key, const QStringList& values) {
+  m_editors.value(key)->setValues(values);
+  m_edited.insert(key);
+  updateButtons();
 }
 
 void SettingsWindow::loadValues() {
@@ -246,6 +348,8 @@ void SettingsWindow::showValues(const ConfigValues& defaults,
     }
     editor->setEnabled(true);
   }
+  updateFontStyles();
+  updateCursorNotes();
   m_edited.clear();
   m_status->clear();
   updateButtons();
