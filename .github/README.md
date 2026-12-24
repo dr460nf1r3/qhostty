@@ -122,7 +122,7 @@ Windows, tabs, splits and their folders are restored after logging in again. Pro
 
 Right-click a path in the terminal to open it with another application, show it in the file manager or share it. If the path has a line number, such as `main.cpp:42:7`, the file is opened at that line. This works if the default application for the file is Kate, KWrite, KDevelop, VS Code, Zed or Sublime Text. Other editors open the file without the line.
 
-Hold Ctrl over the path of an image to see a preview. The preview needs the `kio-extras` package.
+Hold Ctrl over the path of an image to see a preview. Formats that Qt cannot read need the `kio-extras` package.
 
 When you drop files on the terminal, a menu asks if you want to paste the path, change to the folder, or copy, move or link the files.
 
@@ -146,7 +146,7 @@ Dolphin and Kate load their terminal panel from a Konsole plugin with a fixed na
 export QT_PLUGIN_PATH="/usr/lib/qhostty/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 ```
 
-Then log out and log in again, as Plasma only reads this directory when the session starts. `/usr/lib` is the library directory on Arch Linux and may be different on your system.
+Then log out and log in again, as Plasma only reads this directory when the session starts. `/usr/lib` is the library directory on Arch Linux and may be different on your system. On NixOS, the directory is `/run/current-system/sw/lib/qhostty/plugins` if the package is in `environment.systemPackages`.
 
 If the application still shows Konsole, run `echo $QT_PLUGIN_PATH` in its terminal. If the output does not contain the directory, the script was not read.
 

@@ -52,7 +52,7 @@ All of these are optional. If a library is not found, Qhostty is built without t
 
 | Library | Feature |
 | --- | --- |
-| LayerShellQt | Position and layer of the quick terminal on Wayland |
+| LayerShellQt 6.6 | Position and layer of the quick terminal on Wayland |
 | KF6WindowSystem | Background blur, slide effect of the quick terminal, window state on X11 |
 | KF6GlobalAccel | Global shortcuts in System Settings |
 | KF6KIO | _Open With_, web shortcuts, the menu for dropped files, image previews |
