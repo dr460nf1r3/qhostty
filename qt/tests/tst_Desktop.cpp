@@ -61,6 +61,7 @@ class DesktopTest final : public QObject {
   void findsLocalPaths();
   void opensEditorsAtLine();
   void prefersUserFont();
+  void bindsFullscreenAsKde();
   void previewsClipboardText();
   void sumsLauncherProgress();
   void listsPlaces();
@@ -248,6 +249,35 @@ void DesktopTest::prefersUserFont() {
     const ConfigHome home("font-family = Mine\nfont-size = 9\n");
     QVERIFY(home.isValid());
     QCOMPARE(fontSize(GhosttyConfig::load(desktop)), 9.0F);
+  }
+}
+
+void DesktopTest::bindsFullscreenAsKde() {
+  const auto isBound = [](const GhosttyConfig& config, uint32_t keycode,
+                          ghostty_input_mods_e mods) {
+    ghostty_input_key_s key = {};
+    key.action = GHOSTTY_ACTION_PRESS;
+    key.mods = mods;
+    key.keycode = keycode;
+    return ghostty_config_key_is_binding(config.handle(), key);
+  };
+  // The key codes of XKB.
+  constexpr uint32_t enter = 36;
+  constexpr uint32_t f11 = 95;
+  {
+    const ConfigHome home("");
+    QVERIFY(home.isValid());
+    const GhosttyConfig config = GhosttyConfig::load();
+    QVERIFY(isBound(config, f11, GHOSTTY_MODS_NONE));
+    QVERIFY(!isBound(config, enter, GHOSTTY_MODS_CTRL));
+  }
+  {
+    const ConfigHome home(
+        "keybind = f11=unbind\nkeybind = ctrl+enter=toggle_fullscreen\n");
+    QVERIFY(home.isValid());
+    const GhosttyConfig config = GhosttyConfig::load();
+    QVERIFY(!isBound(config, f11, GHOSTTY_MODS_NONE));
+    QVERIFY(isBound(config, enter, GHOSTTY_MODS_CTRL));
   }
 }
 
