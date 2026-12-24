@@ -1,7 +1,9 @@
 #include "EmbeddedTabs.h"
 
+#include "ConfigReader.h"
 #include "DropText.h"
 #include "GhosttyApp.h"
+#include "OutputMonitor.h"
 #include "PanelBackground.h"
 #include "TerminalProcess.h"
 #include "TerminalTab.h"
@@ -15,21 +17,21 @@
 #include <algorithm>
 #include <utility>
 
-EmbeddedTabs::EmbeddedTabs(std::shared_ptr<GhosttyApp> app, QWidget* parent)
-    : QTabWidget(parent),
-      m_app(std::move(app)),
-      m_background(new PanelBackground(this)) {
+EmbeddedTabs::EmbeddedTabs(std::shared_ptr<GhosttyApp> app, const QWidget* host)
+    : m_app(std::move(app)), m_background(new PanelBackground(this)) {
   setDocumentMode(true);
   setTabBarAutoHide(true);
   setTabsClosable(true);
   setMovable(true);
   tabBar()->setFocusPolicy(Qt::NoFocus);
   connect(this, &QTabWidget::currentChanged, this,
-          &EmbeddedTabs::updateFocusProxy);
+          &EmbeddedTabs::updateCurrentTab);
   connect(this, &QTabWidget::tabCloseRequested, this, [this](int index) {
     closeTerminalTab(qobject_cast<TerminalTab*>(widget(index)));
   });
-  addTerminalTab(new TerminalTab(m_app.get(), nullptr));
+  addTerminalTab(new TerminalTab(m_app.get(), nullptr),
+                 host != nullptr ? host : this);
+  currentWidget()->setFocus(Qt::OtherFocusReason);
   m_background->applyConfig(m_app->config());
 }
 
@@ -93,7 +95,7 @@ void EmbeddedTabs::openInheritedTab() {
 }
 
 void EmbeddedTabs::openTab(const ghostty_surface_config_s& config) {
-  addTerminalTab(new TerminalTab(m_app.get(), nullptr, &config));
+  addTerminalTab(new TerminalTab(m_app.get(), nullptr, &config), this);
 }
 
 void EmbeddedTabs::sendInput(const QString& text) {
@@ -125,6 +127,48 @@ QString EmbeddedTabs::workingDirectory() const {
   return terminal == nullptr ? QString() : terminal->currentDirectory();
 }
 
+QString EmbeddedTabs::currentTitle() const {
+  const auto* tab = qobject_cast<TerminalTab*>(currentWidget());
+  return tab == nullptr ? QString() : tab->title();
+}
+
+bool EmbeddedTabs::inheritsWorkingDirectory() const {
+  return qhostty::configValue<bool>(m_app->config(),
+                                    "tab-inherit-working-directory")
+      .value_or(true);
+}
+
+bool EmbeddedTabs::hasBlur() const {
+  return m_background->hasBlur();
+}
+
+void EmbeddedTabs::setMonitored(Notifications::Event event, bool enabled) {
+  const QList<TerminalWidget*> terminals = findChildren<TerminalWidget*>();
+  if (event == Notifications::Event::Activity) {
+    m_activityMonitored = enabled;
+    for (const TerminalWidget* terminal : terminals) {
+      terminal->outputMonitor()->setActivityEnabled(enabled);
+    }
+  } else if (event == Notifications::Event::Silence) {
+    m_silenceMonitored = enabled;
+    for (const TerminalWidget* terminal : terminals) {
+      terminal->outputMonitor()->setSilenceEnabled(enabled);
+    }
+  }
+}
+
+bool EmbeddedTabs::forwardAlert(Notifications::Event event) {
+  if (event == Notifications::Event::Activity && m_activityMonitored) {
+    emit activityDetected();
+    return true;
+  }
+  if (event == Notifications::Event::Silence && m_silenceMonitored) {
+    emit silenceDetected();
+    return true;
+  }
+  return false;
+}
+
 void EmbeddedTabs::setHostActions(const QList<QAction*>& actions) {
   m_hostActions = {actions.cbegin(), actions.cend()};
 }
@@ -147,6 +191,9 @@ std::optional<bool> EmbeddedTabs::handleAction(TerminalWidget* source,
     return std::nullopt;
   }
   if (const std::optional<bool> result = tab->handleAction(source, action)) {
+    if (action.tag == GHOSTTY_ACTION_NEW_SPLIT) {
+      applyMonitors();
+    }
     return result;
   }
   switch (action.tag) {
@@ -227,7 +274,7 @@ bool EmbeddedTabs::overridesShortcut(QKeyEvent* event) {
   return override;
 }
 
-void EmbeddedTabs::addTerminalTab(TerminalTab* tab) {
+void EmbeddedTabs::addTerminalTab(TerminalTab* tab, const QWidget* host) {
   connect(tab, &TerminalTab::titleChanged, this,
           [this, tab](const QString& title) { setTitle(tab, title); });
   connect(tab, &TerminalTab::closeRequested, this,
@@ -239,7 +286,7 @@ void EmbeddedTabs::addTerminalTab(TerminalTab* tab) {
           [this](TerminalWidget* terminal) {
             if (TerminalTab* moved =
                     TerminalTab::moveToNewTab(m_app.get(), terminal, nullptr)) {
-              addTerminalTab(moved);
+              addTerminalTab(moved, this);
             }
           });
   // The last split moved to another tab.
@@ -256,8 +303,8 @@ void EmbeddedTabs::addTerminalTab(TerminalTab* tab) {
   // second part. So the tab gets its own window before it gets a parent.
   // PanelBackground removes it if the terminal is transparent.
   Q_ASSERT(tab->parentWidget() == nullptr);
-  const QWindow* host = window()->windowHandle();
-  if (host == nullptr || host->surfaceType() != QSurface::OpenGLSurface) {
+  const QWindow* window = host->window()->windowHandle();
+  if (window == nullptr || window->surfaceType() != QSurface::OpenGLSurface) {
     tab->setAttribute(Qt::WA_DontCreateNativeAncestors);
     tab->setAttribute(Qt::WA_NativeWindow);
   }
@@ -270,8 +317,8 @@ void EmbeddedTabs::addTerminalTab(TerminalTab* tab) {
   QCoreApplication::setAttribute(noNativeSiblings, hadAttribute);
   setTitle(tab, tab->title());
   setCurrentIndex(index);
-  updateFocusProxy();
-  m_background->scheduleUpdate();
+  updateCurrentTab();
+  applyMonitors();
   if (focused) {
     tab->setFocus(Qt::OtherFocusReason);
   }
@@ -307,7 +354,7 @@ void EmbeddedTabs::mergeNativeTabs() {
     }
     setCurrentIndex(current);
   }
-  updateFocusProxy();
+  updateCurrentTab();
   if (focus != nullptr) {
     focus->setFocus(Qt::OtherFocusReason);
   }
@@ -348,6 +395,9 @@ void EmbeddedTabs::setTitle(TerminalTab* tab, const QString& title) {
   QString text = title;
   setTabText(index, text.replace(u'&', QStringLiteral("&&")));
   setTabToolTip(index, title);
+  if (index == currentIndex()) {
+    emit currentTitleChanged(title);
+  }
 }
 
 bool EmbeddedTabs::hasFocusInside() const {
@@ -355,9 +405,21 @@ bool EmbeddedTabs::hasFocusInside() const {
   return focus != nullptr && (focus == this || isAncestorOf(focus));
 }
 
-void EmbeddedTabs::updateFocusProxy() {
+void EmbeddedTabs::updateCurrentTab() {
   setFocusProxy(currentWidget());
   m_background->scheduleUpdate();
+  emit currentTitleChanged(currentTitle());
+}
+
+void EmbeddedTabs::applyMonitors() {
+  for (const TerminalWidget* terminal : findChildren<TerminalWidget*>()) {
+    if (m_activityMonitored) {
+      terminal->outputMonitor()->setActivityEnabled(true);
+    }
+    if (m_silenceMonitored) {
+      terminal->outputMonitor()->setSilenceEnabled(true);
+    }
+  }
 }
 
 TerminalWidget* EmbeddedTabs::currentTerminal() const {

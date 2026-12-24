@@ -1426,7 +1426,10 @@ void TerminalWidget::alertOutput(Notifications::Event event,
     m_outputMonitor->reset();
     return;
   }
-  m_app->sendNotification(event, this, title, body);
+  if (EmbeddedTabs* tabs = EmbeddedTabs::of(this);
+      tabs == nullptr || !tabs->forwardAlert(event)) {
+    m_app->sendNotification(event, this, title, body);
+  }
   emit outputAlerted();
 }
 

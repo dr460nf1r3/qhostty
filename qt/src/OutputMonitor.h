@@ -17,7 +17,9 @@ class OutputMonitor final : public QObject {
 
   explicit OutputMonitor(TerminalWidget* terminal);
 
+  [[nodiscard]] bool isActivityEnabled() const { return m_activity; }
   void setActivityEnabled(bool enabled);
+  [[nodiscard]] bool isSilenceEnabled() const { return m_silence; }
   void setSilenceEnabled(bool enabled);
   // Call when the user looks at the terminal. The next alerts need new
   // output first.
