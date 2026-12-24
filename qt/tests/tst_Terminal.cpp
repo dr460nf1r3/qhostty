@@ -21,6 +21,8 @@
 #include <QWheelEvent>
 #include <QtTest>
 
+#include <chrono>
+#include <csignal>
 #include <cstring>
 
 namespace {
@@ -206,6 +208,9 @@ void TerminalTest::routesTerminalStateActions() {
 // The renderer of Ghostty and the presenter must agree on the order of the
 // rows.
 void TerminalTest::showsFirstRowAtTop() {
+  // Qt Test handles this signal, but Ghostty has to ignore it when a program
+  // ends.
+  std::signal(SIGPIPE, SIG_IGN);
   GhosttyApp ghostty;
   QVERIFY(ghostty.initialize());
   ghostty_surface_config_s config = ghostty_surface_config_new();
@@ -226,7 +231,11 @@ void TerminalTest::showsFirstRowAtTop() {
     return color.green() > 150 && color.red() < 100 && color.blue() < 100;
   };
   constexpr int distance = 25;
-  QTRY_VERIFY(isGreen(distance) || isGreen(-distance));
+  // The first frame can take long without a graphics card.
+  constexpr std::chrono::seconds timeout(30);
+  QTRY_VERIFY2_WITH_TIMEOUT(
+      isGreen(distance) || isGreen(-distance),
+      qPrintable(qhostty::viewportText(terminal->surface())), timeout);
   QVERIFY(isGreen(distance));
   QVERIFY(!isGreen(-distance));
 }
