@@ -3,6 +3,7 @@
 #include "settings/ConfigSchema.h"
 #include "settings/editors/BasicEditors.h"
 #include "settings/editors/FontFamilyEditor.h"
+#include "settings/editors/FontStyleEditor.h"
 #include "settings/editors/KeybindEditor.h"
 #include "settings/editors/PaletteEditor.h"
 #include "settings/editors/ThemeEditor.h"
@@ -28,6 +29,12 @@ ValueEditor* createIntEditor(const ConfigOption& option, QWidget* parent) {
 ValueEditor* createValueEditor(const ConfigOption& option, QWidget* parent) {
   if (option.key.startsWith(QStringLiteral("font-family"))) {
     return new FontFamilyEditor(parent);
+  }
+  if (option.key.startsWith(QStringLiteral("font-style"))) {
+    return new FontStyleEditor(option.key == QStringLiteral("font-style")
+                                   ? FontStyleEditor::Disabling::NotAllowed
+                                   : FontStyleEditor::Disabling::Allowed,
+                               parent);
   }
   if (option.kind == OptionKind::Keybind) {
     return new KeybindEditor(parent);

@@ -35,11 +35,15 @@ class OptionEditor final : public QWidget {
 
   // Shows an error from validation, or clears it with an empty string.
   void setError(const QString& error);
+  // Shows a note about the effect of the option. A link in it emits
+  // noteActivated.
+  void setNote(const QString& note);
   [[nodiscard]] bool matches(const QString& text) const;
 
  signals:
   // The user changed or reset the value.
   void edited();
+  void noteActivated();
 
  private:
   void updateState();
@@ -50,6 +54,7 @@ class OptionEditor final : public QWidget {
   QLabel* m_name = nullptr;
   QLabel* m_docs = nullptr;
   QLabel* m_error = nullptr;
+  QLabel* m_note = nullptr;
   QToolButton* m_reset = nullptr;
 };
 

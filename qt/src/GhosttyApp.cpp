@@ -491,7 +491,9 @@ void GhosttyApp::showSettings() {
     return;
   }
   if (m_settings == nullptr) {
-    m_settings = new qhostty::SettingsWindow([this] { reloadConfig(); });
+    m_settings = new qhostty::SettingsWindow(
+        [this] { reloadConfig(); },
+        QString::fromUtf8(m_desktopConfig.fontFamily));
   }
   showWindow(m_settings);
 }

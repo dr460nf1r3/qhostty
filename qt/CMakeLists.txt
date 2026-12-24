@@ -218,6 +218,8 @@ qt_add_library(qhostty_frontend STATIC
   src/settings/editors/BasicEditors.h
   src/settings/editors/FontFamilyEditor.cpp
   src/settings/editors/FontFamilyEditor.h
+  src/settings/editors/FontStyleEditor.cpp
+  src/settings/editors/FontStyleEditor.h
   src/settings/editors/KeybindEditor.cpp
   src/settings/editors/KeybindEditor.h
   src/settings/editors/KeybindText.cpp
