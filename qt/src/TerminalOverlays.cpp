@@ -97,7 +97,9 @@ TerminalOverlays::TerminalOverlays(QWidget* terminal)
   m_dragHandle->hide();
 
   m_status->setObjectName(QStringLiteral("qhostty-status"));
-  m_status->setFrameShape(QFrame::StyledPanel);
+  m_status->setStyleSheet(QStringLiteral(
+      "#qhostty-status { background: rgba(32, 32, 32, 220); "
+      "color: white; border-radius: 6px; padding: 4px 10px; }"));
   m_status->setAlignment(Qt::AlignCenter);
   m_status->setWordWrap(true);
   m_status->hide();

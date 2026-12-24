@@ -1,5 +1,43 @@
 {
-  "hidden": ["macos-", "gtk-"],
+  "hidden": ["macos-", "gtk-", "auto-update", "auto-update-channel", "font-thicken", "font-thicken-strength", "window-position-x", "window-position-y", "window-step-resize", "window-vsync", "window-colorspace", "quick-terminal-animation-duration", "quick-terminal-space-behavior", "async-backend", "config-default-files", "link"],
+  "shown": ["gtk-wide-tabs", "gtk-tabs-location", "gtk-horizontal-tab-scroll", "gtk-quick-terminal-layer", "gtk-quick-terminal-namespace"],
+  "hiddenValues": {
+    "fullscreen": ["non-native", "non-native-visible-menu", "non-native-padded-notch"],
+    "quick-terminal-screen": ["macos-menu-bar"],
+    "window-decoration": ["client"]
+  },
+  "corrections": {
+    "app-notifications": [["This configuration only applies to GTK.", ""]],
+    "class": [
+      ["The default is `com.mitchellh.ghostty`.", "The default is `io.github.dr460nf1r3.qhostty`."],
+      ["This only affects GTK builds.", ""]
+    ],
+    "gtk-quick-terminal-layer": [["GTK Wayland only.", "Wayland only."]],
+    "gtk-quick-terminal-namespace": [["GTK Wayland only.", "Wayland only."]],
+    "gtk-tabs-location": [
+      ["the GTK tab bar", "the tab bar"],
+      ["Top, bottom, and hidden are supported. The default is top. When `hidden` is set, a tab button displaying the number of tabs will appear in the title bar. It has the ability to open a tab overview for displaying tabs. Alternatively, you can use the `toggle_tab_overview` action in a keybind if your window doesn't have a title bar, or you can switch tabs with keybinds.", "The default is top."]
+    ],
+    "gtk-wide-tabs": [
+      ["the Ghostty GTK tabs", "the tabs"],
+      ["Wide tabs are the new typical Gnome style where tabs fill their available space.", "Wide tabs fill the available space."],
+      ["they need, which is the old style.", "they need."]
+    ],
+    "language": [["GTK only.", ""]],
+    "undo-timeout": [["This configuration is only supported on macOS. Linux doesn't support undo operations at all so this configuration has no effect.", ""]],
+    "window-save-state": [
+      ["This is currently only supported on macOS. This has no effect on Linux.", ""],
+      ["will use the default system behavior. On macOS, this will only save state if the application is forcibly terminated or if it is configured systemwide via Settings.app.", "will save the state only when the desktop session ends."]
+    ],
+    "window-show-tab-bar": [["Currently only supported on Linux (GTK).", ""]],
+    "window-subtitle": [["This feature is only supported on GTK.", ""]],
+    "window-titlebar-background": [["Currently only supported in the GTK app runtime.", ""]],
+    "window-titlebar-foreground": [["Currently only supported in the GTK app runtime.", ""]],
+    "x11-instance-name": [
+      ["The default is `ghostty`.", "The default is `qhostty`."],
+      ["This only affects GTK builds.", ""]
+    ]
+  },
   "categories": [
     {"id": "font", "title": "Fonts", "icon": "preferences-desktop-font",
      "prefixes": ["font-", "adjust-", "alpha-blending", "grapheme-width-method", "freetype-load-flags"]},
@@ -8,7 +46,7 @@
     {"id": "cursor", "title": "Cursor", "icon": "input-mouse",
      "prefixes": ["cursor-"]},
     {"id": "window", "title": "Window", "icon": "window",
-     "prefixes": ["window-", "maximize", "fullscreen", "title", "class", "x11-instance-name", "initial-window", "resize-overlay", "drag-handle", "focus-follows-mouse", "split-", "tab-", "app-notifications", "scrollbar"]},
+     "prefixes": ["window-", "maximize", "fullscreen", "title", "class", "x11-instance-name", "initial-window", "resize-overlay", "drag-handle", "focus-follows-mouse", "split-", "tab-", "app-notifications", "scrollbar", "gtk-wide-tabs", "gtk-tabs-", "gtk-horizontal-tab-scroll"]},
     {"id": "input", "title": "Keyboard and Mouse", "icon": "input-keyboard",
      "prefixes": ["keybind", "mouse-", "click-", "right-click-action", "middle-click-action", "key-remap"]},
     {"id": "clipboard", "title": "Clipboard", "icon": "edit-paste",
@@ -18,8 +56,8 @@
     {"id": "notifications", "title": "Bell and Notifications", "icon": "preferences-desktop-notification",
      "prefixes": ["bell-", "desktop-notifications", "notify-on-command-finish", "progress-style"]},
     {"id": "quick-terminal", "title": "Quick Terminal", "icon": "view-split-top-bottom",
-     "prefixes": ["quick-terminal-"]},
+     "prefixes": ["quick-terminal-", "gtk-quick-terminal-"]},
     {"id": "linux", "title": "System", "icon": "preferences-system",
-     "prefixes": ["linux-cgroup", "async-backend", "auto-update", "config-", "language"]}
+     "prefixes": ["linux-cgroup", "config-", "language"]}
   ]
 }
