@@ -230,7 +230,9 @@ void TerminalTest::showsFirstRowAtTop() {
         frame.pixelColor(frame.width() / 2, y < 0 ? frame.height() + y : y);
     return color.green() > 150 && color.red() < 100 && color.blue() < 100;
   };
-  constexpr int distance = 25;
+  // Inside the first row. If the text arrives before the first resize, the
+  // reflow leaves the second row only partly green.
+  constexpr int distance = 10;
   // The first frame can take long without a graphics card.
   constexpr std::chrono::seconds timeout(30);
   QTRY_VERIFY2_WITH_TIMEOUT(
