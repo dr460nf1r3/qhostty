@@ -999,7 +999,6 @@ void GhosttyApp::applyWindowTheme() {
   if (isEmbedded()) {
     return;
   }
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
   // As in GTK Ghostty, only light and dark force a color scheme. The
   // other values follow the desktop.
   Qt::ColorScheme scheme = Qt::ColorScheme::Unknown;
@@ -1023,8 +1022,11 @@ void GhosttyApp::applyWindowTheme() {
       break;
     }
   }
-  QGuiApplication::styleHints()->setColorScheme(scheme);
-#endif
+  if (qhostty::setApplicationColorScheme(scheme)) {
+    // After the update of the configuration that can be in progress.
+    QMetaObject::invokeMethod(
+        this, [this] { syncColorScheme(); }, Qt::QueuedConnection);
+  }
 }
 
 void GhosttyApp::syncColorScheme() {
@@ -1032,15 +1034,17 @@ void GhosttyApp::syncColorScheme() {
     return;
   }
 
-  Qt::ColorScheme scheme = QGuiApplication::styleHints()->colorScheme();
-  if (scheme == Qt::ColorScheme::Unknown) {
-    const QColor window = QGuiApplication::palette().color(QPalette::Window);
-    scheme = window.lightness() < 128 ? Qt::ColorScheme::Dark
-                                      : Qt::ColorScheme::Light;
+  const ghostty_color_scheme_e scheme =
+      qhostty::applicationColorScheme() == Qt::ColorScheme::Dark
+          ? GHOSTTY_COLOR_SCHEME_DARK
+          : GHOSTTY_COLOR_SCHEME_LIGHT;
+  // Only new surfaces take the scheme from the app.
+  ghostty_app_set_color_scheme(m_app, scheme);
+  for (const TerminalWidget* widget : std::as_const(m_surfaces)) {
+    if (widget->surface() != nullptr) {
+      ghostty_surface_set_color_scheme(widget->surface(), scheme);
+    }
   }
-  ghostty_app_set_color_scheme(m_app, scheme == Qt::ColorScheme::Dark
-                                          ? GHOSTTY_COLOR_SCHEME_DARK
-                                          : GHOSTTY_COLOR_SCHEME_LIGHT);
 }
 
 TerminalWidget* GhosttyApp::widgetForTarget(ghostty_target_s target) {
