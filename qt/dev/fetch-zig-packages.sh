@@ -13,7 +13,7 @@ work=$(mktemp -d)
 export work
 trap 'rm -rf "${work:?}"' EXIT
 
-grep . "$repo/deps/packages.txt" | awk '{ print NR, $0 }' > "$work/list"
+grep . "$repo/build.zig.zon.txt" | awk '{ print NR, $0 }' > "$work/list"
 # shellcheck disable=SC2016
 xargs -P 8 -L 1 sh -c '
   mkdir "$work/$1"
@@ -23,7 +23,7 @@ xargs -P 8 -L 1 sh -c '
 while read -r number url; do
   echo "s|$url|file://$work/$number/${url##*/}|"
 done < "$work/list" > "$work/local.sed"
-sed -f "$work/local.sed" "$repo/deps/packages.txt" > "$work/packages.txt"
-sed -f "$work/local.sed" "$repo/deps/packages.json" > "$work/packages.json"
+sed -f "$work/local.sed" "$repo/build.zig.zon.txt" > "$work/packages.txt"
+sed -f "$work/local.sed" "$repo/build.zig.zon.json" > "$work/packages.json"
 ZIG_ZON_JSON=$work/packages.json \
   "$repo/nix/build-support/fetch-zig-cache.sh" "$work/packages.txt"
