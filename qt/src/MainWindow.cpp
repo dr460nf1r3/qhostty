@@ -268,10 +268,11 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
       }
       return selectTab(static_cast<int>(action.action.goto_tab));
     case GHOSTTY_ACTION_TOGGLE_MAXIMIZE:
-      isMaximized() ? showNormal() : showMaximized();
+      setWindowState(windowState() ^ Qt::WindowMaximized);
       return true;
     case GHOSTTY_ACTION_TOGGLE_FULLSCREEN:
-      isFullScreen() ? showNormal() : showFullScreen();
+      // Keeps the maximized state.
+      setWindowState(windowState() ^ Qt::WindowFullScreen);
       return true;
     case GHOSTTY_ACTION_TOGGLE_COMMAND_PALETTE:
       toggleCommandPalette(source);
@@ -515,6 +516,11 @@ void MainWindow::closeTabs(ghostty_action_close_tab_mode_e mode,
             : !other) {
       closing.prepend(tab);
     }
+  }
+  if (closing.size() == 1) {
+    // Has the question for one tab.
+    closeTab(m_stack->indexOf(closing.constFirst()));
+    return;
   }
   const bool running = std::any_of(
       closing.cbegin(), closing.cend(),
