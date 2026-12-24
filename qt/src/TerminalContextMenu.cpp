@@ -27,7 +27,8 @@ TerminalContextMenu::TerminalContextMenu(GhosttyApp* app,
     : QMenu(terminal), m_app(app), m_terminal(terminal) {
   setObjectName(QStringLiteral("qhostty-context-menu"));
 
-  addBindingAction(this, tr("Copy"), QStringLiteral("copy_to_clipboard"));
+  m_copyAction =
+      addBindingAction(this, tr("Copy"), QStringLiteral("copy_to_clipboard"));
   addBindingAction(this, tr("Paste"), QStringLiteral("paste_from_clipboard"));
   addMonitorActions(monitor);
   addSeparator();
@@ -256,6 +257,9 @@ void TerminalContextMenu::updateActions() {
     m_undoAction->setVisible(m_app->closedItems()->canUndo());
     m_redoAction->setVisible(m_app->closedItems()->canRedo());
   }
+  m_copyAction->setEnabled(
+      m_terminal->surface() != nullptr &&
+      ghostty_surface_has_selection(m_terminal->surface()));
   delete m_webShortcutsMenu;
   const QString selection = qhostty::selectionText(m_terminal->surface());
   m_webShortcutsMenu =
