@@ -9,8 +9,7 @@ class KJob;
 class QLabel;
 class QPixmap;
 
-// A small preview of an image file next to the pointer. Builds without KIO
-// show nothing.
+// A small preview of an image file next to the pointer.
 class ImagePreview final : public QObject {
   Q_OBJECT
 
@@ -22,8 +21,10 @@ class ImagePreview final : public QObject {
   // Hides the preview if the path is not an image.
   void show(const QString& path, const QPoint& globalPosition);
   void hide();
+  [[nodiscard]] bool isVisible() const;
 
  private:
+  void readImage();
   void showPixmap(const QPixmap& pixmap);
 
   QLabel* m_popup;

@@ -62,6 +62,7 @@ class DesktopTest final : public QObject {
   void opensEditorsAtLine();
   void prefersUserFont();
   void usesKdeShortcuts();
+  void findsLinkedFiles();
   void previewsClipboardText();
   void sumsLauncherProgress();
   void listsPlaces();
@@ -214,6 +215,61 @@ void DesktopTest::findsLocalPaths() {
   QCOMPARE(location(QStringLiteral("(src/a.cpp:7)")),
            (FileLocation{source, 7}));
   QCOMPARE(location(QStringLiteral("src/a.cpp")), (FileLocation{source}));
+}
+
+void DesktopTest::findsLinkedFiles() {
+  QTemporaryDir directory;
+  const QString root = QFileInfo(directory.path()).canonicalFilePath();
+  QVERIFY(QDir(root).mkpath(QStringLiteral("shots")));
+  const QStringList names{
+      QStringLiteral("a.png"), QStringLiteral("a 2026-12-24 at 10.00.png"),
+      QStringLiteral("b (1).png"), QStringLiteral("c#d.png")};
+  const auto path = [&root](const QString& name) {
+    return root + QStringLiteral("/shots/") + name;
+  };
+  for (const QString& name : names) {
+    QFile file(path(name));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+  }
+  const auto linked = [&path](const QString& link, const QString& text,
+                              const QString& marker) {
+    return qhostty::linkedFile(link, text, text.indexOf(marker),
+                               path(QStringLiteral(".")))
+        .path;
+  };
+
+  // The names of ls -l, without a link.
+  for (const QString& name : names) {
+    const QString line = QStringLiteral("-rw-r--r-- 1 me me 9 Dec 24 ") + name;
+    QCOMPARE(linked({}, line, name.last(5)), path(name));
+    QCOMPARE(linked({}, path(name), name.last(5)), path(name));
+  }
+  // The output of Claude Code.
+  for (const QString& name : names) {
+    const QString line = QStringLiteral("● Read(%1)").arg(path(name));
+    QCOMPARE(linked({}, line, QStringLiteral("shots")), path(name));
+  }
+  // The link ends at the space, and names another file or folder.
+  const QString spaced = path(names[1]);
+  QCOMPARE(linked(path({}), spaced, QStringLiteral("shots")), spaced);
+  QCOMPARE(linked(path({}), QStringLiteral("cd ") + path({}),
+                  QStringLiteral("shots")),
+           root + QStringLiteral("/shots"));
+
+  // ls --hyperlink.
+  QUrl url = QUrl::fromLocalFile(spaced);
+  const QString text = QStringLiteral("a.png");
+  QCOMPARE(linked(url.toString(QUrl::FullyEncoded), text, text), spaced);
+  url.setHost(QSysInfo::machineHostName());
+  QCOMPARE(linked(url.toString(QUrl::FullyEncoded), text, text), spaced);
+  url.setHost(QStringLiteral("other.invalid"));
+  QVERIFY(qhostty::localFile(url.toString(QUrl::FullyEncoded), root)
+              .path.isEmpty());
+
+  // The message of a compiler is not a part of the file.
+  QVERIFY(
+      linked({}, QStringLiteral("a.png:1:2: error"), QStringLiteral("error"))
+          .isEmpty());
 }
 
 void DesktopTest::opensEditorsAtLine() {
