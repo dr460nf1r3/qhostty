@@ -84,6 +84,32 @@ The CI also builds the Arch and Nix packages and starts the Nix package in a vir
 nix build -L .#qhostty-plasma-test
 ```
 
+### Test scripts
+
+`qt/dev/run-tests.sh` runs all test suites of `build/qt` at the same time. The suites that need OpenGL run a second time under Xvfb. There is no window manager in Xvfb, so `keepsTabAsTerminalInput` fails there.
+
+`qt/dev/kde-container.sh` creates a Debian system in `/opt/qhostty-dev/kde` and runs Qhostty in a KWin Wayland session in it. No screen is needed. The script has to be run as root and needs debootstrap and about 4 GB of disk space:
+
+```sh
+qt/dev/kde-container.sh create
+qt/dev/kde-container.sh build
+qt/dev/kde-container.sh run scale 1.5
+qt/dev/kde-container.sh run input-method kwin pinyin nihao
+qt/dev/kde-container.sh run yakuake 0.7
+```
+
+The `build` command uses libghostty from `build/qt`, so build Qhostty there first. It builds with the KDE libraries of Debian, which are older than those of Arch Linux. The `yakuake` session checks its results and fails if one is wrong. The other sessions only print what reached the terminal. All of them write screenshots to `/opt/qhostty-dev/kde/qhostty/out`, which have to be checked by hand. OpenGL is rendered in software, so problems of a graphics driver do not show up.
+
+If Zig cannot download its packages behind an HTTP proxy, fetch them with `qt/dev/fetch-zig-packages.sh` and pass the directory to CMake:
+
+```sh
+ZIG_GLOBAL_CACHE_DIR=/opt/qhostty-dev/zig-packages qt/dev/fetch-zig-packages.sh
+cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
+  -DQHOSTTY_ZIG_SYSTEM_DIR=/opt/qhostty-dev/zig-packages/p
+```
+
+The packages have to be fetched again when `build.zig.zon.txt` changes. With `QHOSTTY_ZIG_SYSTEM_DIR`, Ghostty uses the Oniguruma library of the system, so its development files need to be installed as well (`libonig-dev` on Debian and Ubuntu).
+
 ## Releases
 
 `main` is rebased onto the development branch of Ghostty every day and force-pushed. Releases are made from another branch, which contains the Qhostty commits on top of a stable Ghostty release. For Ghostty 1.4.0, this is `release/1.4.0`. New features are committed to `main` first and then cherry-picked to the release branch.

@@ -68,6 +68,7 @@ The following commands control an instance that is already running:
 | --- | --- |
 | `qhostty +new-window` | Open a window |
 | `qhostty +new-tab` | Open a tab |
+| `qhostty +new-split` | Split the terminal that runs the command. See `qhostty +new-split --help` |
 | `qhostty +toggle-quick-terminal` | Show or hide the quick terminal |
 
 The default keybinds are those of Ghostty, with the following exceptions, which follow Konsole or avoid the shortcuts of Plasma:
@@ -100,7 +101,7 @@ undo-timeout = 30s
 keybind = ctrl+shift+z=performable:undo
 ```
 
-A new tab can be opened from a preset, a saved layout, a host in `~/.ssh/config` or a folder from the Places panel of Dolphin. Tabs can have a color, which you set by hand or with rules for the SSH host, the folder or the root user.
+A new tab can be opened from a preset, a saved layout, a host in `~/.ssh/config` or a folder from the Places panel of Dolphin. A preset can have a shortcut, which is set in _Edit Presets…_ and has priority over the keybinds of Ghostty. Tabs can have a color, which you set by hand or with rules for the SSH host, the folder or the root user.
 
 The _Type In_ menu sends the keyboard input to all splits of a tab or to all tabs of a window.
 
