@@ -9,7 +9,9 @@
 class QFocusEvent;
 class QInputMethodEvent;
 class QKeyEvent;
+class QKeySequence;
 class QMouseEvent;
+class QShortcut;
 class QWheelEvent;
 class TerminalWidget;
 
@@ -57,7 +59,10 @@ class InspectorWindow final : public QDialog {
   explicit InspectorWindow(TerminalWidget* terminal, QWidget* parent = nullptr);
 
   void requestRender();
+  // The key that opens the window also closes it.
+  void setToggleShortcut(const QKeySequence& shortcut);
 
  private:
   InspectorView* m_view;
+  QShortcut* m_toggleShortcut;
 };
