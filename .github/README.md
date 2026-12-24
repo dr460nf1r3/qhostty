@@ -70,6 +70,19 @@ The following commands control an instance that is already running:
 | `qhostty +new-tab` | Open a tab |
 | `qhostty +toggle-quick-terminal` | Show or hide the quick terminal |
 
+The default keybinds are those of Ghostty, with the following exceptions, which follow Konsole or avoid the shortcuts of Plasma:
+
+| Shortcut | Action |
+| --- | --- |
+| F11 | Toggle fullscreen |
+| Ctrl+Shift+, | Open the settings |
+| Ctrl+Alt+Shift+, | Reload the configuration |
+| Ctrl+( and Ctrl+) | Split to the right or down |
+| Ctrl+Alt+Shift+arrow keys | Resize the split |
+| F3 and Shift+F3 | Go to the next or previous search result |
+
+Ctrl+Enter is sent to the program in the terminal. To toggle fullscreen with it as in Ghostty, add `keybind = ctrl+enter=toggle_fullscreen` to the configuration. `qhostty +list-keybinds` prints all keybinds.
+
 For a shortcut that works while another application has the focus, add the `global:` prefix to a keybind in the Ghostty configuration. Plasma may ask you to approve the shortcut.
 
 ## Features
