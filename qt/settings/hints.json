@@ -19,9 +19,9 @@
       ["Top, bottom, and hidden are supported. The default is top. When `hidden` is set, a tab button displaying the number of tabs will appear in the title bar. It has the ability to open a tab overview for displaying tabs. Alternatively, you can use the `toggle_tab_overview` action in a keybind if your window doesn't have a title bar, or you can switch tabs with keybinds.", "The default is top."]
     ],
     "gtk-wide-tabs": [
-      ["the Ghostty GTK tabs", "the tabs"],
+      ["If `true` (default), then the Ghostty GTK tabs", "If `true`, then the tabs"],
       ["Wide tabs are the new typical Gnome style where tabs fill their available space.", "Wide tabs fill the available space."],
-      ["they need, which is the old style.", "they need."]
+      ["they need, which is the old style.", "they need. This is the default."]
     ],
     "language": [["GTK only.", ""]],
     "undo-timeout": [["This configuration is only supported on macOS. Linux doesn't support undo operations at all so this configuration has no effect.", ""]],

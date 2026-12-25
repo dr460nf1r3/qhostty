@@ -3890,7 +3890,8 @@ else
 /// are the new typical Gnome style where tabs fill their available space.
 /// If you set this to `false` then tabs will only take up space they need,
 /// which is the old style.
-@"gtk-wide-tabs": bool = true,
+// Qhostty: narrow tabs, as in Konsole.
+@"gtk-wide-tabs": bool = build_config.artifact != .lib or builtin.target.os.tag.isDarwin(),
 
 /// If `true` (default), then two-finger horizontal scrolling on a touchpad
 /// will switch between tabs. Scrolling left goes to the next tab and
