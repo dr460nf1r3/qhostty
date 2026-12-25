@@ -28,9 +28,11 @@ packages=(
   qt6-tools-dev zlib1g-dev
   # Session
   breeze dbus dbus-x11 dolphin fcitx5 fcitx5-chinese-addons
-  fcitx5-frontend-qt6 fcitx5-mozc fonts-dejavu-core fonts-noto-cjk ibus
+  fcitx5-frontend-qt6 fcitx5-mozc fonts-dejavu-core fonts-noto-cjk
+  fonts-noto-core ibus
   ibus-libpinyin imagemagick kio-extras kwin-wayland libegl-mesa0 libgl1-mesa-dri
-  libkscreen-bin plasma-integration python3 python3-dbus qt6-wayland xauth
+  libkscreen-bin plasma-integration python3 python3-dbus qt6-svg-plugins
+  qt6-wayland xauth
   xdotool xvfb yakuake
 )
 
