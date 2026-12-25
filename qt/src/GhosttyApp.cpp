@@ -26,6 +26,7 @@
 #include "TabTitleDialog.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
+#include "UpdateCheck.h"
 #include "settings/ConfigStore.h"
 #include "settings/SettingsWindow.h"
 
@@ -967,8 +968,8 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
       }
       return true;
     case GHOSTTY_ACTION_CHECK_FOR_UPDATES:
-      qWarning() << "Built-in update checks are unavailable on Linux";
-      return false;
+      checkForUpdates(QApplication::activeWindow());
+      return true;
     case GHOSTTY_ACTION_SECURE_INPUT:
       // Ghostty also sends this when a program asks for a password. X11 has no
       // protection: other programs can read the keys in spite of a grab.
@@ -1020,6 +1021,14 @@ bool GhosttyApp::confirmClose(QWidget* parent,
 
 void GhosttyApp::showAbout(QWidget* parent) {
   auto* dialog = new AboutDialog(parent);
+  connect(dialog, &AboutDialog::updateCheckRequested, this,
+          [this, dialog] { checkForUpdates(dialog); });
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->open();
+}
+
+void GhosttyApp::checkForUpdates(QWidget* parent) {
+  auto* dialog = new qhostty::UpdateCheck(AboutDialog::version(), parent);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->open();
 }

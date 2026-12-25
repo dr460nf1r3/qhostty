@@ -61,6 +61,7 @@ class GhosttyApp final : public QObject {
                                   const QString& text,
                                   const QStringList& programs);
   void showAbout(QWidget* parent);
+  void checkForUpdates(QWidget* parent);
 
   [[nodiscard]] ghostty_app_t handle() const { return m_app; }
   [[nodiscard]] ghostty_config_t config() const { return m_config.handle(); }
