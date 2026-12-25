@@ -2,6 +2,7 @@
 #include "CloseQuestion.h"
 #include "ClosedItems.h"
 #include "CommandPalette.h"
+#include "ConfigReader.h"
 #include "GhosttyApp.h"
 #include "MainWindow.h"
 #include "ShortcutTranslation.h"
@@ -21,6 +22,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPointer>
@@ -33,12 +35,15 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
+#include <QWindow>
 #include <QtTest>
 
 #include <algorithm>
 #include <cmath>
 #include <csignal>
 #include <optional>
+#include <tuple>
+#include <utility>
 
 class WindowActionsTest final : public QObject {
   Q_OBJECT

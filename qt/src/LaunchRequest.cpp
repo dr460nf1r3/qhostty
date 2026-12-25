@@ -66,6 +66,7 @@ LaunchRequest LaunchRequest::parse(const QStringList& arguments,
                                    const QString& senderDirectory) {
   LaunchRequest result;
   result.workingDirectory = QDir(senderDirectory).absolutePath();
+  result.options.directory = result.workingDirectory;
   QStringList commandArguments;
 
   qsizetype first = 1;
@@ -143,11 +144,18 @@ LaunchRequest LaunchRequest::parse(const QStringList& arguments,
                !value.isEmpty()) {
       result.command = value;
     } else if (const QString value =
+                   takeValue(QStringLiteral("--initial-command"));
+               !value.isEmpty()) {
+      // Ghostty runs it only in the first terminal of the process.
+      result.command = value;
+    } else if (const QString value =
                    takeValue(QStringLiteral("--initial-input"));
                !value.isEmpty()) {
       result.initialInput = value;
     } else if (argument == QStringLiteral("--wait-after-command")) {
       result.waitAfterCommand = true;
+    } else if (argument.startsWith(QStringLiteral("--"))) {
+      result.options.options.append(argument);
     }
   }
 

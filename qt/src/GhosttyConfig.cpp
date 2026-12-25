@@ -1,7 +1,11 @@
 #include "GhosttyConfig.h"
 
 #include <QDebug>
+#include <QDir>
 #include <QTemporaryFile>
+
+#include <algorithm>
+#include <vector>
 
 namespace {
 
@@ -19,22 +23,59 @@ void loadText(ghostty_config_t config, const QByteArray& text) {
   ghostty_config_load_file(config, file.fileName().toUtf8().constData());
 }
 
+bool hasOption(const QStringList& options, const QString& name) {
+  return std::any_of(
+      options.cbegin(), options.cend(),
+      [prefix = QStringLiteral("--") + name + u'='](const QString& option) {
+        return option.startsWith(prefix);
+      });
+}
+
+void loadOptions(ghostty_config_t config,
+                 const QStringList& options,
+                 const QString& directory) {
+  QList<QByteArray> texts;
+  std::vector<const char*> pointers;
+  texts.reserve(options.size());
+  pointers.reserve(static_cast<size_t>(options.size()));
+  for (const QString& option : options) {
+    pointers.push_back(texts.emplace_back(option.toUtf8()).constData());
+  }
+  const QByteArray path =
+      QDir(directory).absoluteFilePath(QStringLiteral("options")).toUtf8();
+  ghostty_config_load_options(config, path.constData(), pointers.data(),
+                              pointers.size());
+}
+
 }  // namespace
 
-GhosttyConfig GhosttyConfig::load(const qhostty::DesktopConfig& desktop) {
+GhosttyConfig GhosttyConfig::load(const qhostty::DesktopConfig& desktop,
+                                  const QStringList& options,
+                                  const QString& directory) {
   GhosttyConfig config(ghostty_config_new());
   if (!config) {
     return config;
   }
   loadText(config.handle(), desktop.defaults);
-  ghostty_config_load_default_files(config.handle());
+  if (!options.contains(QStringLiteral("--config-default-files=false"))) {
+    ghostty_config_load_default_files(config.handle());
+  }
   ghostty_config_load_cli_args(config.handle());
   ghostty_config_load_recursive_files(config.handle());
   if (!desktop.fontFamily.isEmpty() &&
       !ghostty_config_has_font_family(config.handle())) {
     loadText(config.handle(), "font-family = \"" + desktop.fontFamily + "\"\n");
   }
-  loadText(config.handle(), desktop.overrides);
+  // A theme in the options replaces the colors of the desktop.
+  if (!hasOption(options, QStringLiteral("theme"))) {
+    loadText(config.handle(), desktop.overrides);
+  }
+  if (!options.isEmpty()) {
+    loadOptions(config.handle(), options, directory);
+    if (hasOption(options, QStringLiteral("config-file"))) {
+      ghostty_config_load_recursive_files(config.handle());
+    }
+  }
   ghostty_config_finalize(config.handle());
   return config;
 }

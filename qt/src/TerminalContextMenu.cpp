@@ -330,8 +330,8 @@ void TerminalContextMenu::updateShortcuts() {
     // Only the text: a shortcut of the action would conflict with the keybind
     // of Ghostty.
     QString text = action->text().section(u'\t', 0, 0);
-    const QKeySequence shortcut =
-        qhostty::shortcutForAction(m_app->config(), action->data().toString());
+    const QKeySequence shortcut = qhostty::shortcutForAction(
+        m_terminal->config(), action->data().toString());
     if (!shortcut.isEmpty()) {
       text += u'\t' + shortcut.toString(QKeySequence::NativeText);
     }

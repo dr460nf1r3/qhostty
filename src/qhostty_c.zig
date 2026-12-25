@@ -7,6 +7,7 @@ const builtin = @import("builtin");
 const build_config = @import("build_config.zig");
 const apprt = @import("apprt.zig");
 const global = @import("global.zig");
+const cli = @import("cli.zig");
 const input = @import("input.zig");
 const renderer = @import("renderer.zig");
 const terminal = @import("terminal/main.zig");
@@ -139,6 +140,49 @@ export fn ghostty_config_has_font_family(self: *const Config) bool {
     return self.@"font-family".count() > 0;
 }
 
+/// Load options as Ghostty does from its command line. The path has a file
+/// name after the folder that relative paths start from. The file itself does
+/// not have to exist.
+export fn ghostty_config_load_options(
+    self: *Config,
+    path: [*:0]const u8,
+    options: [*]const [*:0]const u8,
+    len: usize,
+) void {
+    loadOptions(self, std.mem.span(path), options[0..len]) catch |err| {
+        log.err("error loading options err={}", .{err});
+    };
+}
+
+fn loadOptions(
+    self: *Config,
+    path: []const u8,
+    options: []const [*:0]const u8,
+) !void {
+    const alloc = global.alloc();
+    const slices = try alloc.alloc([]const u8, options.len);
+    defer alloc.free(slices);
+    for (slices, options) |*slice, option| slice.* = std.mem.span(option);
+
+    // As in Config.loadCliArgs: fonts replace the ones of the files.
+    const fields = &[_][]const u8{
+        "font-family",
+        "font-family-bold",
+        "font-family-italic",
+        "font-family-bold-italic",
+    };
+    inline for (fields) |field| @field(self, field).overwrite_next = true;
+    defer {
+        inline for (fields) |field| @field(self, field).overwrite_next = false;
+    }
+
+    var iter = cli.args.sliceIterator(slices);
+    try self.loadIter(alloc, &iter);
+    // An empty file: only its folder matters.
+    var reader: std.Io.Reader = .fixed("");
+    try self.loadReader(alloc, &reader, path);
+}
+
 /// Whether the user chose a working directory. The default depends on how the
 /// app starts, so the final value does not tell.
 export fn ghostty_config_has_working_directory(self: *const Config) bool {
@@ -153,6 +197,13 @@ export fn ghostty_config_has_working_directory(self: *const Config) bool {
 const Embedded = struct {
     const App = apprt.embedded.App;
     const Surface = apprt.embedded.Surface;
+
+    /// Swaps the configuration that new surfaces of the app get with another
+    /// one. The host calls this before and after it creates a surface with a
+    /// configuration of its own.
+    export fn ghostty_app_swap_config(app: *App, config: *Config) void {
+        std.mem.swap(Config, &app.config, config);
+    }
 
     /// Set the callback that moves the child process of each surface into
     /// a transient systemd scope. See embedded_cgroup.zig.
