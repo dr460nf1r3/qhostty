@@ -1,5 +1,6 @@
 #include "ConfigErrorDialog.h"
 
+#include <QIcon>
 #include <QPushButton>
 
 ConfigErrorDialog::ConfigErrorDialog(QWidget* parent)
@@ -12,8 +13,11 @@ ConfigErrorDialog::ConfigErrorDialog(QWidget* parent)
   setAttribute(Qt::WA_DeleteOnClose, true);
   setWindowModality(Qt::NonModal);
   addButton(tr("Ignore"), QMessageBox::RejectRole);
-  connect(addButton(tr("Reload Configuration"), QMessageBox::AcceptRole),
-          &QPushButton::clicked, this, &ConfigErrorDialog::reloadRequested);
+  QPushButton* reload =
+      addButton(tr("Reload Configuration"), QMessageBox::AcceptRole);
+  reload->setIcon(QIcon::fromTheme(QStringLiteral("view-refresh")));
+  connect(reload, &QPushButton::clicked, this,
+          &ConfigErrorDialog::reloadRequested);
 }
 
 void ConfigErrorDialog::setMessages(const QStringList& messages) {

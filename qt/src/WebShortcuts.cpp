@@ -62,6 +62,8 @@ QMenu* addWebShortcuts(QMenu* menu, QAction* before, const QString& text) {
       QCoreApplication::translate("WebShortcuts", "Search for '%1' with")
           .arg(shown),
       menu);
+  submenu->setIcon(
+      QIcon::fromTheme(QStringLiteral("preferences-web-browser-shortcuts")));
   for (const QString& provider : providers) {
     QAction* action = submenu->addAction(
         QIcon::fromTheme(filter.iconNameForPreferredSearchProvider(provider)),

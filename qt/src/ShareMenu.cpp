@@ -52,7 +52,10 @@ QJsonObject fileData(const QString& path, const QString& mimeType) {
 
 }  // namespace
 
-QMenu* addShareMenu(QMenu* menu, const QString& path, const QString& text) {
+QMenu* addShareMenu(QMenu* menu,
+                    QAction* before,
+                    const QString& path,
+                    const QString& text) {
   const bool isFile = QFileInfo(path).isFile();
   const QString content = text.trimmed();
   if (!isFile && (!path.isEmpty() || content.isEmpty())) {
@@ -61,7 +64,8 @@ QMenu* addShareMenu(QMenu* menu, const QString& path, const QString& text) {
   auto* share = new Purpose::Menu(menu);
   share->setObjectName(QStringLiteral("qhostty-share-menu"));
   share->setTitle(QCoreApplication::translate("ShareMenu", "Share"));
-  menu->addMenu(share);
+  share->setIcon(QIcon::fromTheme(QStringLiteral("document-share")));
+  menu->insertMenu(before, share);
 
   // Only when the user opens the menu, because this loads the plugins.
   QObject::connect(share, &QMenu::aboutToShow, share, [=] {
@@ -78,9 +82,9 @@ QMenu* addShareMenu(QMenu* menu, const QString& path, const QString& text) {
       if (file.isEmpty()) {
         return;
       }
-      model->setInputData(fileData(
-          file, isFile ? QMimeDatabase().mimeTypeForFile(file).name()
-                       : QStringLiteral("text/plain")));
+      model->setInputData(
+          fileData(file, isFile ? QMimeDatabase().mimeTypeForFile(file).name()
+                                : QStringLiteral("text/plain")));
       model->setPluginType(QStringLiteral("Export"));
     }
     share->reload();
@@ -88,7 +92,7 @@ QMenu* addShareMenu(QMenu* menu, const QString& path, const QString& text) {
   return share;
 }
 #else
-QMenu* addShareMenu(QMenu*, const QString&, const QString&) {
+QMenu* addShareMenu(QMenu*, QAction*, const QString&, const QString&) {
   return nullptr;
 }
 #endif

@@ -10,6 +10,7 @@
 #include <QFileDialog>
 #include <QFontDatabase>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QMenu>
 #include <QPrintDialog>
 #include <QPrinter>
@@ -122,13 +123,14 @@ void copyLastOutput(TerminalWidget* terminal) {
 void addOutputMenu(QMenu* menu, QWidget* owner) {
   QMenu* output =
       menu->addMenu(label(QT_TRANSLATE_NOOP("OutputMenu", "Output")));
+  output->setIcon(QIcon::fromTheme(QStringLiteral("text-x-generic")));
   output->setObjectName(QStringLiteral("qhostty-output-menu"));
   const auto add = [output, owner](
-                       const char* text,
+                       const QString& icon, const char* text,
                        const std::function<void(TerminalWidget*)>& run) {
     QObject::connect(
-        output->addAction(label(text)), &QAction::triggered, owner,
-        [owner, run] {
+        output->addAction(QIcon::fromTheme(icon), label(text)),
+        &QAction::triggered, owner, [owner, run] {
           TerminalWidget* terminal = terminalOf(owner);
           if (terminal != nullptr && terminal->surface() != nullptr) {
             run(terminal);
@@ -140,15 +142,20 @@ void addOutputMenu(QMenu* menu, QWidget* owner) {
       terminal->runBindingAction(QString::fromLatin1(action));
     };
   };
-  add(QT_TRANSLATE_NOOP("OutputMenu", "Previous Command"),
+  add(QStringLiteral("go-up"),
+      QT_TRANSLATE_NOOP("OutputMenu", "Previous Command"),
       runAction("jump_to_prompt:-1"));
-  add(QT_TRANSLATE_NOOP("OutputMenu", "Next Command"),
+  add(QStringLiteral("go-down"),
+      QT_TRANSLATE_NOOP("OutputMenu", "Next Command"),
       runAction("jump_to_prompt:1"));
-  add(QT_TRANSLATE_NOOP("OutputMenu", "Copy Output of Last Command"),
+  add(QStringLiteral("edit-copy"),
+      QT_TRANSLATE_NOOP("OutputMenu", "Copy Output of Last Command"),
       copyLastOutput);
   output->addSeparator();
-  add(QT_TRANSLATE_NOOP("OutputMenu", "Save Output…"), saveOutput);
-  add(QT_TRANSLATE_NOOP("OutputMenu", "Print…"), printOutput);
+  add(QStringLiteral("document-save-as"),
+      QT_TRANSLATE_NOOP("OutputMenu", "Save Output…"), saveOutput);
+  add(QStringLiteral("document-print"),
+      QT_TRANSLATE_NOOP("OutputMenu", "Print…"), printOutput);
 }
 
 }  // namespace qhostty

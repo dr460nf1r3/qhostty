@@ -5,6 +5,7 @@
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -27,9 +28,15 @@ TabColorRulesDialog::TabColorRulesDialog(const QList<TabColorRule>& rules,
                                          QWidget* parent)
     : QDialog(parent),
       m_table(new QTableWidget(0, ColumnCount, this)),
-      m_remove(new QPushButton(tr("Remove"), this)),
-      m_up(new QPushButton(tr("Up"), this)),
-      m_down(new QPushButton(tr("Down"), this)) {
+      m_remove(new QPushButton(QIcon::fromTheme(QStringLiteral("list-remove")),
+                               tr("Remove"),
+                               this)),
+      m_up(new QPushButton(QIcon::fromTheme(QStringLiteral("go-up")),
+                           tr("Up"),
+                           this)),
+      m_down(new QPushButton(QIcon::fromTheme(QStringLiteral("go-down")),
+                             tr("Down"),
+                             this)) {
   setWindowTitle(tr("Tab Color Rules"));
   resize(620, 360);
   m_table->setObjectName(QStringLiteral("qhostty-tab-color-rules"));
@@ -45,7 +52,8 @@ TabColorRulesDialog::TabColorRulesDialog(const QList<TabColorRule>& rules,
          "color from the tab menu comes first."),
       this);
   help->setWordWrap(true);
-  auto* add = new QPushButton(tr("Add"), this);
+  auto* add = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")),
+                              tr("Add"), this);
   add->setObjectName(QStringLiteral("qhostty-tab-color-rule-add"));
   auto* row = new QHBoxLayout();
   for (QPushButton* button : {add, m_remove, m_up, m_down}) {

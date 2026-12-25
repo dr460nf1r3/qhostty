@@ -18,26 +18,23 @@
 namespace qhostty {
 
 #if defined(QHOSTTY_HAS_KIO)
-QObject* addOpenWith(QMenu* menu, const QString& path) {
+QObject* addOpenWith(QMenu* menu, QAction* before, const QString& path) {
   if (path.isEmpty()) {
     return nullptr;
   }
-  const QList<QAction*> before = menu->actions();
+  const QList<QAction*> present = menu->actions();
   auto* actions = new KFileItemActions(menu);
   actions->setParentWidget(menu->parentWidget());
   actions->setItemListProperties(KFileItemListProperties(
       KFileItemList{KFileItem(QUrl::fromLocalFile(path))}));
-  QAction* separator = menu->addSeparator();
-  actions->insertOpenWithActionsTo(nullptr, menu, {});
+  actions->insertOpenWithActionsTo(before, menu, {});
 
   // KIO makes the menu the parent of the actions.
   for (QAction* action : menu->actions()) {
-    if (before.contains(action)) {
+    if (present.contains(action)) {
       continue;
     }
-    if (action != separator) {
-      action->setToolTip(path);
-    }
+    action->setToolTip(path);
     QObject* owner = action;
     if (action->menu() != nullptr) {
       owner = action->menu();
@@ -54,7 +51,7 @@ QObject* addOpenWith(QMenu* menu, const QString& path) {
   return actions;
 }
 #else
-QObject* addOpenWith(QMenu*, const QString&) {
+QObject* addOpenWith(QMenu*, QAction*, const QString&) {
   return nullptr;
 }
 #endif

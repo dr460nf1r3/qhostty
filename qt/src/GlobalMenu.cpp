@@ -1,5 +1,6 @@
 #include "GlobalMenu.h"
 
+#include "ActionIcons.h"
 #include "GhosttyApp.h"
 #include "Layouts.h"
 #include "MainWindow.h"
@@ -9,6 +10,7 @@
 #include "TerminalWidget.h"
 
 #include <QCoreApplication>
+#include <QIcon>
 #include <QMenu>
 #include <QMenuBar>
 
@@ -31,14 +33,14 @@ void addGlobalMenu(MainWindow* window, GhosttyApp* app) {
   // The actions have no shortcuts, because those belong to Ghostty.
   const auto add = [window](QMenu* menu, const char* text,
                             const char* binding) {
-    QObject::connect(menu->addAction(label(text)), &QAction::triggered, window,
-                     [window, binding]() {
-                       TerminalTab* tab = window->currentTab();
-                       if (tab != nullptr && tab->activeTerminal() != nullptr) {
-                         tab->activeTerminal()->runBindingAction(
-                             QString::fromLatin1(binding));
-                       }
-                     });
+    QAction* action = menu->addAction(
+        iconForAction(QString::fromLatin1(binding)), label(text));
+    QObject::connect(action, &QAction::triggered, window, [window, binding]() {
+      TerminalTab* tab = window->currentTab();
+      if (tab != nullptr && tab->activeTerminal() != nullptr) {
+        tab->activeTerminal()->runBindingAction(QString::fromLatin1(binding));
+      }
+    });
   };
 
   QMenu* file = bar->addMenu(label(QT_TRANSLATE_NOOP("GlobalMenu", "File")));
@@ -95,7 +97,8 @@ void addGlobalMenu(MainWindow* window, GhosttyApp* app) {
   QMenu* settings =
       bar->addMenu(label(QT_TRANSLATE_NOOP("GlobalMenu", "Settings")));
   QObject::connect(
-      settings->addAction(label(QT_TRANSLATE_NOOP("GlobalMenu", "Settings…"))),
+      settings->addAction(QIcon::fromTheme(QStringLiteral("configure")),
+                          label(QT_TRANSLATE_NOOP("GlobalMenu", "Settings…"))),
       &QAction::triggered, app, [app]() { app->showSettings(); });
   add(settings, QT_TRANSLATE_NOOP("GlobalMenu", "Open Configuration"),
       "open_config");
