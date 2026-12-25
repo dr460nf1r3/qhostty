@@ -1,4 +1,10 @@
-# Qhostty
+# <img src="/qt/resources/icons/qhostty.svg" alt="" width="40" align="top"> Qhostty
+
+[![Build](https://github.com/dr460nf1r3/qhostty/actions/workflows/qhostty.yml/badge.svg?branch=main)](https://github.com/dr460nf1r3/qhostty/actions/workflows/qhostty.yml)
+[![Packages](https://github.com/dr460nf1r3/qhostty/actions/workflows/qhostty-packages.yml/badge.svg?branch=main)](https://github.com/dr460nf1r3/qhostty/actions/workflows/qhostty-packages.yml)
+[![Latest release](https://img.shields.io/github/v/release/dr460nf1r3/qhostty?label=release)](https://github.com/dr460nf1r3/qhostty/releases/latest)
+[![AUR version](https://img.shields.io/aur/version/qhostty?label=AUR)](https://aur.archlinux.org/packages/qhostty)
+[![License: MIT](https://img.shields.io/github/license/dr460nf1r3/qhostty)](/LICENSE)
 
 Qhostty is a Qt 6 frontend for the [Ghostty](https://ghostty.org/) terminal, written for KDE Plasma. It uses the terminal core, the renderer and the configuration file of Ghostty. The windows, tabs, menus and dialogs are Qt widgets, so they follow the style and color scheme set in System Settings. GTK and libadwaita are not needed.
 
@@ -186,7 +192,6 @@ On NixOS without the Home Manager module, add the package to `systemd.packages` 
 - Secure keyboard entry and update checks are not implemented.
 - When Qhostty is already running, a new window only accepts the folder, title, font size, command and initial input from the command line. Other options are ignored.
 - On Wayland, the quick terminal needs LayerShellQt. Without it, the quick terminal is a normal window and the compositor decides where to place it.
-- Qhostty uses the icon of Ghostty.
 
 ## License
 
