@@ -14,9 +14,12 @@ class GhosttyConfig final {
  public:
   GhosttyConfig() = default;
 
-  // The files of the user and the command line. Null on failure.
+  // The files of the user and the command line. Null on failure. The options
+  // win over them, and their relative paths start from the directory.
   [[nodiscard]] static GhosttyConfig load(
-      const qhostty::DesktopConfig& desktop = {});
+      const qhostty::DesktopConfig& desktop = {},
+      const QStringList& options = {},
+      const QString& directory = {});
   // Only this file and its includes.
   [[nodiscard]] static GhosttyConfig loadFile(const QString& path);
   [[nodiscard]] static GhosttyConfig clone(ghostty_config_t config);

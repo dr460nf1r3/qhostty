@@ -34,6 +34,15 @@ GHOSTTY_API ghostty_input_trigger_s ghostty_config_keybind_for_action(
     uintptr_t);
 GHOSTTY_API bool ghostty_config_has_font_family(ghostty_config_t);
 GHOSTTY_API bool ghostty_config_has_working_directory(ghostty_config_t);
+// Loads options such as "--theme=Nord". Relative paths start from the folder
+// of the path, which has a file name at the end.
+GHOSTTY_API void ghostty_config_load_options(ghostty_config_t,
+                                             const char*,
+                                             const char* const*,
+                                             uintptr_t);
+// Exchanges the configuration for new surfaces with the given one. Call it
+// again to undo it.
+GHOSTTY_API void ghostty_app_swap_config(ghostty_app_t, ghostty_config_t);
 GHOSTTY_API void ghostty_app_set_cgroup_scope_cb(ghostty_app_t,
                                                 ghostty_cgroup_scope_cb);
 // The value of GHOSTTY_SURFACE_ID in the terminal. It is never zero.

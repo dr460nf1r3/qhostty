@@ -37,11 +37,13 @@ constexpr auto placeInterval = 2s;
 
 TerminalTab::TerminalTab(GhosttyApp* app,
                          QWidget* parent,
-                         const ghostty_surface_config_s* baseConfig)
-    : TerminalTab(app,
-                  parent,
-                  static_cast<QWidget*>(new SplitPane(
-                      new TerminalWidget(app, nullptr, baseConfig)))) {}
+                         const ghostty_surface_config_s* baseConfig,
+                         const qhostty::OwnConfigPointer& ownConfig)
+    : TerminalTab(
+          app,
+          parent,
+          static_cast<QWidget*>(new SplitPane(
+              new TerminalWidget(app, nullptr, baseConfig, ownConfig)))) {}
 
 TerminalTab::TerminalTab(GhosttyApp* app, QWidget* parent, QWidget* content)
     : QWidget(parent),
@@ -59,9 +61,9 @@ TerminalTab::TerminalTab(GhosttyApp* app, QWidget* parent, QWidget* content)
   m_layout->setContentsMargins(0, 0, 0, 0);
   m_layout->setSpacing(0);
 
-  applyConfig(app->config());
   m_layout->addWidget(content);
   const QList<TerminalWidget*> all = terminals();
+  applyConfig(all.constFirst()->config());
   for (TerminalWidget* terminal : all) {
     connectTerminal(terminal);
   }
@@ -147,10 +149,11 @@ QJsonObject saveContent(const QWidget* widget,
 
 QWidget* restoreContent(GhosttyApp* app,
                         const QJsonObject& state,
-                        TerminalWidget*& active) {
+                        TerminalWidget*& active,
+                        const qhostty::OwnConfigPointer& ownConfig) {
   const QJsonArray children = state.value(childrenKey).toArray();
   if (children.size() == 1) {
-    return restoreContent(app, children.first().toObject(), active);
+    return restoreContent(app, children.first().toObject(), active, ownConfig);
   }
   if (children.isEmpty()) {
     const QString directory = state.value(directoryKey).toString();
@@ -170,7 +173,7 @@ QWidget* restoreContent(GhosttyApp* app,
     if (start.isEmpty() && input.size() > 1) {
       config.initial_input = input.constData();
     }
-    auto* terminal = new TerminalWidget(app, nullptr, &config);
+    auto* terminal = new TerminalWidget(app, nullptr, &config, ownConfig);
     if (active == nullptr || state.value(activeKey).toBool()) {
       active = terminal;
     }
@@ -183,7 +186,7 @@ QWidget* restoreContent(GhosttyApp* app,
   const QJsonArray savedSizes = state.value(sizesKey).toArray();
   for (qsizetype index = 0; index < children.size(); ++index) {
     splitter->addWidget(
-        restoreContent(app, children.at(index).toObject(), active));
+        restoreContent(app, children.at(index).toObject(), active, ownConfig));
     sizes.append(savedSizes.at(index).toInt());
   }
   // A zoomed split hides the others, which then have no size.
@@ -222,11 +225,13 @@ QJsonObject TerminalTab::saveLayout(Commands commands) const {
 
 TerminalTab* TerminalTab::restore(GhosttyApp* app,
                                   QWidget* parent,
-                                  const QJsonObject& state) {
+                                  const QJsonObject& state,
+                                  const qhostty::OwnConfigPointer& ownConfig) {
   TerminalWidget* active = nullptr;
-  auto* tab = new TerminalTab(
-      app, parent,
-      restoreContent(app, state.value(contentKey).toObject(), active));
+  auto* tab =
+      new TerminalTab(app, parent,
+                      restoreContent(app, state.value(contentKey).toObject(),
+                                     active, ownConfig));
   tab->setActive(active);
   tab->m_titleOverride = state.value(titleKey).toString();
   tab->m_colorRole =
@@ -369,7 +374,8 @@ bool TerminalTab::present(TerminalWidget* terminal) {
 TerminalWidget* TerminalTab::newSplit(
     TerminalWidget* source,
     ghostty_action_split_direction_e direction,
-    const ghostty_surface_config_s* start) {
+    const ghostty_surface_config_s* start,
+    qhostty::OwnConfigPointer ownConfig) {
   if (source == nullptr) {
     source = m_active;
   }
@@ -391,7 +397,9 @@ TerminalWidget* TerminalTab::newSplit(
     config.initial_input = start->initial_input;
     config.wait_after_command = start->wait_after_command;
   }
-  auto* terminal = new TerminalWidget(m_app, nullptr, &config);
+  auto* terminal = new TerminalWidget(
+      m_app, nullptr, &config,
+      ownConfig != nullptr ? std::move(ownConfig) : source->ownConfig());
   source->freeInheritedConfig(inherited);
   connectTerminal(terminal);
   placeTerminal(terminal, source, direction);
@@ -660,7 +668,7 @@ void TerminalTab::keepZoomForNavigation() {
   // then the zoom moves to the new split.
   constexpr unsigned navigation = 1U << 0U;
   const auto preserve =
-      qhostty::configValue<unsigned>(m_app->config(), "split-preserve-zoom");
+      qhostty::configValue<unsigned>(m_active->config(), "split-preserve-zoom");
   if ((preserve.value_or(0) & navigation) == 0) {
     m_zoomed = false;
   }

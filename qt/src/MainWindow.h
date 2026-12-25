@@ -1,5 +1,7 @@
 #pragma once
 
+#include "OwnConfig.h"
+
 #include <QByteArrayView>
 #include <QJsonObject>
 #include <QList>
@@ -44,10 +46,13 @@ class MainWindow final : public QMainWindow {
                       QWidget* parent = nullptr,
                       const ghostty_surface_config_s* baseConfig = nullptr,
                       bool createInitialTab = true,
-                      Role role = Role::Normal);
+                      Role role = Role::Normal,
+                      qhostty::OwnConfigPointer ownConfig = nullptr);
   ~MainWindow() override;
 
-  int addTab(const ghostty_surface_config_s* baseConfig = nullptr);
+  // Without options of its own, the tab has those of the window.
+  int addTab(const ghostty_surface_config_s* baseConfig = nullptr,
+             const qhostty::OwnConfigPointer& ownConfig = nullptr);
   // Without an index, window-new-tab-position decides.
   int adoptTab(TerminalTab* tab,
                const QString& title,
@@ -76,6 +81,8 @@ class MainWindow final : public QMainWindow {
     m_quickTerminalAutohide = enabled;
   }
   void applyConfig(ghostty_config_t config);
+  // The configuration of the app, or the one with the options of this window.
+  [[nodiscard]] ghostty_config_t config() const;
   // The size, state and tabs, for the next session.
   [[nodiscard]] QJsonObject saveState() const;
   void restoreState(const QJsonObject& state);
@@ -150,6 +157,8 @@ class MainWindow final : public QMainWindow {
   void toggleCommandPalette(TerminalWidget* source);
 
   GhosttyApp* m_app;
+  // The options of this window only, or null.
+  qhostty::OwnConfigPointer m_ownConfig;
   TabBar* m_tabBar;
   QStackedWidget* m_stack;
   RecentTabSwitcher* m_recentTabs;
