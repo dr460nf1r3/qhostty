@@ -249,6 +249,10 @@
         <source>One or more processes are still running.</source>
         <translation>Es laufen noch ein oder mehrere Prozesse.</translation>
     </message>
+    <message>
+        <source>Cannot save the tab titles</source>
+        <translation>Tab-Titel können nicht gespeichert werden</translation>
+    </message>
 </context>
 <context>
     <name>GlobalMenu</name>
@@ -446,6 +450,29 @@
     <message>
         <source>One value per line</source>
         <translation>Ein Wert pro Zeile</translation>
+    </message>
+</context>
+<context>
+    <name>LinkPicker</name>
+    <message>
+        <source>Open Link</source>
+        <translation>Link öffnen</translation>
+    </message>
+    <message>
+        <source>Search links on the screen</source>
+        <translation>Links auf dem Bildschirm suchen</translation>
+    </message>
+    <message>
+        <source>There are no links on the screen.</source>
+        <translation>Auf dem Bildschirm sind keine Links.</translation>
+    </message>
+    <message>
+        <source>No link matches.</source>
+        <translation>Kein passender Link.</translation>
+    </message>
+    <message>
+        <source>Enter opens the link. %1 copies it.</source>
+        <translation>Eingabe öffnet den Link. %1 kopiert ihn.</translation>
     </message>
 </context>
 <context>
@@ -771,6 +798,28 @@
     </message>
 </context>
 <context>
+    <name>SplitHeader</name>
+    <message>
+        <source>Close Split</source>
+        <translation>Bereich schließen</translation>
+    </message>
+    <message>
+        <source>Show All Splits</source>
+        <translation>Alle Bereiche anzeigen</translation>
+    </message>
+    <message>
+        <source>Zoom Split</source>
+        <translation>Bereich vergrößern</translation>
+    </message>
+</context>
+<context>
+    <name>SplitPane</name>
+    <message>
+        <source>Terminal</source>
+        <translation>Terminal</translation>
+    </message>
+</context>
+<context>
     <name>TabColors</name>
     <message>
         <source>Accent</source>
@@ -806,6 +855,33 @@
     <message>
         <source>Search tabs</source>
         <translation>Tabs suchen</translation>
+    </message>
+</context>
+<context>
+    <name>TabTitleDialog</name>
+    <message>
+        <source>Folder</source>
+        <translation>Ordner</translation>
+    </message>
+    <message>
+        <source>Folder with Its Path</source>
+        <translation>Ordner mit Pfad</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Programm</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>Benutzer</translation>
+    </message>
+    <message>
+        <source>SSH Host</source>
+        <translation>SSH-Host</translation>
+    </message>
+    <message>
+        <source>Title from the Program</source>
+        <translation>Titel des Programms</translation>
     </message>
 </context>
 <context>
@@ -985,6 +1061,22 @@
     <message>
         <source>About Qhostty</source>
         <translation>Über Qhostty</translation>
+    </message>
+    <message>
+        <source>Open Link…</source>
+        <translation>Link öffnen …</translation>
+    </message>
+    <message>
+        <source>Move Split to New Window</source>
+        <translation>Bereich in neues Fenster verschieben</translation>
+    </message>
+    <message>
+        <source>Show Split Headers</source>
+        <translation>Kopfzeilen der Bereiche anzeigen</translation>
+    </message>
+    <message>
+        <source>Tab Titles…</source>
+        <translation>Tab-Titel …</translation>
     </message>
 </context>
 <context>
@@ -1425,6 +1517,29 @@
     <message>
         <source>Root User</source>
         <translation>Benutzer root</translation>
+    </message>
+</context>
+<context>
+    <name>qhostty::TabTitleDialog</name>
+    <message>
+        <source>Tab Titles</source>
+        <translation>Tab-Titel</translation>
+    </message>
+    <message>
+        <source>An empty field shows the title that the program sets. A name that you give to a tab has priority.</source>
+        <translation>Ein leeres Feld zeigt den Titel, den das Programm setzt. Ein selbst vergebener Tab-Name hat Vorrang.</translation>
+    </message>
+    <message>
+        <source>Tabs:</source>
+        <translation>Tabs:</translation>
+    </message>
+    <message>
+        <source>SSH tabs:</source>
+        <translation>SSH-Tabs:</translation>
+    </message>
+    <message>
+        <source>Title from the Program</source>
+        <translation>Titel des Programms</translation>
     </message>
 </context>
 <context>

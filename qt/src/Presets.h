@@ -6,6 +6,8 @@
 #include <QList>
 #include <QString>
 
+#include <optional>
+
 class GhosttyApp;
 class MainWindow;
 class QMenu;
@@ -31,6 +33,11 @@ struct Preset {
 [[nodiscard]] QList<Preset> loadPresets();
 // False if the settings cannot be written.
 [[nodiscard]] bool savePresets(const QList<Preset>& presets);
+
+// The first saved preset with this name.
+[[nodiscard]] std::optional<Preset> findPreset(const QString& name);
+// The folder of the preset without "~", or empty.
+[[nodiscard]] QString startDirectory(const Preset& preset);
 
 // False for a key that types text, which would not reach the terminal.
 [[nodiscard]] bool isPresetShortcut(const QKeySequence& shortcut);

@@ -133,6 +133,8 @@ qt_add_library(qhostty_frontend STATIC
   src/KRunnerPlugin.h
   src/LaunchRequest.cpp
   src/LaunchRequest.h
+  src/LinkPicker.cpp
+  src/LinkPicker.h
   src/LayoutDialog.cpp
   src/LayoutDialog.h
   src/Layouts.cpp
@@ -168,6 +170,8 @@ qt_add_library(qhostty_frontend STATIC
   src/RecentTabSwitcher.h
   src/SearchBar.cpp
   src/SearchBar.h
+  src/SearchPopup.cpp
+  src/SearchPopup.h
   src/SessionManager.cpp
   src/SessionManager.h
   src/SessionStore.cpp
@@ -182,6 +186,8 @@ qt_add_library(qhostty_frontend STATIC
   src/SplitAlgorithms.h
   src/SplitHandle.cpp
   src/SplitHandle.h
+  src/SplitPane.cpp
+  src/SplitPane.h
   src/SshHosts.cpp
   src/SshHosts.h
   src/SshLink.cpp
@@ -198,6 +204,10 @@ qt_add_library(qhostty_frontend STATIC
   src/TabColorRulesDialog.h
   src/TabOverview.cpp
   src/TabOverview.h
+  src/TabTitle.cpp
+  src/TabTitle.h
+  src/TabTitleDialog.cpp
+  src/TabTitleDialog.h
   src/TerminalAccessible.cpp
   src/TerminalAccessible.h
   src/TerminalAccessibleText.cpp

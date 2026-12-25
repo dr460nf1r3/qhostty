@@ -8,6 +8,7 @@
 
 #include <QByteArray>
 #include <QElapsedTimer>
+#include <QKeySequence>
 #include <QList>
 #include <QOpenGLWidget>
 #include <QPoint>
@@ -23,6 +24,7 @@ class ClipboardBridge;
 class GhosttyApp;
 class ImagePreview;
 class InspectorWindow;
+class LinkPicker;
 class OutputMonitor;
 class QDragEnterEvent;
 class QDragLeaveEvent;
@@ -104,6 +106,14 @@ class TerminalWidget final : public QOpenGLWidget {
   void setSplitDimmed(bool dimmed);
   void setSplitCount(int count);
   [[nodiscard]] int splitCount() const { return m_splitCount; }
+  // The header of a split replaces the drag handle.
+  void setHeaderVisible(bool visible);
+  // Lists the links on the screen.
+  void showLinkPicker();
+  [[nodiscard]] static QKeySequence linkPickerShortcut();
+  // Opens a web address, or a file in its application.
+  bool openLink(const QString& link);
+  void showContextMenu(const QPoint& globalPosition);
   // Shows this terminal: its window, its tab, and focus.
   void present();
 
@@ -120,12 +130,13 @@ class TerminalWidget final : public QOpenGLWidget {
   void closeRequested(TerminalWidget* widget);
   void configChanged(ghostty_config_t config);
   void bellChanged();
-  // The activity or silence monitor reported something.
+  // A monitor reported something, or there is output in a background tab.
   void outputAlerted();
   void surfaceClosing();
   void workingDirectoryChanged(const QString& directory);
   void dragRequested();
   void newTabRequested();
+  void newWindowRequested();
 
  protected:
   void initializeGL() override;
@@ -171,6 +182,7 @@ class TerminalWidget final : public QOpenGLWidget {
   void syncSurfaceMetrics();
   void requestFrame();
   bool sendKey(QKeyEvent* event, ghostty_input_action_e action);
+  [[nodiscard]] bool hasKeybind(const QKeyEvent& event) const;
   // Runs the keybind of the key, if any. The key never goes to the program.
   void runKeybind(QKeyEvent* event);
   void sendMousePosition(const QPointF& position,
@@ -229,6 +241,7 @@ class TerminalWidget final : public QOpenGLWidget {
   QTimer* m_imagePreviewTimer;
   TouchInput* m_touchInput;
   QPointer<InspectorWindow> m_inspectorWindow;
+  QPointer<LinkPicker> m_linkPicker;
 
   ghostty_surface_t m_surface = nullptr;
   ghostty_surface_config_s m_config = {};
@@ -273,6 +286,7 @@ class TerminalWidget final : public QOpenGLWidget {
   QElapsedTimer m_tabScrollTime;
 
   int m_splitCount = 1;
+  bool m_headerVisible = false;
   uint16_t m_gridColumns = 0;
   uint16_t m_gridRows = 0;
   bool m_splitDimmed = false;

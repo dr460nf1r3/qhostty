@@ -133,9 +133,17 @@ TabPlace foregroundPlace(ghostty_surface_t surface) {
   const int pid = programPid(foreground);
   const std::optional<SshLink> link = SshLink::fromArguments(commandLine(pid));
   if (!link) {
-    return {{}, {}, runsAsRoot(pid)};
+    return {{},
+            {},
+            runsAsRoot(pid),
+            qEnvironmentVariable("USER"),
+            processName(pid)};
   }
-  return {link->host, {}, link->user == QStringLiteral("root")};
+  return {link->host,
+          {},
+          link->user == QStringLiteral("root"),
+          link->user,
+          processName(pid)};
 }
 
 QString shellDirectory(ghostty_surface_t surface) {

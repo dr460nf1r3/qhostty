@@ -1,5 +1,9 @@
 #include "TerminalText.h"
 
+#include "FileLocation.h"
+
+#include <QUrl>
+
 namespace qhostty {
 
 namespace {
@@ -47,6 +51,24 @@ qsizetype viewportOffset(ghostty_surface_t surface,
     return -1;
   }
   return readText(surface, topLeft, cell).size() - 1;
+}
+
+QStringList viewportLinks(ghostty_surface_t surface, const QString& directory) {
+  QStringList found;
+  if (surface != nullptr) {
+    ghostty_surface_enumerate_links(
+        surface, &found,
+        [](void* userdata, const char* text, uintptr_t length) {
+          static_cast<QStringList*>(userdata)->prepend(
+              QString::fromUtf8(text, static_cast<qsizetype>(length)));
+        });
+  }
+  found.removeDuplicates();
+  found.removeIf([&directory](const QString& link) {
+    return QUrl(link).scheme().isEmpty() &&
+           localFile(link, directory).path.isEmpty();
+  });
+  return found;
 }
 
 QByteArray exportText(ghostty_surface_t surface,
