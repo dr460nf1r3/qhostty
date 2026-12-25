@@ -138,6 +138,8 @@ class MainWindow final : public QMainWindow {
   void updateTabTitle(TerminalTab* tab, const QString& title);
   void updateWindowTitle();
   void applyBackgroundBlur();
+  // For gtk-titlebar-hide-when-maximized.
+  void updateTitleBar();
   void applyStartupState(ghostty_config_t config);
   bool resizeTerminal(TerminalTab* tab,
                       TerminalWidget* terminal,
@@ -173,6 +175,7 @@ class MainWindow final : public QMainWindow {
   std::optional<QSize> m_initialSize = std::nullopt;
   bool m_quickTerminalAutohide = false;
   bool m_backgroundBlur = false;
+  bool m_hidesMaximizedTitleBar = false;
   bool m_newTabAtEnd = false;
   bool m_inputShared = false;
 };
