@@ -1,5 +1,7 @@
 #pragma once
 
+#include "OwnConfig.h"
+
 #include "FileLocation.h"
 #include "FramePresenter.h"
 #include "GhosttyConfig.h"
@@ -53,12 +55,17 @@ class TerminalWidget final : public QOpenGLWidget {
  public:
   explicit TerminalWidget(GhosttyApp* app,
                           QWidget* parent = nullptr,
-                          const ghostty_surface_config_s* baseConfig = nullptr);
+                          const ghostty_surface_config_s* baseConfig = nullptr,
+                          qhostty::OwnConfigPointer ownConfig = nullptr);
   ~TerminalWidget() override;
 
   [[nodiscard]] ghostty_surface_t surface() const { return m_surface; }
   [[nodiscard]] ghostty_config_t config() const {
     return m_appliedConfig.handle();
+  }
+  // The options of this terminal only, or null.
+  [[nodiscard]] const qhostty::OwnConfigPointer& ownConfig() const {
+    return m_ownConfig;
   }
   [[nodiscard]] const QString& title() const { return m_title; }
   void setTitle(const QString& title);
@@ -230,6 +237,7 @@ class TerminalWidget final : public QOpenGLWidget {
       const QPointF& position) const;
 
   GhosttyApp* m_app;
+  const qhostty::OwnConfigPointer m_ownConfig;
   // The configuration of this terminal, after conditions such as the theme.
   GhosttyConfig m_appliedConfig;
   TerminalOverlays* m_overlays;

@@ -36,12 +36,16 @@ ghostty_config_t configFromText(const QByteArray& contents) {
 
 ConfigHome::ConfigHome(const QByteArray& contents)
     : m_previous(qgetenv(configHomeVariable)) {
-  const QDir home(m_directory.path());
-  QFile file(home.filePath(QStringLiteral("ghostty/config")));
-  m_valid = m_directory.isValid() && home.mkpath(QStringLiteral("ghostty")) &&
-            file.open(QIODevice::WriteOnly) &&
-            file.write(contents) == contents.size();
+  m_valid = m_directory.isValid() &&
+            QDir(m_directory.path()).mkpath(QStringLiteral("ghostty")) &&
+            write(contents);
   setConfigHome(m_directory.path().toUtf8());
+}
+
+bool ConfigHome::write(const QByteArray& contents) const {
+  QFile file(m_directory.filePath(QStringLiteral("ghostty/config")));
+  return file.open(QIODevice::WriteOnly) &&
+         file.write(contents) == contents.size();
 }
 
 ConfigHome::~ConfigHome() {
