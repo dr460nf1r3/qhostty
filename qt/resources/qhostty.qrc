@@ -1,10 +1,12 @@
 <RCC>
   <qresource prefix="/icons">
-    <file alias="ghostty-16.png">../../images/gnome/16.png</file>
-    <file alias="ghostty-32.png">../../images/gnome/32.png</file>
-    <file alias="ghostty-64.png">../../images/gnome/64.png</file>
-    <file alias="ghostty-128.png">../../images/gnome/128.png</file>
-    <file alias="ghostty-256.png">../../images/gnome/256.png</file>
-    <file alias="ghostty-512.png">../../images/gnome/512.png</file>
+    <file alias="qhostty-16.png">icons/qhostty-16.png</file>
+    <file alias="qhostty-22.png">icons/qhostty-22.png</file>
+    <file alias="qhostty-32.png">icons/qhostty-32.png</file>
+    <file alias="qhostty-48.png">icons/qhostty-48.png</file>
+    <file alias="qhostty-64.png">icons/qhostty-64.png</file>
+    <file alias="qhostty-128.png">icons/qhostty-128.png</file>
+    <file alias="qhostty-256.png">icons/qhostty-256.png</file>
+    <file alias="qhostty-512.png">icons/qhostty-512.png</file>
   </qresource>
 </RCC>
