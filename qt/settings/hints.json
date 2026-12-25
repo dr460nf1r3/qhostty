@@ -1,6 +1,6 @@
 {
   "hidden": ["macos-", "gtk-", "auto-update", "auto-update-channel", "font-thicken", "font-thicken-strength", "window-position-x", "window-position-y", "window-step-resize", "window-vsync", "window-colorspace", "quick-terminal-animation-duration", "quick-terminal-space-behavior", "async-backend", "config-default-files", "link"],
-  "shown": ["gtk-wide-tabs", "gtk-tabs-location", "gtk-horizontal-tab-scroll", "gtk-quick-terminal-layer", "gtk-quick-terminal-namespace"],
+  "shown": ["gtk-titlebar-hide-when-maximized", "gtk-wide-tabs", "gtk-tabs-location", "gtk-horizontal-tab-scroll", "gtk-quick-terminal-layer", "gtk-quick-terminal-namespace"],
   "hiddenValues": {
     "fullscreen": ["non-native", "non-native-visible-menu", "non-native-padded-notch"],
     "quick-terminal-screen": ["macos-menu-bar"],
@@ -17,6 +17,9 @@
     "gtk-tabs-location": [
       ["the GTK tab bar", "the tab bar"],
       ["Top, bottom, and hidden are supported. The default is top. When `hidden` is set, a tab button displaying the number of tabs will appear in the title bar. It has the ability to open a tab overview for displaying tabs. Alternatively, you can use the `toggle_tab_overview` action in a keybind if your window doesn't have a title bar, or you can switch tabs with keybinds.", "The default is top."]
+    ],
+    "gtk-titlebar-hide-when-maximized": [
+      ["and shown when the titlebar is unmaximized. GTK only.", "and shown again when it is not maximized."]
     ],
     "gtk-wide-tabs": [
       ["If `true` (default), then the Ghostty GTK tabs", "If `true`, then the tabs"],
@@ -60,9 +63,9 @@
        {"options": ["cursor-style", "cursor-style-blink", "cursor-opacity", "cursor-click-to-move"]}
      ]},
     {"id": "window", "title": "Window", "icon": "window",
-     "prefixes": ["window-", "maximize", "fullscreen", "title", "class", "x11-instance-name", "initial-window", "resize-overlay", "drag-handle", "focus-follows-mouse", "split-", "tab-", "app-notifications", "scrollbar", "gtk-wide-tabs", "gtk-tabs-", "gtk-horizontal-tab-scroll"],
+     "prefixes": ["window-", "maximize", "fullscreen", "title", "class", "x11-instance-name", "initial-window", "resize-overlay", "drag-handle", "focus-follows-mouse", "split-", "tab-", "app-notifications", "scrollbar", "gtk-wide-tabs", "gtk-tabs-", "gtk-titlebar-hide-when-maximized", "gtk-horizontal-tab-scroll"],
      "groups": [
-       {"options": ["window-theme", "window-decoration", "window-subtitle", "scrollbar", "window-padding-x", "window-padding-y", "window-padding-balance", "window-padding-color"]},
+       {"options": ["window-theme", "window-decoration", "gtk-titlebar-hide-when-maximized", "window-subtitle", "scrollbar", "window-padding-x", "window-padding-y", "window-padding-balance", "window-padding-color"]},
        {"title": "Size and State", "options": ["window-width", "window-height", "maximize", "fullscreen", "window-save-state"]},
        {"title": "Tabs", "options": ["window-show-tab-bar", "gtk-tabs-location", "gtk-wide-tabs", "window-new-tab-position", "window-close-tab-focus"]},
        {"title": "New Windows, Tabs and Splits", "options": ["window-inherit-working-directory", "tab-inherit-working-directory", "split-inherit-working-directory", "window-inherit-font-size", "focus-follows-mouse"]}

@@ -155,6 +155,10 @@ void MainWindow::applyConfig(ghostty_config_t config) {
   m_backgroundBlur =
       qhostty::configValue<int16_t>(config, "background-blur").value_or(0) != 0;
   applyBackgroundBlur();
+  m_hidesMaximizedTitleBar =
+      qhostty::configValue<bool>(config, "gtk-titlebar-hide-when-maximized")
+          .value_or(false);
+  updateTitleBar();
   updateWindowTitle();
 }
 
@@ -164,10 +168,25 @@ void MainWindow::applyBackgroundBlur() {
   update();
 }
 
+void MainWindow::updateTitleBar() {
+  QWindow* handle = windowHandle();
+  if (handle == nullptr || isQuickTerminal()) {
+    return;
+  }
+  const bool frameless =
+      windowFlags().testFlag(Qt::FramelessWindowHint) ||
+      (m_hidesMaximizedTitleBar && isMaximized() && !isFullScreen());
+  if (handle->flags().testFlag(Qt::FramelessWindowHint) != frameless) {
+    // Not the flag of the widget, because Qt would hide the window.
+    handle->setFlag(Qt::FramelessWindowHint, frameless);
+  }
+}
+
 void MainWindow::showEvent(QShowEvent* event) {
   QMainWindow::showEvent(event);
   // Qt can make a new native surface each time the window is shown.
   applyBackgroundBlur();
+  updateTitleBar();
 }
 
 QJsonObject MainWindow::saveState() const {
@@ -474,6 +493,9 @@ void MainWindow::closeConfirmed() {
 
 void MainWindow::changeEvent(QEvent* event) {
   QMainWindow::changeEvent(event);
+  if (event->type() == QEvent::WindowStateChange) {
+    updateTitleBar();
+  }
   // A new color scheme changes the tab colors.
   if (event->type() == QEvent::PaletteChange) {
     for (TerminalTab* tab : tabs()) {
