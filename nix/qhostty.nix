@@ -110,6 +110,7 @@ in
     cmakeFlags = [
       (lib.cmakeFeature "QHOSTTY_ZIG_SYSTEM_DIR" "${finalAttrs.deps}")
       (lib.cmakeFeature "QHOSTTY_GHOSTTY_VERSION" finalAttrs.version)
+      (lib.cmakeFeature "QHOSTTY_VERSION" finalAttrs.version)
       (lib.cmakeFeature "QHOSTTY_GHOSTTY_OPTIMIZE" zigOptimize)
       (lib.cmakeFeature "QHOSTTY_GHOSTTY_CPU" "baseline")
       (lib.cmakeFeature "QHOSTTY_QT_PLUGIN_DIR" kdePackages.qtbase.qtPluginPrefix)

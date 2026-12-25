@@ -32,6 +32,7 @@ build() {
   cmake -S qhostty/qt -B build -G Ninja \
     -DQHOSTTY_GENERIC_WAYLAND_BLUR=OFF \
     -DCMAKE_BUILD_TYPE=Release \
+    -DQHOSTTY_VERSION="$pkgver" \
     -DCMAKE_INSTALL_PREFIX=/usr \
     -DCMAKE_INSTALL_LIBDIR=lib \
     -DQHOSTTY_GHOSTTY_OPTIMIZE=ReleaseFast \
