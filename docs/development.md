@@ -48,7 +48,7 @@ For Arch Linux, run `makepkg -si` in `packaging/arch`. This builds the latest co
 
 ## KDE libraries
 
-All of these are optional. If a library is not found, Qhostty is built without the feature.
+LayerShellQt is required. On systems that do not have version 6.6, set `QHOSTTY_LAYER_SHELL=OFF`. On Wayland, the compositor then decides where the quick terminal is placed. The other libraries are optional. If one of them is not found, Qhostty is built without the feature.
 
 | Library | Feature |
 | --- | --- |
@@ -105,6 +105,7 @@ If Zig cannot download its packages behind an HTTP proxy, fetch them with `qt/de
 ```sh
 ZIG_GLOBAL_CACHE_DIR=/opt/qhostty-dev/zig-packages qt/dev/fetch-zig-packages.sh
 cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
+  -DQHOSTTY_LAYER_SHELL=OFF \
   -DQHOSTTY_ZIG_SYSTEM_DIR=/opt/qhostty-dev/zig-packages/p
 ```
 

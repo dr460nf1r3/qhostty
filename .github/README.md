@@ -77,6 +77,16 @@ The following commands control an instance that is already running:
 | `qhostty +new-split` | Split the terminal that runs the command. See `qhostty +new-split --help` |
 | `qhostty +toggle-quick-terminal` | Show or hide the quick terminal |
 
+The options of Ghostty can be added to the first three commands. They only apply to the new window, tab or split, and to the tabs and splits that are opened from it. They are kept when the configuration is reloaded:
+
+```sh
+qhostty +new-window --theme="Catppuccin Latte" --font-size=16
+```
+
+Options for the whole application, such as `quit-after-last-window-closed` or a `global:` keybind, have no effect there.
+
+Qhostty does not look for new versions by itself. _Check for Updates_ in the _About Qhostty_ window and in the command palette asks GitHub for the latest release and shows a link to it. The update itself is left to the package manager.
+
 The default keybinds are those of Ghostty, with the following exceptions, which follow Konsole or avoid the shortcuts of Plasma:
 
 | Shortcut | Action |
@@ -188,10 +198,9 @@ On NixOS without the Home Manager module, add the package to `systemd.packages` 
 
 ## Known issues
 
-- The title bar is drawn by the desktop, so the `gtk-titlebar*` options have no effect. The Ghostty options for title bar colors and fonts only change the tab bar.
-- Secure keyboard entry and update checks are not implemented.
-- When Qhostty is already running, a new window only accepts the folder, title, font size, command and initial input from the command line. Other options are ignored.
-- On Wayland, the quick terminal needs LayerShellQt. Without it, the quick terminal is a normal window and the compositor decides where to place it.
+- The title bar is drawn by the desktop. Of the `gtk-titlebar*` options, only `gtk-titlebar-hide-when-maximized` has an effect. The Ghostty options for title bar colors and fonts only change the tab bar.
+- There is no secure keyboard entry. On X11, any program can read the keyboard and Qhostty cannot prevent this. On Wayland, the compositor only sends key presses to the focused window.
+- On Wayland, the quick terminal needs a compositor that supports the layer shell protocol, which GNOME does not. There, the quick terminal is a normal window and the compositor decides where to place it.
 
 ## License
 
