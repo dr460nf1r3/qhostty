@@ -2,6 +2,7 @@
 #include "CommandPalette.h"
 #include "GhosttyApp.h"
 #include "MainWindow.h"
+#include "ShortcutTranslation.h"
 #include "SplitHandle.h"
 #include "TabColors.h"
 #include "TerminalTab.h"
@@ -14,6 +15,7 @@
 #include <QEnterEvent>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
@@ -23,6 +25,7 @@
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QTreeWidget>
 #include <QtTest>
 
 #include <algorithm>
@@ -234,6 +237,19 @@ void WindowActionsTest::routesTabAndSplitActions() {
 
   CommandPalette palette(source->config(), source, {source});
   QVERIFY(palette.entryCount() >= 1);
+  auto* list = palette.findChild<QTreeWidget*>();
+  QCOMPARE(list->topLevelItemCount(), palette.entryCount());
+  // The arrow keys move through the list while the search field has the focus.
+  const QTreeWidgetItem* first = list->currentItem();
+  QTest::keyClick(palette.findChild<QLineEdit*>(), Qt::Key_Down);
+  QVERIFY(list->currentItem() != first);
+  const QList<QTreeWidgetItem*> newTab =
+      list->findItems(QStringLiteral("New Tab"), Qt::MatchExactly);
+  QCOMPARE(newTab.size(), 1);
+  QCOMPARE(
+      newTab.constFirst()->text(1),
+      qhostty::shortcutForAction(source->config(), QStringLiteral("new_tab"))
+          .toString(QKeySequence::NativeText));
 
   ghostty_action_s action = {};
   action.tag = GHOSTTY_ACTION_FLOAT_WINDOW;

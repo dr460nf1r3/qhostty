@@ -5,6 +5,7 @@
 #include "TerminalTab.h"
 
 #include <QCoreApplication>
+#include <QIcon>
 #include <QJsonDocument>
 #include <QMenu>
 #include <QPointer>
@@ -26,6 +27,10 @@ QString label(const char* text) {
 QString actionText(const Layout& layout) {
   QString text = layout.name;
   return text.replace(u'&', QStringLiteral("&&"));
+}
+
+QIcon layoutIcon() {
+  return QIcon::fromTheme(QStringLiteral("view-split-effect"));
 }
 
 void saveOrReport(MainWindow* window, const QList<Layout>& layouts) {
@@ -55,11 +60,10 @@ void askAndSave(MainWindow* window) {
                                             ? TerminalTab::Commands::Save
                                             : TerminalTab::Commands::Omit)};
     QList<Layout> layouts = loadLayouts();
-    const auto existing =
-        std::find_if(layouts.begin(), layouts.end(),
-                     [&layout](const Layout& candidate) {
-                       return candidate.name == layout.name;
-                     });
+    const auto existing = std::find_if(layouts.begin(), layouts.end(),
+                                       [&layout](const Layout& candidate) {
+                                         return candidate.name == layout.name;
+                                       });
     if (existing == layouts.end()) {
       layouts.append(layout);
     } else {
@@ -79,22 +83,25 @@ void fillLayoutMenu(QMenu* menu, const QWidget* owner) {
   }
   const QList<Layout> layouts = loadLayouts();
   for (const Layout& layout : layouts) {
-    QObject::connect(menu->addAction(actionText(layout)), &QAction::triggered,
-                     window, [window, layout] { window->openTab(layout.tab); });
+    QObject::connect(menu->addAction(layoutIcon(), actionText(layout)),
+                     &QAction::triggered, window,
+                     [window, layout] { window->openTab(layout.tab); });
   }
   if (!layouts.isEmpty()) {
     menu->addSeparator();
   }
   QObject::connect(
-      menu->addAction(label(QT_TRANSLATE_NOOP("Layouts", "Save Layout…"))),
+      menu->addAction(QIcon::fromTheme(QStringLiteral("document-save")),
+                      label(QT_TRANSLATE_NOOP("Layouts", "Save Layout…"))),
       &QAction::triggered, window, [window] { askAndSave(window); });
   if (layouts.isEmpty()) {
     return;
   }
   QMenu* removeMenu =
-      menu->addMenu(label(QT_TRANSLATE_NOOP("Layouts", "Remove Layout")));
+      menu->addMenu(QIcon::fromTheme(QStringLiteral("edit-delete")),
+                    label(QT_TRANSLATE_NOOP("Layouts", "Remove Layout")));
   for (const Layout& layout : layouts) {
-    QObject::connect(removeMenu->addAction(actionText(layout)),
+    QObject::connect(removeMenu->addAction(layoutIcon(), actionText(layout)),
                      &QAction::triggered, window, [window, layout] {
                        QList<Layout> remaining = loadLayouts();
                        remaining.removeOne(layout);
@@ -129,8 +136,9 @@ bool saveLayouts(const QList<Layout>& layouts) {
   for (int index = 0; index < layouts.size(); ++index) {
     settings.setArrayIndex(index);
     settings.setValue(nameKey, layouts.at(index).name);
-    settings.setValue(tabKey, QJsonDocument(layouts.at(index).tab)
-                                  .toJson(QJsonDocument::Compact));
+    settings.setValue(
+        tabKey,
+        QJsonDocument(layouts.at(index).tab).toJson(QJsonDocument::Compact));
   }
   settings.endArray();
   settings.sync();
@@ -138,8 +146,9 @@ bool saveLayouts(const QList<Layout>& layouts) {
 }
 
 void addLayoutMenu(QMenu* menu, const QWidget* owner) {
-  QMenu* layouts = menu->addMenu(
-      label(QT_TRANSLATE_NOOP("Layouts", "New Tab from Layout")));
+  QMenu* layouts =
+      menu->addMenu(label(QT_TRANSLATE_NOOP("Layouts", "New Tab from Layout")));
+  layouts->setIcon(layoutIcon());
   layouts->setObjectName(QStringLiteral("qhostty-layout-menu"));
   // Without an entry, the global menu of Plasma does not open it.
   fillLayoutMenu(layouts, owner);

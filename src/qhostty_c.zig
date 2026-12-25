@@ -110,6 +110,29 @@ export fn ghostty_config_enumerate_global_keybinds(
     }
 }
 
+/// The last keybind for the action, to show it as text. In contrast to
+/// ghostty_config_trigger, this includes keybinds with the performable flag.
+/// Empty if there is none.
+export fn ghostty_config_keybind_for_action(
+    self: *const Config,
+    str: [*]const u8,
+    len: usize,
+) input.Binding.Trigger.C {
+    const action = input.Binding.Action.parse(str[0..len]) catch |err| {
+        log.warn("invalid action err={}", .{err});
+        return .{};
+    };
+    var result: input.Binding.Trigger = .{};
+    var it = self.keybind.set.bindings.iterator();
+    while (it.next()) |entry| switch (entry.value_ptr.*) {
+        .leaf => |leaf| if (leaf.action.equal(action)) {
+            result = entry.key_ptr.*;
+        },
+        .leader, .leaf_chained => {},
+    };
+    return result.cval();
+}
+
 /// Whether a font family is set. Fonts add up, so the host needs this to
 /// add a font only as a default.
 export fn ghostty_config_has_font_family(self: *const Config) bool {

@@ -93,6 +93,8 @@ qt_add_library(qhostty_frontend STATIC
   src/GhosttyConfig.h
   src/GlobalMenu.cpp
   src/GlobalMenu.h
+  src/ActionIcons.cpp
+  src/ActionIcons.h
   src/ActivationToken.cpp
   src/ActivationToken.h
   src/GlobalShortcuts.cpp

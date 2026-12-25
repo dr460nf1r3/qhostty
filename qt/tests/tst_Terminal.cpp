@@ -181,10 +181,18 @@ void TerminalTest::routesTerminalStateActions() {
                         QStringLiteral("close_window"),
                         QStringLiteral("undo"),
                         QStringLiteral("redo"),
+                        QStringLiteral("open_config:settings"),
                         QStringLiteral("open_config"),
                         QStringLiteral("reload_config")}));
   QVERIFY(QMetaObject::invokeMethod(contextMenu, "aboutToShow"));
-  QVERIFY(!contextMenu->actions().constFirst()->isEnabled());
+  const QAction* copy = contextMenu->actions().constFirst();
+  QVERIFY(!copy->isEnabled());
+  // The menu shows the keybind. A second look does not add it again.
+  // Ghostty does not report this one to toolkits, because it is performable.
+  const QString copyText = QStringLiteral("Copy\tCtrl+Shift+C");
+  QCOMPARE(copy->text(), copyText);
+  QVERIFY(QMetaObject::invokeMethod(contextMenu, "aboutToShow"));
+  QCOMPARE(copy->text(), copyText);
   auto* notifyNext = terminal->findChild<QAction*>(
       QStringLiteral("qhostty-notify-next-command"));
   QVERIFY(notifyNext != nullptr);

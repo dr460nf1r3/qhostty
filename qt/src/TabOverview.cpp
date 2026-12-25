@@ -2,6 +2,7 @@
 
 #include <QCloseEvent>
 #include <QCoreApplication>
+#include <QIcon>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListWidget>
@@ -46,6 +47,8 @@ TabOverview::TabOverview(const QList<Tab>& tabs, int current, QWidget* parent)
 
   m_search->setPlaceholderText(tr("Search tabs"));
   m_search->setClearButtonEnabled(true);
+  m_search->addAction(QIcon::fromTheme(QStringLiteral("edit-find")),
+                      QLineEdit::LeadingPosition);
   m_search->installEventFilter(this);
   m_list->setViewMode(QListView::IconMode);
   m_list->setIconSize(previewSize);

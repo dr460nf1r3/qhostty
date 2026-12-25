@@ -7,6 +7,7 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QKeySequenceEdit>
 #include <QLineEdit>
 #include <QListWidget>
@@ -28,9 +29,15 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
       m_directory(new QLineEdit(m_form)),
       m_color(new QComboBox(m_form)),
       m_shortcut(new QKeySequenceEdit(m_form)),
-      m_remove(new QPushButton(tr("Remove"), this)),
-      m_up(new QPushButton(tr("Up"), this)),
-      m_down(new QPushButton(tr("Down"), this)) {
+      m_remove(new QPushButton(QIcon::fromTheme(QStringLiteral("list-remove")),
+                               tr("Remove"),
+                               this)),
+      m_up(new QPushButton(QIcon::fromTheme(QStringLiteral("go-up")),
+                           tr("Up"),
+                           this)),
+      m_down(new QPushButton(QIcon::fromTheme(QStringLiteral("go-down")),
+                             tr("Down"),
+                             this)) {
   setWindowTitle(tr("Presets"));
   resize(680, 360);
   m_name->setObjectName(QStringLiteral("qhostty-preset-name"));
@@ -56,7 +63,9 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
       tr("Use a function key, or a key with Ctrl, Alt or Meta. The shortcut "
          "replaces a keybind of Ghostty with the same keys."));
 
-  auto* browse = new QPushButton(tr("Browse…"), m_form);
+  auto* browse =
+      new QPushButton(QIcon::fromTheme(QStringLiteral("document-open-folder")),
+                      tr("Browse…"), m_form);
   auto* directoryRow = new QHBoxLayout();
   directoryRow->addWidget(m_directory, 1);
   directoryRow->addWidget(browse);
@@ -67,7 +76,8 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
   form->addRow(tr("Tab color:"), m_color);
   form->addRow(tr("Shortcut:"), m_shortcut);
 
-  auto* addButton = new QPushButton(tr("Add"), this);
+  auto* addButton = new QPushButton(
+      QIcon::fromTheme(QStringLiteral("list-add")), tr("Add"), this);
   addButton->setObjectName(QStringLiteral("qhostty-preset-add"));
   auto* listButtons = new QHBoxLayout();
   for (QPushButton* button : {addButton, m_remove, m_up, m_down}) {

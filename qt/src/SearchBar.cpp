@@ -1,11 +1,12 @@
 #include "SearchBar.h"
 
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
-#include <QPushButton>
 #include <QSignalBlocker>
+#include <QToolButton>
 
 SearchBar::SearchBar(QWidget* parent)
     : QFrame(parent), m_edit(new QLineEdit(this)), m_count(new QLabel(this)) {
@@ -14,9 +15,21 @@ SearchBar::SearchBar(QWidget* parent)
   // The match count is not readable on the terminal.
   setAutoFillBackground(true);
   m_edit->setPlaceholderText(tr("Search"));
-  auto* previous = new QPushButton(tr("Previous"), this);
-  auto* next = new QPushButton(tr("Next"), this);
-  auto* close = new QPushButton(tr("Close"), this);
+  m_edit->setClearButtonEnabled(true);
+  m_edit->addAction(QIcon::fromTheme(QStringLiteral("edit-find")),
+                    QLineEdit::LeadingPosition);
+  const auto createButton = [this](const QString& icon, const QString& text) {
+    auto* button = new QToolButton(this);
+    button->setAutoRaise(true);
+    button->setIcon(QIcon::fromTheme(icon));
+    // Shows if the icon theme does not have the icon.
+    button->setText(text);
+    button->setToolTip(text);
+    return button;
+  };
+  auto* previous = createButton(QStringLiteral("go-up"), tr("Previous"));
+  auto* next = createButton(QStringLiteral("go-down"), tr("Next"));
+  auto* close = createButton(QStringLiteral("dialog-close"), tr("Close"));
 
   auto* layout = new QHBoxLayout(this);
   layout->setContentsMargins(6, 4, 6, 4);
@@ -28,9 +41,9 @@ SearchBar::SearchBar(QWidget* parent)
   layout->addWidget(close);
 
   connect(m_edit, &QLineEdit::textChanged, this, &SearchBar::needleChanged);
-  connect(previous, &QPushButton::clicked, this, &SearchBar::previousRequested);
-  connect(next, &QPushButton::clicked, this, &SearchBar::nextRequested);
-  connect(close, &QPushButton::clicked, this, &SearchBar::closeRequested);
+  connect(previous, &QToolButton::clicked, this, &SearchBar::previousRequested);
+  connect(next, &QToolButton::clicked, this, &SearchBar::nextRequested);
+  connect(close, &QToolButton::clicked, this, &SearchBar::closeRequested);
 }
 
 void SearchBar::open(const QString& needle) {

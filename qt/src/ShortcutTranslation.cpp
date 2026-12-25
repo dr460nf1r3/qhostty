@@ -171,6 +171,15 @@ QKeySequence shortcutForTrigger(ghostty_input_trigger_s trigger) {
                                 : QKeySequence(QKeyCombination(modifiers, key));
 }
 
+QKeySequence shortcutForAction(ghostty_config_t config, const QString& action) {
+  if (config == nullptr) {
+    return {};
+  }
+  const QByteArray binding = action.toUtf8();
+  return shortcutForTrigger(ghostty_config_keybind_for_action(
+      config, binding.constData(), static_cast<uintptr_t>(binding.size())));
+}
+
 QString portalTrigger(ghostty_input_trigger_s trigger) {
   const QKeySequence sequence = shortcutForTrigger(trigger);
   if (sequence.isEmpty()) {
