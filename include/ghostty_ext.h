@@ -28,6 +28,10 @@ GHOSTTY_API void ghostty_config_enumerate_global_keybinds(
     ghostty_config_t,
     void*,
     ghostty_config_global_keybind_cb);
+GHOSTTY_API ghostty_input_trigger_s ghostty_config_keybind_for_action(
+    ghostty_config_t,
+    const char*,
+    uintptr_t);
 GHOSTTY_API bool ghostty_config_has_font_family(ghostty_config_t);
 GHOSTTY_API bool ghostty_config_has_working_directory(ghostty_config_t);
 GHOSTTY_API void ghostty_app_set_cgroup_scope_cb(ghostty_app_t,

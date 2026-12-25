@@ -1,5 +1,6 @@
 #include "TerminalContextMenu.h"
 
+#include "ActionIcons.h"
 #include "ClosedItems.h"
 #include "EmbeddedTabs.h"
 #include "GhosttyApp.h"
@@ -10,6 +11,7 @@
 #include "OutputMonitor.h"
 #include "Presets.h"
 #include "ShareMenu.h"
+#include "ShortcutTranslation.h"
 #include "SleepInhibitor.h"
 #include "TerminalTab.h"
 #include "TerminalText.h"
@@ -18,6 +20,7 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QIcon>
 
 #include <utility>
 
@@ -30,8 +33,9 @@ TerminalContextMenu::TerminalContextMenu(GhosttyApp* app,
   m_copyAction =
       addBindingAction(this, tr("Copy"), QStringLiteral("copy_to_clipboard"));
   addBindingAction(this, tr("Paste"), QStringLiteral("paste_from_clipboard"));
-  addMonitorActions(monitor);
   addSeparator();
+  addFileActions();
+  m_fileActionsEnd = addSeparator();
   addBindingAction(this, tr("Clear"), QStringLiteral("clear_screen"));
   addBindingAction(this, tr("Reset"), QStringLiteral("reset"));
 
@@ -47,6 +51,8 @@ TerminalContextMenu::TerminalContextMenu(GhosttyApp* app,
   }
   addInputMenu();
   qhostty::addOutputMenu(this, m_terminal);
+  addSeparator();
+  addMonitorActions(monitor);
   addSeparator();
   addConfigMenu();
 
@@ -67,30 +73,44 @@ bool TerminalContextMenu::takeNotifyNextCommand() {
 }
 
 void TerminalContextMenu::addMonitorActions(OutputMonitor* monitor) {
-  m_notifyNextCommandAction = addAction(tr("Notify on Next Command Finish"));
+  m_notifyNextCommandAction =
+      addAction(QIcon::fromTheme(QStringLiteral("notifications")),
+                tr("Notify on Next Command Finish"));
   m_notifyNextCommandAction->setObjectName(
       QStringLiteral("qhostty-notify-next-command"));
   m_notifyNextCommandAction->setCheckable(true);
-  m_monitorActivityAction = addAction(tr("Monitor for Activity"));
+  m_monitorActivityAction =
+      addAction(QIcon::fromTheme(QStringLiteral("visibility")),
+                tr("Monitor for Activity"));
   m_monitorActivityAction->setCheckable(true);
   connect(m_monitorActivityAction, &QAction::toggled, monitor,
           &OutputMonitor::setActivityEnabled);
-  m_monitorSilenceAction = addAction(tr("Monitor for Silence"));
+  m_monitorSilenceAction =
+      addAction(QIcon::fromTheme(QStringLiteral("notifications-disabled")),
+                tr("Monitor for Silence"));
   m_monitorSilenceAction->setCheckable(true);
   connect(m_monitorSilenceAction, &QAction::toggled, monitor,
           &OutputMonitor::setSilenceEnabled);
 
-  m_keepAwakeAction = addAction(tr("Keep Computer Awake During Commands"));
+  m_keepAwakeAction =
+      addAction(QIcon::fromTheme(QStringLiteral("system-suspend-inhibited")),
+                tr("Keep Computer Awake During Commands"));
   m_keepAwakeAction->setObjectName(QStringLiteral("qhostty-keep-awake"));
   m_keepAwakeAction->setCheckable(true);
   connect(m_keepAwakeAction, &QAction::triggered, this, [this](bool checked) {
     m_app->sleepInhibitor()->setWatched(m_terminal, checked);
   });
-  m_openAtLineAction = addAction(QString());
+}
+
+void TerminalContextMenu::addFileActions() {
+  m_openAtLineAction =
+      addAction(QIcon::fromTheme(QStringLiteral("document-edit")), QString());
   m_openAtLineAction->setObjectName(QStringLiteral("qhostty-open-at-line"));
   connect(m_openAtLineAction, &QAction::triggered, this,
           [this] { qhostty::openFile(m_file); });
-  m_showInFileManagerAction = addAction(QString());
+  m_showInFileManagerAction = addAction(
+      QIcon::fromTheme(QStringLiteral("system-file-manager-symbolic")),
+      QString());
   m_showInFileManagerAction->setObjectName(
       QStringLiteral("qhostty-show-in-file-manager"));
   connect(m_showInFileManagerAction, &QAction::triggered, this, [this] {
@@ -100,6 +120,7 @@ void TerminalContextMenu::addMonitorActions(OutputMonitor* monitor) {
 
 void TerminalContextMenu::addSplitMenu() {
   QMenu* splitMenu = addMenu(tr("Split"));
+  splitMenu->setIcon(QIcon::fromTheme(QStringLiteral("view-split-left-right")));
   splitMenu->setObjectName(QStringLiteral("qhostty-context-split-menu"));
   addBindingAction(splitMenu, tr("Change Title…"),
                    QStringLiteral("prompt_surface_title"));
@@ -112,7 +133,9 @@ void TerminalContextMenu::addSplitMenu() {
                    QStringLiteral("new_split:right"));
   addBindingAction(splitMenu, tr("Split Automatically"),
                    QStringLiteral("new_split:auto"));
-  QAction* moveToTab = splitMenu->addAction(tr("Move Split to New Tab"));
+  QAction* moveToTab =
+      splitMenu->addAction(QIcon::fromTheme(QStringLiteral("tab-detach")),
+                           tr("Move Split to New Tab"));
   moveToTab->setObjectName(QStringLiteral("qhostty-move-split-to-tab"));
   // After the menu closes, because this moves the parent of the menu.
   connect(moveToTab, &QAction::triggered, m_terminal,
@@ -126,6 +149,7 @@ void TerminalContextMenu::addSplitMenu() {
 
 void TerminalContextMenu::addTabMenu() {
   QMenu* tabMenu = addMenu(tr("Tab"));
+  tabMenu->setIcon(QIcon::fromTheme(QStringLiteral("tab-duplicate")));
   tabMenu->setObjectName(QStringLiteral("qhostty-context-tab-menu"));
   // Some actions need a window of Qhostty.
   const bool standalone = !m_app->isEmbedded();
@@ -159,6 +183,7 @@ void TerminalContextMenu::addTabMenu() {
 
 void TerminalContextMenu::addWindowMenu() {
   QMenu* windowMenu = addMenu(tr("Window"));
+  windowMenu->setIcon(QIcon::fromTheme(QStringLiteral("window")));
   windowMenu->setObjectName(QStringLiteral("qhostty-context-window-menu"));
   addBindingAction(windowMenu, tr("New Window"), QStringLiteral("new_window"));
   if (!m_app->isEmbedded()) {
@@ -170,6 +195,7 @@ void TerminalContextMenu::addWindowMenu() {
 void TerminalContextMenu::addInputMenu() {
   using Scope = TerminalTab::InputScope;
   QMenu* inputMenu = addMenu(tr("Type In"));
+  inputMenu->setIcon(QIcon::fromTheme(QStringLiteral("input-keyboard")));
   inputMenu->setObjectName(QStringLiteral("qhostty-context-input-menu"));
   auto* group = new QActionGroup(inputMenu);
   const auto add = [this, inputMenu, group](const QString& label, Scope scope) {
@@ -206,10 +232,13 @@ void TerminalContextMenu::setInputScope(TerminalTab::InputScope scope) {
 
 void TerminalContextMenu::addConfigMenu() {
   QMenu* configMenu = addMenu(tr("Config"));
+  configMenu->setIcon(QIcon::fromTheme(QStringLiteral("configure")));
   configMenu->setObjectName(QStringLiteral("qhostty-context-config-menu"));
-  connect(configMenu->addAction(tr("Settings…")), &QAction::triggered, this,
-          [this] { m_app->showSettings(); });
-  QAction* desktopColors = configMenu->addAction(tr("Colors from Desktop"));
+  addBindingAction(configMenu, tr("Settings…"),
+                   QStringLiteral("open_config:settings"));
+  QAction* desktopColors = configMenu->addAction(
+      QIcon::fromTheme(QStringLiteral("preferences-desktop-color")),
+      tr("Colors from Desktop"));
   desktopColors->setObjectName(QStringLiteral("qhostty-desktop-colors"));
   desktopColors->setCheckable(true);
   // After the menu closes, because this changes its palette.
@@ -219,7 +248,9 @@ void TerminalContextMenu::addConfigMenu() {
           [this, desktopColors] {
             desktopColors->setChecked(m_app->usesDesktopColors());
           });
-  QAction* desktopFont = configMenu->addAction(tr("Font from Desktop"));
+  QAction* desktopFont = configMenu->addAction(
+      QIcon::fromTheme(QStringLiteral("preferences-desktop-font")),
+      tr("Font from Desktop"));
   desktopFont->setObjectName(QStringLiteral("qhostty-desktop-font"));
   desktopFont->setCheckable(true);
   connect(desktopFont, &QAction::triggered, m_app,
@@ -228,8 +259,11 @@ void TerminalContextMenu::addConfigMenu() {
     desktopFont->setChecked(m_app->usesDesktopFont());
   });
   if (!m_app->isEmbedded()) {
-    connect(configMenu->addAction(tr("Tab Color Rules…")), &QAction::triggered,
-            this, [this] { m_app->editTabColorRules(m_terminal->window()); });
+    connect(
+        configMenu->addAction(QIcon::fromTheme(QStringLiteral("fill-color")),
+                              tr("Tab Color Rules…")),
+        &QAction::triggered, this,
+        [this] { m_app->editTabColorRules(m_terminal->window()); });
   }
   addBindingAction(configMenu, tr("Open Configuration"),
                    QStringLiteral("open_config"));
@@ -240,14 +274,30 @@ void TerminalContextMenu::addConfigMenu() {
 QAction* TerminalContextMenu::addBindingAction(QMenu* menu,
                                                const QString& label,
                                                const QString& binding) {
-  QAction* action = menu->addAction(label);
+  QAction* action = menu->addAction(qhostty::iconForAction(binding), label);
   action->setData(binding);
+  m_bindingActions.append(action);
   connect(action, &QAction::triggered, m_terminal,
           [this, binding] { m_terminal->runBindingAction(binding); });
   return action;
 }
 
+void TerminalContextMenu::updateShortcuts() {
+  for (QAction* action : std::as_const(m_bindingActions)) {
+    // Only the text: a shortcut of the action would conflict with the keybind
+    // of Ghostty.
+    QString text = action->text().section(u'\t', 0, 0);
+    const QKeySequence shortcut =
+        qhostty::shortcutForAction(m_app->config(), action->data().toString());
+    if (!shortcut.isEmpty()) {
+      text += u'\t' + shortcut.toString(QKeySequence::NativeText);
+    }
+    action->setText(text);
+  }
+}
+
 void TerminalContextMenu::updateActions() {
+  updateShortcuts();
   // The host of the panel can also change these.
   const OutputMonitor* monitor = m_terminal->outputMonitor();
   m_monitorActivityAction->setChecked(monitor->isActivityEnabled());
@@ -263,7 +313,7 @@ void TerminalContextMenu::updateActions() {
   delete m_webShortcutsMenu;
   const QString selection = qhostty::selectionText(m_terminal->surface());
   m_webShortcutsMenu =
-      qhostty::addWebShortcuts(this, m_notifyNextCommandAction, selection);
+      qhostty::addWebShortcuts(this, m_openAtLineAction, selection);
   if (const EmbeddedTabs* tabs = EmbeddedTabs::of(m_terminal)) {
     addActions(tabs->hostActions());
   }
@@ -272,9 +322,9 @@ void TerminalContextMenu::updateActions() {
   const QString& path = m_file.path;
   m_openAtLineAction->setVisible(m_file.line > 0);
   m_openAtLineAction->setText(tr("Open at Line %1").arg(m_file.line));
-  m_openWith = qhostty::addOpenWith(this, path);
+  m_openWith = qhostty::addOpenWith(this, m_openAtLineAction, path);
   delete m_shareMenu;
-  m_shareMenu = qhostty::addShareMenu(this, path, selection);
+  m_shareMenu = qhostty::addShareMenu(this, m_fileActionsEnd, path, selection);
   m_showInFileManagerAction->setData(
       path.isEmpty() ? m_terminal->currentDirectory() : path);
   m_showInFileManagerAction->setText(path.isEmpty()

@@ -781,7 +781,8 @@ void MainWindow::connectTab(TerminalTab* tab) {
 }
 
 void MainWindow::addTabColorMenu(QMenu* menu, TerminalTab* tab) {
-  QMenu* colors = menu->addMenu(tr("Color"));
+  QMenu* colors = menu->addMenu(QIcon::fromTheme(QStringLiteral("fill-color")),
+                                tr("Color"));
   const auto addRole = [colors, tab](qhostty::TabColorRole role,
                                      const QString& label) {
     QAction* action = colors->addAction(qhostty::tabColorIcon(role), label);
