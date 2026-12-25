@@ -130,7 +130,7 @@ void TerminalContextMenu::addTabMenu() {
   // Some actions need a window of Qhostty.
   const bool standalone = !m_app->isEmbedded();
   if (standalone) {
-    addBindingAction(tabMenu, tr("Change Tab Title…"),
+    addBindingAction(tabMenu, tr("Rename Tab…"),
                      QStringLiteral("prompt_tab_title"));
   }
   addBindingAction(tabMenu, tr("New Tab"), QStringLiteral("new_tab"));
