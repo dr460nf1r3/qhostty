@@ -217,8 +217,13 @@ jobs:
           UPSTREAM_TAG: ${{ steps.apply.outputs.tag }}
         run: |
           tag="${UPSTREAM_TAG#v}-qhostty1"
-          git tag -a "$tag" -m "Qhostty $tag" \
-            -m "Ghostty $UPSTREAM_TAG with the Qhostty fork commits."
+          git show main:.github/scripts/qhostty-release-notes.sh > "$RUNNER_TEMP/notes.sh"
+          {
+            echo "Qhostty $tag"
+            echo
+            bash "$RUNNER_TEMP/notes.sh" "$tag" HEAD
+          } > "$RUNNER_TEMP/tag.txt"
+          git tag -a "$tag" -F "$RUNNER_TEMP/tag.txt"
           for delay in 10 30 60 120 0; do
             git push origin "refs/tags/$tag" && break
             [ "$delay" -gt 0 ] || exit 1
@@ -226,7 +231,8 @@ jobs:
           done
           echo "Pushed tag $tag." >> "$GITHUB_STEP_SUMMARY"
 
-      # Also makes the releases that an earlier run failed to make.
+      # The "Qhostty release" workflow makes the release when a tag is pushed.
+      # This is for tags without that workflow, and for failed runs.
       - name: Make missing releases
         if: ${{ !cancelled() && steps.apply.outcome == 'success' }}
         env:
@@ -234,16 +240,13 @@ jobs:
           # gh would otherwise use the upstream remote.
           GH_REPO: ${{ github.repository }}
         run: |
+          git show main:.github/scripts/qhostty-release-notes.sh > "$RUNNER_TEMP/notes.sh"
           for tag in $(git tag -l '*-qhostty*' --sort=creatordate); do
             gh release view "$tag" >/dev/null 2>&1 && continue
-            version=${tag%-qhostty*}
-            upstream_tag=v${version#v}
-            {
-              echo "Ghostty [$upstream_tag](https://github.com/ghostty-org/ghostty/releases/tag/$upstream_tag) with the Qhostty fork commits:"
-              echo
-              git log --reverse --format='- %s' "refs/upstream-tags/$upstream_tag..$tag"
-            } > "$RUNNER_TEMP/notes.md"
+            bash "$RUNNER_TEMP/notes.sh" "$tag" > "$RUNNER_TEMP/notes.md"
+            # The other workflow can be faster.
             gh release create "$tag" --verify-tag \
-              --title "Qhostty $tag" --notes-file "$RUNNER_TEMP/notes.md"
+              --title "Qhostty $tag" --notes-file "$RUNNER_TEMP/notes.md" ||
+              gh release view "$tag" >/dev/null
             echo "Made the release $tag." >> "$GITHUB_STEP_SUMMARY"
           done

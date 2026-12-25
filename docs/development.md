@@ -116,6 +116,14 @@ The packages have to be fetched again when `build.zig.zon.txt` changes. With `QH
 
 A release is a tag on this branch. It is named after the Ghostty version and a number, for example `1.4.0-qhostty1`. The number is increased when Qhostty changes are released on the same version of Ghostty.
 
+When a tag is pushed, the _Qhostty release_ workflow creates the GitHub release. Its text contains the Ghostty version and the subjects of the commits that are new since the previous tag. Commits for documentation, packaging, CI and tests are left out. To see the text before the tag exists, run:
+
+```sh
+.github/scripts/qhostty-release-notes.sh 1.4.0-qhostty6 release/1.4.0
+```
+
+The workflow can also be started by hand with the name of a tag. It then replaces the text of an existing release.
+
 When a new version of Ghostty is released, the _Upstream rebase_ workflow creates the first tag for it. The release branch and later tags are created by hand.
 
 ## Translations
