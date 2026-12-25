@@ -239,6 +239,8 @@ qt_add_library(qhostty_frontend STATIC
   src/Toast.h
   src/TouchInput.cpp
   src/TouchInput.h
+  src/UpdateCheck.cpp
+  src/UpdateCheck.h
   src/WebShortcuts.cpp
   src/WebShortcuts.h
   src/settings/ConfigFile.cpp
@@ -585,6 +587,7 @@ if(BUILD_TESTING)
     SOURCES
       tests/tst_WindowActions.cpp
     LIBRARIES
+      Qt6::Network
       qhostty_test_support
   )
   set_tests_properties(

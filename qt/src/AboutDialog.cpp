@@ -62,6 +62,11 @@ AboutDialog::AboutDialog(QWidget* parent) : QDialog(parent) {
   copy->setIcon(QIcon::fromTheme(QStringLiteral("edit-copy")));
   connect(copy, &QPushButton::clicked, this,
           [] { QApplication::clipboard()->setText(versionText()); });
+  auto* updates =
+      buttons->addButton(tr("Check for Updates"), QDialogButtonBox::ActionRole);
+  updates->setIcon(QIcon::fromTheme(QStringLiteral("update-none")));
+  connect(updates, &QPushButton::clicked, this,
+          &AboutDialog::updateCheckRequested);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
   auto* layout = new QVBoxLayout(this);
@@ -74,11 +79,14 @@ AboutDialog::AboutDialog(QWidget* parent) : QDialog(parent) {
   layout->setSizeConstraint(QLayout::SetFixedSize);
 }
 
+QString AboutDialog::version() {
+  return QStringLiteral(QHOSTTY_VERSION);
+}
+
 QString AboutDialog::versionText() {
   QStringList lines;
-  if (const QString version = QStringLiteral(QHOSTTY_VERSION);
-      !version.isEmpty()) {
-    lines.append(QStringLiteral("Qhostty: ") + version);
+  if (!version().isEmpty()) {
+    lines.append(QStringLiteral("Qhostty: ") + version());
   }
   lines.append(QStringLiteral("Ghostty: ") + ghosttyVersion());
   lines.append(QStringLiteral("Qt: ") + QString::fromLatin1(qVersion()));

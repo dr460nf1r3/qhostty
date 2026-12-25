@@ -12,6 +12,7 @@
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 #include "TestSupport.h"
+#include "UpdateCheck.h"
 #include "settings/ConfigStore.h"
 
 #include <QApplication>
@@ -31,6 +32,8 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTabBar>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
@@ -51,6 +54,13 @@ class WindowActionsTest final : public QObject {
  private slots:
   static void initTestCase();
   void opensForwardedTabsAndWindows();
+  void appliesOptionsToOneWindow();
+  void reloadsOptionsOfWindow();
+  void restoresOptionsOfWindow();
+  void hidesTitleBarWhenMaximized();
+  void comparesReleases_data();
+  void comparesReleases();
+  void checksForUpdates();
   void splitsTerminalWithId();
   void splitsSpaceEvenly();
   void routesWindowActions();
@@ -126,6 +136,195 @@ void WindowActionsTest::opensForwardedTabsAndWindows() {
   QVERIFY(second != first);
   delete second;
   delete first;
+}
+
+namespace {
+QStringList newWindow(const QStringList& options) {
+  return QStringList{QStringLiteral("qhostty"), QStringLiteral("+new-window")} +
+         options;
+}
+
+QByteArray backgroundOf(const MainWindow* window) {
+  const TerminalWidget* terminal = window->currentTab()->activeTerminal();
+  return qhostty::configColor(terminal->config(), "background")
+      .value_or(QColor())
+      .name()
+      .toLatin1();
+}
+}  // namespace
+
+void WindowActionsTest::appliesOptionsToOneWindow() {
+  const ConfigHome home("background = #101010\n");
+  QVERIFY(home.isValid());
+  QTemporaryDir directory;
+  QFile file(directory.filePath(QStringLiteral("more")));
+  QVERIFY(file.open(QIODevice::WriteOnly));
+  file.write("cursor-style = bar\n");
+  file.close();
+
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  const MainWindow* plain = ghostty.activate(newWindow({}), directory.path());
+  // The path is relative to the folder of the sender.
+  MainWindow* own = ghostty.activate(
+      newWindow({QStringLiteral("--background=#202020"),
+                 QStringLiteral("--window-subtitle=working-directory"),
+                 QStringLiteral("--config-file=more")}),
+      directory.path());
+  QCOMPARE(backgroundOf(plain), "#101010");
+  QCOMPARE(backgroundOf(own), "#202020");
+  QCOMPARE(qhostty::configText(own->config(), "cursor-style"), "bar");
+  QCOMPARE(qhostty::configText(own->config(), "window-subtitle"),
+           "working-directory");
+  QCOMPARE(qhostty::configText(plain->config(), "window-subtitle"), "false");
+
+  // New tabs and splits have the options of the window.
+  own->addTab();
+  QCOMPARE(backgroundOf(own), "#202020");
+  TerminalTab* tab = own->currentTab();
+  tab->newSplit(tab->activeTerminal(), GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  QCOMPARE(backgroundOf(own), "#202020");
+
+  // A tab in an existing window can have other options than the window.
+  MainWindow* tabbed =
+      ghostty.activate({QStringLiteral("qhostty"), QStringLiteral("+new-tab"),
+                        QStringLiteral("--background=#303030")},
+                       directory.path());
+  QCOMPARE(backgroundOf(tabbed), "#303030");
+  tabbed->addTab();
+  QVERIFY(backgroundOf(tabbed) != "#303030");
+}
+
+void WindowActionsTest::reloadsOptionsOfWindow() {
+  if (QGuiApplication::platformName() == QStringLiteral("offscreen")) {
+    QSKIP("Terminals need an OpenGL context");
+  }
+  const ConfigHome home("background = #101010\n");
+  QVERIFY(home.isValid());
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  const MainWindow* plain =
+      ghostty.activate(newWindow({}), QDir::currentPath());
+  const MainWindow* own = ghostty.activate(
+      newWindow({QStringLiteral("--background=#202020")}), QDir::currentPath());
+  QTRY_VERIFY(own->currentTab()->activeTerminal()->surface() != nullptr);
+
+  QVERIFY(home.write("background = #404040\nforeground = #505050\n"));
+  QVERIFY(ghostty.reloadConfig());
+  QTRY_COMPARE(backgroundOf(plain), "#404040");
+  QCOMPARE(backgroundOf(own), "#202020");
+  const auto foreground = [](const MainWindow* window) {
+    return qhostty::configColor(
+               window->currentTab()->activeTerminal()->config(), "foreground")
+        ->name();
+  };
+  QTRY_COMPARE(foreground(own), QStringLiteral("#505050"));
+}
+
+void WindowActionsTest::restoresOptionsOfWindow() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  const MainWindow* own = ghostty.activate(
+      newWindow({QStringLiteral("--background=#202020")}), QDir::currentPath());
+  auto* restored = new MainWindow(&ghostty, nullptr, nullptr, false);
+  restored->restoreState(own->saveState());
+  QCOMPARE(backgroundOf(restored), "#202020");
+  QCOMPARE(qhostty::configColor(restored->config(), "background"),
+           QColor(QStringLiteral("#202020")));
+}
+
+void WindowActionsTest::hidesTitleBarWhenMaximized() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow* window = ghostty.activate(
+      newWindow({QStringLiteral("--gtk-titlebar-hide-when-maximized")}),
+      QDir::currentPath());
+  const auto frameless = [window] {
+    return window->windowHandle()->flags().testFlag(Qt::FramelessWindowHint);
+  };
+  QVERIFY(!frameless());
+  window->setWindowState(Qt::WindowMaximized);
+  QTRY_VERIFY(frameless());
+  QVERIFY(window->isVisible());
+  window->setWindowState(Qt::WindowNoState);
+  QTRY_VERIFY(!frameless());
+}
+
+void WindowActionsTest::comparesReleases_data() {
+  QTest::addColumn<QString>("version");
+  QTest::addColumn<QString>("than");
+  QTest::addColumn<bool>("newer");
+  const auto add = [](const char* version, const char* than, bool newer) {
+    QTest::addRow("%s > %s", version, than)
+        << QString::fromLatin1(version) << QString::fromLatin1(than) << newer;
+  };
+  add("1.4.0-qhostty6", "1.4.0-qhostty5", true);
+  add("1.4.0-qhostty10", "1.4.0-qhostty9", true);
+  add("1.10.0-qhostty1", "1.9.9-qhostty3", true);
+  add("1.4.0-qhostty5", "1.4.0-qhostty5", false);
+  add("1.4.0-qhostty5", "1.4.1-qhostty1", false);
+  add("1.4.0-qhostty6", "1.4.0-qhostty5-3-gabcdef0", false);
+  add("v1.4.0", "1.4.0-qhostty5", false);
+}
+
+void WindowActionsTest::comparesReleases() {
+  QFETCH(const QString, version);
+  QFETCH(const QString, than);
+  QFETCH(const bool, newer);
+  QCOMPARE(qhostty::isNewerRelease(version, than), newer);
+}
+
+void WindowActionsTest::checksForUpdates() {
+  QTcpServer server;
+  QVERIFY(server.listen(QHostAddress::LocalHost));
+  QByteArray body = R"({"tag_name": "1.4.0-qhostty6"})";
+  QByteArray request;
+  connect(&server, &QTcpServer::newConnection, &server, [&] {
+    QTcpSocket* socket = server.nextPendingConnection();
+    connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+      request = socket->readAll();
+      socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " +
+                    QByteArray::number(body.size()) + "\r\n\r\n" + body);
+      socket->disconnectFromHost();
+    });
+  });
+  const QUrl source(
+      QStringLiteral("http://127.0.0.1:%1/latest").arg(server.serverPort()));
+  // The text of the result, and whether there is a release to show.
+  const auto check = [&source](const QString& version) {
+    qhostty::UpdateCheck dialog(version, nullptr, source);
+    dialog.show();
+    auto* label = dialog.findChild<QLabel*>();
+    const QString waiting = label->text();
+    [&] { QTRY_VERIFY(label->text() != waiting); }();
+    const QList<QPushButton*> buttons = dialog.findChildren<QPushButton*>();
+    const bool shows = std::any_of(
+        buttons.cbegin(), buttons.cend(), [](const QPushButton* button) {
+          return button->text().contains(QStringLiteral("Show Release")) &&
+                 button->isVisible();
+        });
+    return std::pair(label->text(), shows);
+  };
+  auto [text, shows] = check(QStringLiteral("1.4.0-qhostty5"));
+  QVERIFY2(text.contains(QStringLiteral("1.4.0-qhostty6 is available")),
+           qPrintable(text));
+  QVERIFY(shows);
+  // Nothing about the user or the version.
+  QVERIFY(request.toLower().contains("user-agent: qhostty\r\n"));
+  QVERIFY(!request.contains("qhostty5"));
+
+  std::tie(text, shows) = check(QStringLiteral("1.4.0-qhostty6"));
+  QVERIFY2(text.contains(QStringLiteral("up to date")), qPrintable(text));
+  QVERIFY(!shows);
+  std::tie(text, shows) = check(QStringLiteral("unstable-2026"));
+  QVERIFY2(text.contains(QStringLiteral("development")), qPrintable(text));
+  QVERIFY(shows);
+  body = R"({"tag_name": "../../evil"})";
+  std::tie(text, shows) = check(QStringLiteral("1.4.0-qhostty5"));
+  QVERIFY(!shows);
+  body = "not JSON";
+  std::tie(text, shows) = check(QStringLiteral("1.4.0-qhostty5"));
+  QVERIFY(!shows);
 }
 
 void WindowActionsTest::splitsTerminalWithId() {
