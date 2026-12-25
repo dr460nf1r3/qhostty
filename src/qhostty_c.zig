@@ -255,6 +255,76 @@ const Embedded = struct {
         return null;
     }
 
+    const LinkCallback = *const fn (?*anyopaque, [*]const u8, usize) callconv(.c) void;
+
+    /// Call the callback with the text of each link in the viewport, from top
+    /// to bottom. A link can come more than once. The callback must not use
+    /// the surface.
+    export fn ghostty_surface_enumerate_links(
+        surface: *Surface,
+        userdata: ?*anyopaque,
+        callback: LinkCallback,
+    ) void {
+        enumerateLinks(surface, userdata, callback) catch |err| {
+            log.warn("cannot list the links err={}", .{err});
+        };
+    }
+
+    fn enumerateLinks(
+        surface: *Surface,
+        userdata: ?*anyopaque,
+        callback: LinkCallback,
+    ) !void {
+        const core = &surface.core_surface;
+        const state = &core.renderer_state;
+        state.mutex.lockUncancelable(global.io());
+        defer state.mutex.unlock(global.io());
+
+        const alloc = global.alloc();
+        const screen = state.terminal.screens.active;
+        const top = screen.pages.getTopLeft(.viewport);
+        const bottom = screen.pages.getBottomRight(.viewport) orelse return;
+        var first = true;
+        var rows = top.rowIterator(.right_down, bottom);
+        while (rows.next()) |pin| : (first = false) {
+            const page = pin.node.page();
+            const row = pin.rowAndCell().row;
+            if (core.config.link_osc8 and row.hyperlink) {
+                var previous: ?terminal.size.HyperlinkCountInt = null;
+                for (page.getCells(row)) |*cell| {
+                    const id = if (cell.hyperlink) page.lookupHyperlink(cell) else null;
+                    defer previous = id;
+                    if (id == null or id == previous) continue;
+                    const uri = page.hyperlink_set.get(page.memory, id.?).uri.slice(page.memory);
+                    callback(userdata, uri.ptr, uri.len);
+                }
+            }
+
+            // The row where the line starts has all of its links.
+            if (row.wrap_continuation and !first) continue;
+            const line = screen.selectLine(.{
+                .pin = pin,
+                .whitespace = null,
+                .semantic_prompt_boundary = false,
+            }) orelse continue;
+            const map = try screen.selectionStringMap(alloc, .{ .sel = line, .trim = false });
+            defer map.deinit(alloc);
+            for (core.config.links) |link| {
+                var matches = map.searchIterator(link.regex);
+                while (try matches.next()) |found| {
+                    var match = found;
+                    defer match.deinit();
+                    const text = try screen.selectionString(alloc, .{
+                        .sel = match.selection(),
+                        .trim = false,
+                    });
+                    defer alloc.free(text);
+                    callback(userdata, text.ptr, text.len);
+                }
+            }
+        }
+    }
+
     /// Return true if the last key press ran a keybind and did not go to the
     /// terminal. Only valid right after a key press for which
     /// ghostty_surface_key_is_binding returned true.

@@ -75,6 +75,13 @@ typedef struct {
   void* handle;
 } ghostty_frame_s;
 
+typedef void (*ghostty_link_cb)(void*, const char*, uintptr_t);
+
+// Calls the callback with the text of each link on the screen, from top to
+// bottom. The callback must not use the surface.
+GHOSTTY_API void ghostty_surface_enumerate_links(ghostty_surface_t,
+                                                 void*,
+                                                 ghostty_link_cb);
 GHOSTTY_API bool ghostty_surface_ran_keybind(ghostty_surface_t);
 
 typedef enum {
