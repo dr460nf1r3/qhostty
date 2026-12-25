@@ -79,7 +79,7 @@ build() {
     cmake -S /qhostty/src/qt -B /qhostty/build -G Ninja \
       -DCMAKE_BUILD_TYPE=Debug -DCMAKE_INSTALL_PREFIX=/usr \
       -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_TESTING=OFF \
-      -DQHOSTTY_GENERIC_WAYLAND_BLUR=OFF
+      -DQHOSTTY_GENERIC_WAYLAND_BLUR=OFF -DQHOSTTY_LAYER_SHELL=OFF
     cmake --build /qhostty/build
     DESTDIR=/qhostty/install cmake --install /qhostty/build > /dev/null
   '
