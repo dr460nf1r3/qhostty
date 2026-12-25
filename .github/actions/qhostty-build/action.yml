@@ -35,7 +35,7 @@ runs:
 
     - name: Configure
       shell: bash
-      run: cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
+      run: cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DQHOSTTY_LAYER_SHELL=OFF
 
     - name: Build
       shell: bash

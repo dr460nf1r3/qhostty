@@ -37,8 +37,16 @@ testers.runNixOSTest {
     machine.sleep(5)
 
     with subtest("The launcher starts Qhostty"):
-        machine.send_key("meta_l")
-        machine.wait_for_text("All Applications", timeout=60)
+        # Plasma ignores the key while it still loads the panel.
+        for _ in range(6):
+            machine.send_key("esc")
+            machine.sleep(1)
+            machine.send_key("meta_l")
+            machine.sleep(5)
+            if "All Applications" in machine.get_screen_text():
+                break
+        else:
+            raise Exception("The launcher did not open")
         machine.send_chars("qhostty", delay=0.1)
         machine.wait_for_text("Qhostty", timeout=60)
         machine.screenshot("launcher")
