@@ -253,8 +253,8 @@ int main(int argc, char** argv) {
       QStringLiteral("dr460nf1r3.github.io"));
   QApplication::setDesktopFileName(identity.appId);
   QIcon bundledIcon;
-  for (const int size : {16, 32, 64, 128, 256, 512}) {
-    bundledIcon.addFile(QStringLiteral(":/icons/ghostty-%1.png").arg(size),
+  for (const int size : {16, 22, 32, 48, 64, 128, 256, 512}) {
+    bundledIcon.addFile(QStringLiteral(":/icons/qhostty-%1.png").arg(size),
                         QSize(size, size));
   }
   QApplication::setWindowIcon(QIcon::fromTheme(
