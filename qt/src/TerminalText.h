@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 
 #include <ghostty_ext.h>
 
@@ -14,6 +15,11 @@ namespace qhostty {
 [[nodiscard]] qsizetype viewportOffset(ghostty_surface_t surface,
                                        uint32_t column,
                                        uint32_t row);
+
+// The web addresses and the existing files on the screen, each one once. The
+// last one comes first. Relative paths start at the directory.
+[[nodiscard]] QStringList viewportLinks(ghostty_surface_t surface,
+                                        const QString& directory);
 
 // UTF-8 text, or empty if there is no such content.
 [[nodiscard]] QByteArray exportText(ghostty_surface_t surface,

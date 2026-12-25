@@ -11,6 +11,8 @@
 #include "ShortcutTranslation.h"
 #include "TabColorRules.h"
 #include "TabColorRulesDialog.h"
+#include "TabTitle.h"
+#include "TabTitleDialog.h"
 #include "TestSupport.h"
 
 #include <QApplication>
@@ -19,6 +21,7 @@
 #include <QMimeData>
 #include <QPalette>
 #include <QScopeGuard>
+#include <QSettings>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
@@ -67,6 +70,7 @@ class DesktopTest final : public QObject {
   void sumsLauncherProgress();
   void listsPlaces();
   void matchesTabColorRules();
+  void formatsTabTitles();
 };
 
 void DesktopTest::calculatesQuickTerminalGeometry() {
@@ -413,6 +417,45 @@ void DesktopTest::listsPlaces() {
       QStringLiteral("ssh -p 2222 -l me -t -- host ")));
   QVERIFY(places.at(2).command.contains(QStringLiteral("/var/www")));
   QVERIFY(qhostty::placePresets(QStringLiteral("/none")).isEmpty());
+}
+
+void DesktopTest::formatsTabTitles() {
+  const QString home = QDir::homePath();
+  const qhostty::TabPlace local = {{},
+                                   home + QStringLiteral("/work/app"),
+                                   false,
+                                   QStringLiteral("ada"),
+                                   QStringLiteral("vim")};
+  qhostty::TabPlace server = local;
+  server.host = QStringLiteral("prod");
+  const QString title = QStringLiteral("notes");
+
+  QVERIFY(qhostty::TabTitleFormat{}.isEmpty());
+  QCOMPARE(qhostty::TabTitleFormat{}.format(local, title), QString());
+  const qhostty::TabTitleFormat format{QStringLiteral("%d: %n (%w)"),
+                                       QStringLiteral("%u@%h %D 100%% %x %")};
+  QCOMPARE(format.format(local, title), QStringLiteral("app: vim (notes)"));
+  QCOMPARE(format.format(server, title),
+           QStringLiteral("ada@prod ~/work/app 100% %x %"));
+  // Text from a program is not a format.
+  QCOMPARE(format.format(local, QStringLiteral("%n")),
+           QStringLiteral("app: vim (%n)"));
+  const qhostty::TabTitleFormat folder{QStringLiteral("%d"), {}};
+  QCOMPARE(folder.format({{}, home}, title), QStringLiteral("~"));
+  QCOMPARE(folder.format({{}, QStringLiteral("/")}, title),
+           QStringLiteral("/"));
+
+  qhostty::TabTitleDialog dialog(format);
+  QCOMPARE(dialog.format(), format);
+  dialog.findChild<QLineEdit*>(QStringLiteral("qhostty-tab-title-local"))
+      ->setText(QStringLiteral(" %n "));
+  QCOMPARE(dialog.format().local, QStringLiteral("%n"));
+
+  QTemporaryDir directory;
+  QSettings settings(directory.filePath(QStringLiteral("test.conf")),
+                     QSettings::IniFormat);
+  QVERIFY(format.save(settings));
+  QCOMPARE(qhostty::TabTitleFormat::load(settings), format);
 }
 
 void DesktopTest::matchesTabColorRules() {

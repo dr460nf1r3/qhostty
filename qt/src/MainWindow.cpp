@@ -622,14 +622,20 @@ void MainWindow::detachTab(int index, std::optional<QPoint> position) {
     return;
   }
 
-  auto* detached = new MainWindow(m_app, nullptr, nullptr, false);
-  detached->adoptTab(tab, title);
-  detached->resize(size());
+  MainWindow* detached = openInNewWindow(tab, title);
   if (position.has_value()) {
     detached->move(*position);
   }
-  detached->show();
   closeIfEmpty();
+}
+
+MainWindow* MainWindow::openInNewWindow(TerminalTab* tab,
+                                        const QString& title) {
+  auto* window = new MainWindow(m_app, nullptr, nullptr, false);
+  window->adoptTab(tab, title);
+  window->resize(size());
+  window->show();
+  return window;
 }
 
 MainWindow* MainWindow::ownerOf(const TerminalTab* tab) {
@@ -796,6 +802,13 @@ void MainWindow::connectTab(TerminalTab* tab) {
             if (TerminalTab* moved =
                     TerminalTab::moveToNewTab(m_app, terminal, m_stack)) {
               adoptTab(moved, moved->title());
+            }
+          });
+  connect(tab, &TerminalTab::newWindowRequested, this,
+          [this](TerminalWidget* terminal) {
+            if (TerminalTab* moved =
+                    TerminalTab::moveToNewTab(m_app, terminal, nullptr)) {
+              openInNewWindow(moved, moved->title());
             }
           });
   // The last split moved to another tab.

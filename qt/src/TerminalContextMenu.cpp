@@ -21,6 +21,7 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QIcon>
+#include <QKeySequence>
 
 #include <utility>
 
@@ -34,12 +35,24 @@ TerminalContextMenu::TerminalContextMenu(GhosttyApp* app,
       addBindingAction(this, tr("Copy"), QStringLiteral("copy_to_clipboard"));
   addBindingAction(this, tr("Paste"), QStringLiteral("paste_from_clipboard"));
   addSeparator();
+  QAction* openLink =
+      addAction(QIcon::fromTheme(QStringLiteral("internet-services")),
+                tr("Open Link…") + u'\t' +
+                    TerminalWidget::linkPickerShortcut().toString(
+                        QKeySequence::NativeText));
+  openLink->setObjectName(QStringLiteral("qhostty-open-link"));
+  // After the menu closes, because the menu gives the focus back.
+  connect(openLink, &QAction::triggered, m_terminal,
+          &TerminalWidget::showLinkPicker, Qt::QueuedConnection);
   addFileActions();
   m_fileActionsEnd = addSeparator();
   addBindingAction(this, tr("Clear"), QStringLiteral("clear_screen"));
   addBindingAction(this, tr("Reset"), QStringLiteral("reset"));
 
   addSeparator();
+  if (!m_app->isEmbedded()) {
+    qhostty::addPresetMenu(this, m_terminal);
+  }
   addSplitMenu();
   addTabMenu();
   addWindowMenu();
@@ -144,11 +157,30 @@ void TerminalContextMenu::addSplitMenu() {
   // After the menu closes, because this moves the parent of the menu.
   connect(moveToTab, &QAction::triggered, m_terminal,
           &TerminalWidget::newTabRequested, Qt::QueuedConnection);
-  connect(splitMenu, &QMenu::aboutToShow, moveToTab, [this, moveToTab] {
-    moveToTab->setEnabled(m_terminal->splitCount() > 1);
+  QList<QAction*> needSplits{moveToTab};
+  if (!m_app->isEmbedded()) {
+    QAction* moveToWindow =
+        splitMenu->addAction(QIcon::fromTheme(QStringLiteral("window-new")),
+                             tr("Move Split to New Window"));
+    moveToWindow->setObjectName(QStringLiteral("qhostty-move-split-to-window"));
+    connect(moveToWindow, &QAction::triggered, m_terminal,
+            &TerminalWidget::newWindowRequested, Qt::QueuedConnection);
+    needSplits.append(moveToWindow);
+  }
+  connect(splitMenu, &QMenu::aboutToShow, moveToTab, [this, needSplits] {
+    for (QAction* action : needSplits) {
+      action->setEnabled(m_terminal->splitCount() > 1);
+    }
   });
   addBindingAction(splitMenu, tr("Close Split"),
                    QStringLiteral("close_surface"));
+  splitMenu->addSeparator();
+  QAction* headers = splitMenu->addAction(tr("Show Split Headers"));
+  headers->setObjectName(QStringLiteral("qhostty-split-headers"));
+  headers->setCheckable(true);
+  connect(headers, &QAction::triggered, m_app, &GhosttyApp::setSplitHeaders);
+  connect(splitMenu, &QMenu::aboutToShow, headers,
+          [this, headers] { headers->setChecked(m_app->splitHeaders()); });
 }
 
 void TerminalContextMenu::addTabMenu() {
@@ -163,7 +195,6 @@ void TerminalContextMenu::addTabMenu() {
   }
   addBindingAction(tabMenu, tr("New Tab"), QStringLiteral("new_tab"));
   if (standalone) {
-    qhostty::addPresetMenu(tabMenu, m_terminal);
     qhostty::addPlacesMenu(tabMenu, m_terminal);
     qhostty::addSshMenu(tabMenu, m_terminal);
     qhostty::addLayoutMenu(tabMenu, m_terminal);
@@ -266,6 +297,11 @@ void TerminalContextMenu::addConfigMenu() {
                               tr("Tab Color Rules…")),
         &QAction::triggered, this,
         [this] { m_app->editTabColorRules(m_terminal->window()); });
+    connect(
+        configMenu->addAction(QIcon::fromTheme(QStringLiteral("edit-rename")),
+                              tr("Tab Titles…")),
+        &QAction::triggered, this,
+        [this] { m_app->editTabTitles(m_terminal->window()); });
   }
   addBindingAction(configMenu, tr("Open Configuration"),
                    QStringLiteral("open_config"));

@@ -16,6 +16,8 @@
 #include <QSettings>
 #include <QShortcut>
 
+#include <algorithm>
+
 namespace qhostty {
 namespace {
 
@@ -29,12 +31,6 @@ const QString shortcutName = QStringLiteral("qhostty-preset-shortcut");
 
 QString label(const char* text) {
   return QCoreApplication::translate("Presets", text);
-}
-
-QString expandHome(const QString& path) {
-  return path == u'~' || path.startsWith(QStringLiteral("~/"))
-             ? QDir::homePath() + path.mid(1)
-             : path;
 }
 
 // A terminal can move to another window.
@@ -168,6 +164,21 @@ bool savePresets(const QList<Preset>& presets) {
   return settings.status() == QSettings::NoError;
 }
 
+std::optional<Preset> findPreset(const QString& name) {
+  const QList<Preset> presets = loadPresets();
+  const auto found = std::find_if(
+      presets.cbegin(), presets.cend(),
+      [&name](const Preset& preset) { return preset.name == name; });
+  return found == presets.cend() ? std::nullopt : std::optional(*found);
+}
+
+QString startDirectory(const Preset& preset) {
+  const QString& path = preset.directory;
+  return path == u'~' || path.startsWith(QStringLiteral("~/"))
+             ? QDir::homePath() + path.mid(1)
+             : path;
+}
+
 bool isPresetShortcut(const QKeySequence& shortcut) {
   if (shortcut.count() != 1) {
     return false;
@@ -197,7 +208,7 @@ void updatePresetShortcuts(MainWindow* window) {
 
 void openPreset(MainWindow* window, const Preset& preset) {
   const QByteArray command = preset.command.toUtf8();
-  const QByteArray directory = expandHome(preset.directory).toUtf8();
+  const QByteArray directory = startDirectory(preset).toUtf8();
   TerminalTab* tab = window->currentTab();
   TerminalWidget* source = tab != nullptr ? tab->activeTerminal() : nullptr;
   const ghostty_surface_config_s inherited =
@@ -228,7 +239,7 @@ void openPreset(GhosttyApp* app, const Preset& preset) {
     return;
   }
   const QByteArray command = preset.command.toUtf8();
-  const QByteArray directory = expandHome(preset.directory).toUtf8();
+  const QByteArray directory = startDirectory(preset).toUtf8();
   ghostty_surface_config_s config = ghostty_surface_config_new();
   config.command = command.isEmpty() ? nullptr : command.constData();
   config.working_directory =

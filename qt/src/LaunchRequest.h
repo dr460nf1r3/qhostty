@@ -29,7 +29,11 @@ struct LaunchRequest {
   [[nodiscard]] static QString argumentFor(Action action);
 
   Action action = Action::NewWindow;
+  // The name of the preset. The other options have priority over it.
+  QString preset;
   QString workingDirectory;
+  // False if the working directory is only that of the sender.
+  bool choosesDirectory = false;
   QString command;
   QString initialInput;
   QString title;
