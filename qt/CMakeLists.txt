@@ -27,12 +27,21 @@ find_package(OpenGL REQUIRED COMPONENTS EGL)
 option(QHOSTTY_GENERIC_WAYLAND_BLUR
   "Blur through ext-background-effect-v1 without KDE Frameworks. Uses Qt private API, so the build works only with the exact Qt version it was built with."
   ON)
+option(QHOSTTY_LAYER_SHELL
+  "Place the quick terminal on Wayland with LayerShellQt. Without it, the compositor decides where the quick terminal is."
+  ON)
+if(QHOSTTY_LAYER_SHELL)
+  find_package(LayerShellQt 6.6)
+  if(NOT LayerShellQt_FOUND)
+    message(FATAL_ERROR
+      "The quick terminal needs LayerShellQt 6.6 on Wayland. Install it, or set QHOSTTY_LAYER_SHELL=OFF to build without it.")
+  endif()
+endif()
 find_package(Qt6 6.5 QUIET COMPONENTS Multimedia)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(XkbCommon REQUIRED IMPORTED_TARGET xkbcommon xkbcommon-x11)
 pkg_check_modules(WaylandClient REQUIRED IMPORTED_TARGET wayland-client)
 pkg_check_modules(Xcb REQUIRED IMPORTED_TARGET xcb)
-find_package(LayerShellQt 6.6 QUIET)
 find_package(KF6WindowSystem QUIET)
 find_package(KF6GlobalAccel QUIET)
 find_package(KF6KIO QUIET)
@@ -301,7 +310,7 @@ if(TARGET Qt6::Multimedia)
   target_compile_definitions(qhostty_frontend PRIVATE
     QHOSTTY_HAS_MULTIMEDIA=1)
 endif()
-if(TARGET LayerShellQt::Interface)
+if(QHOSTTY_LAYER_SHELL)
   target_link_libraries(qhostty_frontend PRIVATE LayerShellQt::Interface)
   target_compile_definitions(qhostty_frontend PRIVATE
     QHOSTTY_HAS_LAYER_SHELL=1)

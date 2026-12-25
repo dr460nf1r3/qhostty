@@ -325,6 +325,8 @@ void showQuickTerminal(MainWindow* window,
   constexpr bool layerShell = false;
 #endif
   if (layerShell) {
+    // For a compositor without the protocol, such as the one of GNOME.
+    window->resize(target.size());
     applyLayerShell(handle, screen, target.size(), settings);
   } else {
     window->setGeometry(target);
