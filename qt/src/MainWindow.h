@@ -119,6 +119,8 @@ class MainWindow final : public QMainWindow {
   void closeIfEmpty();
   void startTabDrag(int index);
   void showTabMenu(const QPoint& position);
+  // The tab bar and the New Tab button.
+  [[nodiscard]] QWidget* createTabRow();
   void connectTab(TerminalTab* tab);
   void addTabColorMenu(QMenu* menu, TerminalTab* tab);
   void updateTabColor(TerminalTab* tab);
@@ -148,6 +150,7 @@ class MainWindow final : public QMainWindow {
   QStackedWidget* m_stack;
   RecentTabSwitcher* m_recentTabs;
   QVBoxLayout* m_layout = nullptr;
+  QWidget* m_tabRow;
   Toast* m_toast = nullptr;
   Role m_role;
   CloseState m_closeState = CloseState::Default;

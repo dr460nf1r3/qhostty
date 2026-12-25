@@ -35,6 +35,7 @@
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTemporaryDir>
+#include <QToolButton>
 #include <QWheelEvent>
 #include <QWindow>
 #include <QtTest>
@@ -70,6 +71,7 @@ class TabsTest final : public QObject {
   void colorsTabs();
   void showsTabOverview();
   void handlesTabBarClicks();
+  void showsTabMenu();
   void stylesTabBar();
   void colorsTabsWithOutputAlerts();
   void switchesTabsByHorizontalScroll();
@@ -105,9 +107,13 @@ void TabsTest::controlsTabBarVisibility() {
   window.applyConfig(config);
   ghostty_config_free(config);
   QVERIFY(tabBar->isHidden());
+  auto* newTab =
+      window.findChild<QToolButton*>(QStringLiteral("qhostty-new-tab"));
+  QVERIFY(newTab->parentWidget()->isHidden());
 
   window.addTab();
   QVERIFY(!tabBar->isHidden());
+  QVERIFY(!newTab->parentWidget()->isHidden());
 
   ghostty_action_s action = {};
   action.tag = GHOSTTY_ACTION_CLOSE_TAB;
@@ -231,6 +237,25 @@ void TabsTest::handlesTabBarClicks() {
   QVERIFY(tabBar->tabAt(empty) < 0);
   QTest::mouseDClick(tabBar, Qt::LeftButton, {}, empty);
   QCOMPARE(tabBar->count(), 3);
+  window.findChild<QToolButton*>(QStringLiteral("qhostty-new-tab"))->click();
+  QCOMPARE(tabBar->count(), 4);
+}
+
+void TabsTest::showsTabMenu() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.addTab();
+  window.addTab();
+  auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
+  TerminalTab* middle = window.tabs().at(1);
+  emit tabBar->customContextMenuRequested(tabBar->tabRect(1).center());
+  const auto* menu = window.findChild<QMenu*>({}, Qt::FindDirectChildrenOnly);
+  QVERIFY(menu != nullptr);
+  QAction* closeOthers = menu->actions().constLast();
+  QVERIFY(closeOthers->isEnabled());
+  closeOthers->trigger();
+  QCOMPARE(window.tabs(), QList<TerminalTab*>{middle});
 }
 
 void TabsTest::stylesTabBar() {
