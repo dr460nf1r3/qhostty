@@ -1,5 +1,6 @@
 #pragma once
 
+#include "settings/ConfigSchema.h"
 #include "settings/ConfigStore.h"
 #include "settings/ConfigValues.h"
 
@@ -11,11 +12,12 @@
 #include <functional>
 
 class QDialogButtonBox;
+class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QListWidget;
 class QScrollArea;
-class QVBoxLayout;
+class QToolButton;
 
 namespace qhostty {
 
@@ -37,15 +39,26 @@ class SettingsWindow final : public QWidget {
   void closeEvent(QCloseEvent* event) override;
 
  private:
-  struct Category {
-    QString id;
-    QString title;
-    QString icon;
-    QStringList prefixes;
+  struct Section {
+    QLabel* heading = nullptr;
+    // Shows or hides the options of the section. nullptr if they are always
+    // visible.
+    QToolButton* toggle = nullptr;
+    QStringList keys;
   };
 
-  void buildCategories();
-  void buildEditors();
+  struct Page {
+    QString title;
+    QList<Section> sections;
+  };
+
+  // The search field and the list of the pages.
+  [[nodiscard]] QWidget* createSidebar();
+  // The title, the options and the buttons.
+  [[nodiscard]] QWidget* createContent();
+  void buildPages();
+  void addEditor(const ConfigOption& option);
+  [[nodiscard]] QToolButton* createAdvancedToggle();
   // Keeps options in step that change the effect of each other.
   void connectFonts();
   void connectCursor();
@@ -59,25 +72,33 @@ class SettingsWindow final : public QWidget {
   void showValues(const ConfigValues& defaults, const ConfigValues& current);
   // The errors of the last save.
   void showErrors();
+  // Opens the page of the option.
+  void reveal(const QString& key);
+  void setStatus(const QString& text);
   void filter();
+  void showAdvanced(bool shown);
+  // For the options of the open page.
+  void restoreDefaults();
   bool apply();
   void updateButtons();
-  [[nodiscard]] QString categoryOf(const QString& key) const;
+  // The open page, or nullptr during a search.
+  [[nodiscard]] const Page* currentPage() const;
 
   std::function<void()> m_reload;
   QString m_desktopFont;
   ConfigStore m_store;
-  QList<Category> m_categories;
+  QList<Page> m_pages;
   QHash<QString, OptionEditor*> m_editors;
-  QHash<QString, QString> m_editorCategory;
   QSet<QString> m_edited;
 
   QLineEdit* m_search;
-  QListWidget* m_categoryList;
+  QListWidget* m_pageList;
+  QLabel* m_title;
   QScrollArea* m_scroll;
-  QVBoxLayout* m_rows;
+  QFormLayout* m_form;
   QLabel* m_status;
   QDialogButtonBox* m_buttons;
+  bool m_advancedShown = false;
 };
 
 }  // namespace qhostty

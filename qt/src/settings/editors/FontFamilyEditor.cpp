@@ -34,6 +34,7 @@ QFontComboBox* FontFamilyEditor::addRow(const QString& family) {
   auto* combo = new QFontComboBox(row);
   combo->setFontFilters(QFontComboBox::MonospacedFonts);
   combo->setEditable(true);
+  combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
   combo->setCurrentText(family);
   // An empty family means the built-in default font.
   combo->lineEdit()->setPlaceholderText(tr("Default font"));
