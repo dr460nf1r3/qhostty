@@ -81,6 +81,7 @@ The default keybinds are those of Ghostty, with the following exceptions, which 
 | Ctrl+( and Ctrl+) | Split to the right or down |
 | Ctrl+Alt+Shift+arrow keys | Resize the split |
 | F3 and Shift+F3 | Go to the next or previous search result |
+| Ctrl+Shift+L | List the links on the screen |
 
 Ctrl+Enter is sent to the program in the terminal. To toggle fullscreen with it as in Ghostty, add `keybind = ctrl+enter=toggle_fullscreen` to the configuration. `qhostty +list-keybinds` prints all keybinds.
 
@@ -92,7 +93,7 @@ Unless noted otherwise, these are in the context menu of the terminal.
 
 ### Tabs and splits
 
-You can drag tabs and splits to another position or to another window. The tab overview shows a preview of every tab and has a search field. Ctrl+Tab goes through the tabs in the order of the tab bar by default, and can be switched to last-used order as in Konsole.
+You can drag tabs and splits to another position or to another window. To move the window, drag the empty part of the tab bar. The tabs are only as wide as their titles. Set `gtk-wide-tabs = true` to make them fill the bar as in Ghostty. The tab overview shows a preview of every tab and has a search field. Ctrl+Tab goes through the tabs in the order of the tab bar by default, and can be switched to last-used order as in Konsole.
 
 A closed tab, split or window can be opened again with _Undo Close_. The programs in it keep running until the time set in `undo-timeout` has passed, which is 5 seconds by default. Terminals whose program has exited cannot be opened again, and closing the last window quits Qhostty unless `quit-after-last-window-closed` is `false`. There is no default shortcut. To add one, bind the `undo` action:
 
@@ -101,7 +102,17 @@ undo-timeout = 30s
 keybind = ctrl+shift+z=performable:undo
 ```
 
-A new tab can be opened from a preset, a saved layout, a host in `~/.ssh/config` or a folder from the Places panel of Dolphin. A preset can have a shortcut, which is set in _Edit Presets…_ and has priority over the keybinds of Ghostty. Tabs can have a color, which you set by hand or with rules for the SSH host, the folder or the root user.
+A new tab can be opened from a preset, a saved layout, a host in `~/.ssh/config` or a folder from the Places panel of Dolphin. Tabs can have a color, which you set by hand or with rules for the SSH host, the folder or the root user.
+
+A preset has a name, a command, a folder and a tab color, similar to a profile in Konsole. Create as many as you need in _New Tab from Preset > Edit Presets…_. A preset can also have a shortcut, which has priority over the keybinds of Ghostty. To use a preset from a script or a launcher, give its name on the command line. The options `-e` and `--working-directory` have priority over the command and the folder of the preset:
+
+```sh
+qhostty +new-tab --preset="Log server"
+```
+
+By default, a tab shows the title that the program sets. To show the folder, the program, the user or the SSH host instead, select _Config > Tab Titles…_. For example, `%d: %n` shows `src: vim`. SSH connections have their own format.
+
+_Split > Show Split Headers_ adds a bar with the title, a zoom button and a close button above each split. You can drag the split by this bar. It is disabled by default.
 
 The _Type In_ menu sends the keyboard input to all splits of a tab or to all tabs of a window.
 
@@ -123,6 +134,8 @@ Windows, tabs, splits and their folders are restored after logging in again. Pro
 
 Right-click a path in the terminal to open it with another application, show it in the file manager or share it. If the path has a line number, such as `main.cpp:42:7`, the file is opened at that line. This works if the default application for the file is Kate, KWrite, KDevelop, VS Code, Zed or Sublime Text. Other editors open the file without the line.
 
+To open a link without the mouse, press Ctrl+Shift+L or select _Open Link…_. This lists the web addresses and the existing files on the screen, starting with the last one. A keybind for Ctrl+Shift+L in the configuration has priority over the list.
+
 Hold Ctrl over the path of an image to see a preview. Formats that Qt cannot read need the `kio-extras` package.
 
 When you drop files on the terminal, a menu asks if you want to paste the path, change to the folder, or copy, move or link the files.
@@ -133,7 +146,7 @@ Qhostty can also be the application for `ssh://` links. It asks before connectin
 
 The output can be saved as text or HTML, or printed. You can also jump to the previous or next command and copy the output of the last command, which requires the shell integration of Ghostty.
 
-A tab can notify you when there is output, when there has been no output for a while, or when a command finishes.
+As in Konsole, the title of a background tab changes its color when there is new output. A tab can also notify you when there is output, when there has been no output for a while, or when a command finishes.
 
 Touchscreens, input methods and screen readers are supported. The command palette and the terminal inspector of Ghostty are available as well.
 
