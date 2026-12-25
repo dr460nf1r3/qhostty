@@ -1,6 +1,6 @@
 #pragma once
 
-#include <QDialog>
+#include <QFrame>
 #include <QIcon>
 #include <QList>
 #include <QPointer>
@@ -13,7 +13,9 @@ class QTreeWidget;
 class QTreeWidgetItem;
 class TerminalWidget;
 
-class CommandPalette final : public QDialog {
+// Runs Ghostty commands by name. It is at the top of its parent, and closes
+// when it loses the focus.
+class CommandPalette final : public QFrame {
   Q_OBJECT
 
  public:
@@ -26,6 +28,8 @@ class CommandPalette final : public QDialog {
 
  protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
+  void showEvent(QShowEvent* event) override;
+  void closeEvent(QCloseEvent* event) override;
 
  private:
   struct Entry {
@@ -38,6 +42,7 @@ class CommandPalette final : public QDialog {
     QPointer<TerminalWidget> focusTarget;
   };
 
+  void updatePosition();
   void load(ghostty_config_t config, const QList<TerminalWidget*>& terminals);
   void filter(const QString& text);
   void select(QTreeWidgetItem* item);

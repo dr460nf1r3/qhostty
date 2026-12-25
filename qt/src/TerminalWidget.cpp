@@ -2,7 +2,6 @@
 
 #include "CellGrid.h"
 #include "ClipboardBridge.h"
-#include "CloseQuestion.h"
 #include "CommandNotification.h"
 #include "ConfigReader.h"
 #include "DragMime.h"
@@ -42,6 +41,7 @@
 #include <QHideEvent>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QMouseEvent>
@@ -150,6 +150,10 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
   m_overlays->setScrollbarEnabled(showsScrollbar());
   connectTouchInput();
   connectSearchBar();
+  connect(m_overlays, &TerminalOverlays::restartRequested, this,
+          &TerminalWidget::restart);
+  connect(m_overlays, &TerminalOverlays::closeRequested, this,
+          [this] { requestClose(false); });
   connect(m_overlays, &TerminalOverlays::dragStarted, this,
           &TerminalWidget::dragRequested);
   connect(m_overlays, &TerminalOverlays::scrollRequested, this,
@@ -223,12 +227,21 @@ void TerminalWidget::connectSearchBar() {
           &TerminalWidget::runKeybind);
 }
 
+QStringList TerminalWidget::runningPrograms() const {
+  if (m_surface == nullptr || !ghostty_surface_needs_confirm_quit(m_surface)) {
+    return {};
+  }
+  const std::optional<int> pid = qhostty::commandPid(m_surface);
+  const QString name = pid ? qhostty::processName(*pid) : QString();
+  return name.isEmpty() ? QStringList() : QStringList(name);
+}
+
 void TerminalWidget::requestClose(bool processAlive) {
   if (processAlive && m_surface != nullptr &&
       ghostty_surface_needs_confirm_quit(m_surface)) {
-    const bool confirmed = qhostty::confirmClose(
+    const bool confirmed = m_app->confirmClose(
         this, tr("Close terminal?"),
-        tr("A process is still running in this terminal."));
+        tr("A process is still running in this terminal."), runningPrograms());
     if (!confirmed) {
       return;
     }
@@ -493,7 +506,10 @@ void TerminalWidget::exportText(const QByteArray& text) {
 void TerminalWidget::initializeGL() {
   connect(context(), &QOpenGLContext::aboutToBeDestroyed, this,
           &TerminalWidget::cleanupContext, Qt::DirectConnection);
+  realize();
+}
 
+void TerminalWidget::realize() {
   const bool dmabuf = m_presenter.initialize(context());
   m_contextRealized = true;
   const bool recreated = m_surface != nullptr;
@@ -641,7 +657,9 @@ QVariant TerminalWidget::inputMethodQuery(Qt::InputMethodQuery query) const {
 }
 
 void TerminalWidget::mouseMoveEvent(QMouseEvent* event) {
-  if (m_focusFollowsMouse && !hasFocus()) {
+  // Not from a text field, such as the search bar or the command palette.
+  if (m_focusFollowsMouse && !hasFocus() &&
+      qobject_cast<QLineEdit*>(QApplication::focusWidget()) == nullptr) {
     setFocus(Qt::MouseFocusReason);
   }
   sendMousePosition(event->position(), event->modifiers());
@@ -1111,6 +1129,25 @@ void TerminalWidget::typeText(const QByteArray& text) {
   key.action = GHOSTTY_ACTION_PRESS;
   key.text = text.constData();
   ghostty_surface_key(m_surface, key);
+}
+
+void TerminalWidget::restart() {
+  if (m_surface == nullptr || !ghostty_surface_process_exited(m_surface) ||
+      context() == nullptr) {
+    return;
+  }
+  emit surfaceClosing();
+  destroySurface();
+  m_overlays->setExitCode(std::nullopt);
+  m_overlays->clearProgress();
+  m_workingDirectoryUtf8 = m_workingDirectory.toUtf8();
+  // The first terminal of a window sets the size of the window.
+  m_config.context = GHOSTTY_SURFACE_CONTEXT_TAB;
+  makeCurrent();
+  realize();
+  doneCurrent();
+  scheduleSurfaceFocus(hasFocus());
+  update();
 }
 
 void TerminalWidget::destroySurface() {

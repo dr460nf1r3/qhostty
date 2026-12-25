@@ -237,7 +237,10 @@ void TabsTest::handlesTabBarClicks() {
   QVERIFY(tabBar->tabAt(empty) < 0);
   QTest::mouseDClick(tabBar, Qt::LeftButton, {}, empty);
   QCOMPARE(tabBar->count(), 3);
-  window.findChild<QToolButton*>(QStringLiteral("qhostty-new-tab"))->click();
+  auto* newTab =
+      window.findChild<QToolButton*>(QStringLiteral("qhostty-new-tab"));
+  QCOMPARE(newTab->menu()->actions().size(), 4);
+  newTab->click();
   QCOMPARE(tabBar->count(), 4);
 }
 

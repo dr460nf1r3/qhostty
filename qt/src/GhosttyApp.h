@@ -52,6 +52,13 @@ class GhosttyApp final : public QObject {
   [[nodiscard]] bool isEmbedded() const { return m_mode == Mode::Embedded; }
   bool initialize();
   bool reloadConfig();
+  // Asks before running processes end. False if the user keeps them, or if the
+  // parent is gone. The user can turn the question off.
+  [[nodiscard]] bool confirmClose(QWidget* parent,
+                                  const QString& title,
+                                  const QString& text,
+                                  const QStringList& programs);
+  void showAbout(QWidget* parent);
 
   [[nodiscard]] ghostty_app_t handle() const { return m_app; }
   [[nodiscard]] ghostty_config_t config() const { return m_config.handle(); }

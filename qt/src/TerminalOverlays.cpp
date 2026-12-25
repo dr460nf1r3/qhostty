@@ -1,17 +1,23 @@
 #include "TerminalOverlays.h"
 
 #include "ConfigReader.h"
+#include "OverlayStyle.h"
 #include "SearchBar.h"
 #include "SplitHandle.h"
+#include "TabColors.h"
 
 #include <QEvent>
 #include <QFrame>
+#include <QHBoxLayout>
+#include <QIcon>
 #include <QLabel>
 #include <QPalette>
 #include <QProgressBar>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QTimer>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <chrono>
@@ -58,7 +64,9 @@ TerminalOverlays::TerminalOverlays(QWidget* terminal)
       m_gridSizeTimer(new QTimer(this)),
       m_dropZone(new QWidget(terminal)),
       m_dragHandle(new SplitHandle(terminal)),
-      m_status(new QLabel(terminal)),
+      m_statusFrame(new QFrame(terminal)),
+      m_status(new QLabel(m_statusFrame)),
+      m_exitButtons(new QWidget(m_statusFrame)),
       m_readOnlyBadge(
           createBadge(QStringLiteral("qhostty-readonly"), terminal)),
       m_inputBadge(createBadge(QStringLiteral("qhostty-input"), terminal)),
@@ -81,9 +89,6 @@ TerminalOverlays::TerminalOverlays(QWidget* terminal)
 
   m_gridSize->setObjectName(QStringLiteral("qhostty-resize-overlay"));
   m_gridSize->setAttribute(Qt::WA_TransparentForMouseEvents, true);
-  m_gridSize->setStyleSheet(QStringLiteral(
-      "#qhostty-resize-overlay { background: rgba(32, 32, 32, 220); "
-      "color: white; border-radius: 6px; padding: 4px 10px; }"));
   m_gridSize->hide();
   m_gridSizeTimer->setSingleShot(true);
   connect(m_gridSizeTimer, &QTimer::timeout, m_gridSize, &QWidget::hide);
@@ -97,13 +102,7 @@ TerminalOverlays::TerminalOverlays(QWidget* terminal)
           &TerminalOverlays::dragStarted);
   m_dragHandle->hide();
 
-  m_status->setObjectName(QStringLiteral("qhostty-status"));
-  m_status->setStyleSheet(
-      QStringLiteral("#qhostty-status { background: rgba(32, 32, 32, 220); "
-                     "color: white; border-radius: 6px; padding: 4px 10px; }"));
-  m_status->setAlignment(Qt::AlignCenter);
-  m_status->setWordWrap(true);
-  m_status->hide();
+  createStatus();
 
   m_readOnlyBadge->setText(tr("Read-only"));
   m_inputBadge->setBackgroundRole(QPalette::Highlight);
@@ -131,6 +130,40 @@ TerminalOverlays::TerminalOverlays(QWidget* terminal)
 
   updateColors();
   m_terminal->installEventFilter(this);
+}
+
+void TerminalOverlays::createStatus() {
+  m_statusFrame->setObjectName(QStringLiteral("qhostty-status-frame"));
+  m_statusFrame->setCursor(Qt::ArrowCursor);
+  m_status->setObjectName(QStringLiteral("qhostty-status"));
+  m_status->setAlignment(Qt::AlignCenter);
+  m_status->setWordWrap(true);
+
+  const auto createButton = [this](const QString& icon, const QString& text) {
+    auto* button = new QPushButton(QIcon::fromTheme(icon), text, m_exitButtons);
+    // The keyboard stays with the terminal, where any key closes it.
+    button->setFocusPolicy(Qt::NoFocus);
+    return button;
+  };
+  auto* restart = createButton(QStringLiteral("view-refresh"), tr("Restart"));
+  restart->setObjectName(QStringLiteral("qhostty-restart"));
+  auto* close = createButton(QStringLiteral("window-close"), tr("Close"));
+  // Queued, because these can delete the terminal.
+  connect(restart, &QPushButton::clicked, this,
+          &TerminalOverlays::restartRequested, Qt::QueuedConnection);
+  connect(close, &QPushButton::clicked, this, &TerminalOverlays::closeRequested,
+          Qt::QueuedConnection);
+  auto* buttons = new QHBoxLayout(m_exitButtons);
+  buttons->setContentsMargins(0, 0, 0, 0);
+  buttons->addStretch();
+  buttons->addWidget(restart);
+  buttons->addWidget(close);
+  buttons->addStretch();
+
+  auto* layout = new QVBoxLayout(m_statusFrame);
+  layout->addWidget(m_status);
+  layout->addWidget(m_exitButtons);
+  m_statusFrame->hide();
 }
 
 void TerminalOverlays::layout() {
@@ -176,11 +209,11 @@ void TerminalOverlays::layout() {
 
   const int textWidth = std::clamp(width - 4 * margin, 0, statusWidth);
   const int textHeight =
-      (std::min)(m_status->sizeHint().height(), area.height());
-  m_status->setGeometry((width - textWidth) / 2,
-                        (area.height() - textHeight) / 2, textWidth,
-                        textHeight);
-  m_status->raise();
+      (std::min)(m_statusFrame->sizeHint().height(), area.height());
+  m_statusFrame->setGeometry((width - textWidth) / 2,
+                             (area.height() - textHeight) / 2, textWidth,
+                             textHeight);
+  m_statusFrame->raise();
 
   m_dragHandle->adjustSize();
   m_dragHandle->move((area.width() - m_dragHandle->width()) / 2, 0);
@@ -234,7 +267,7 @@ void TerminalOverlays::setRendererFailed(bool failed) {
   updateStatus();
 }
 
-void TerminalOverlays::setExitCode(uint32_t code) {
+void TerminalOverlays::setExitCode(std::optional<uint32_t> code) {
   m_exitCode = code;
   updateStatus();
 }
@@ -245,7 +278,8 @@ void TerminalOverlays::updateStatus() {
   } else if (m_exitCode) {
     m_status->setText(tr("The shell exited with status %1.").arg(*m_exitCode));
   }
-  m_status->setVisible(m_rendererFailed || m_exitCode);
+  m_exitButtons->setVisible(m_exitCode.has_value());
+  m_statusFrame->setVisible(m_rendererFailed || m_exitCode);
   layout();
 }
 
@@ -265,6 +299,7 @@ void TerminalOverlays::setKeyState(const QStringList& tables,
 
 void TerminalOverlays::showGridSize(const ghostty_surface_size_s& size,
                                     ghostty_config_t config) {
+  qhostty::applyOverlayStyle(m_gridSize, m_terminal->palette());
   m_gridSize->setText(
       QStringLiteral("%1 x %2").arg(size.columns).arg(size.rows));
   m_gridSize->adjustSize();
@@ -313,9 +348,9 @@ void TerminalOverlays::setProgress(
 
   QPalette palette = m_terminal->palette();
   if (progress.state == GHOSTTY_PROGRESS_STATE_ERROR) {
-    palette.setColor(QPalette::Highlight, QColor(210, 55, 55));
+    palette.setColor(QPalette::Highlight, qhostty::errorColor());
   } else if (progress.state == GHOSTTY_PROGRESS_STATE_PAUSE) {
-    palette.setColor(QPalette::Highlight, QColor(220, 145, 35));
+    palette.setColor(QPalette::Highlight, qhostty::warningColor());
   }
   m_progressBar->setPalette(palette);
 
@@ -390,6 +425,7 @@ bool TerminalOverlays::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void TerminalOverlays::updateColors() {
+  qhostty::applyOverlayStyle(m_statusFrame, m_terminal->palette());
   constexpr double dropZoneOpacity = 0.35;
   const QColor highlight = m_terminal->palette().color(QPalette::Highlight);
   m_bellBorder->setStyleSheet(

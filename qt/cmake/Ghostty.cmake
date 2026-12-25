@@ -12,6 +12,9 @@ set(QHOSTTY_ZIG_SYSTEM_DIR "" CACHE PATH
 set(QHOSTTY_GHOSTTY_VERSION "" CACHE STRING
   "Ghostty version string for builds without Git metadata")
 
+set(QHOSTTY_VERSION "" CACHE STRING
+  "Qhostty version for the About window, for builds without Git metadata")
+
 set(QHOSTTY_ZIG_EXTRA_ARGS)
 if(QHOSTTY_ZIG_SYSTEM_DIR)
   list(APPEND QHOSTTY_ZIG_EXTRA_ARGS --system "${QHOSTTY_ZIG_SYSTEM_DIR}")

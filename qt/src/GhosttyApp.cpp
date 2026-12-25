@@ -1,5 +1,6 @@
 #include "GhosttyApp.h"
 
+#include "AboutDialog.h"
 #include "ActivityTracker.h"
 #include "CgroupScope.h"
 #include "ClipboardBridge.h"
@@ -23,6 +24,7 @@
 #include "TabColorRulesDialog.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
+#include "settings/ConfigStore.h"
 #include "settings/SettingsWindow.h"
 
 #include <QApplication>
@@ -887,13 +889,42 @@ void GhosttyApp::sendNotification(Notifications::Event event,
   m_notifications->send(event, source, title, body);
 }
 
+bool GhosttyApp::confirmClose(QWidget* parent,
+                              const QString& title,
+                              const QString& text,
+                              const QStringList& programs) {
+  const qhostty::CloseAnswer answer =
+      qhostty::confirmClose(parent, title, text, programs);
+  if (answer == qhostty::CloseAnswer::CloseAndStopAsking) {
+    qhostty::ConfigStore store(qhostty::ConfigStore::defaultPath());
+    if (store.load() && store.save({{QStringLiteral("confirm-close-surface"),
+                                     QStringList{QStringLiteral("false")}}})) {
+      reloadConfig();
+    } else {
+      qWarning("Cannot change confirm-close-surface: %s",
+               qUtf8Printable(store.errorString()));
+    }
+  }
+  return answer != qhostty::CloseAnswer::Keep;
+}
+
+void GhosttyApp::showAbout(QWidget* parent) {
+  auto* dialog = new AboutDialog(parent);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->open();
+}
+
 bool GhosttyApp::closeAllWindows() {
   const bool running = std::any_of(
       m_windows.cbegin(), m_windows.cend(),
       [](const MainWindow* window) { return window->hasRunningProcess(); });
-  if (running && !qhostty::confirmClose(
-                     QApplication::activeWindow(), tr("Close all windows?"),
-                     tr("One or more processes are still running."))) {
+  QStringList programs;
+  for (const MainWindow* window : std::as_const(m_windows)) {
+    programs += window->runningPrograms();
+  }
+  if (running &&
+      !confirmClose(QApplication::activeWindow(), tr("Close all windows?"),
+                    tr("One or more processes are still running."), programs)) {
     return false;
   }
   const QList<QPointer<MainWindow>> windows = {m_windows.cbegin(),
