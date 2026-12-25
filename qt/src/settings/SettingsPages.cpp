@@ -116,14 +116,16 @@ QList<SettingsPage> settingsPages(const QList<ConfigOption>& options,
     if (!advanced.at(index).isEmpty()) {
       // A page with no other section shows its options without a heading.
       const bool only = pages.at(index).sections.isEmpty();
-      pages[index].sections.append({{}, advanced.at(index), !only});
+      pages[index].sections.append(
+          SettingsSection{{}, advanced.at(index), !only});
     }
   }
-  pages.append({QCoreApplication::translate("SettingsCategory", "Other"),
-                QStringLiteral("preferences-other"),
-                {}});
+  pages.append(
+      SettingsPage{QCoreApplication::translate("SettingsCategory", "Other"),
+                   QStringLiteral("preferences-other"),
+                   {}});
   if (!other.isEmpty()) {
-    pages.last().sections.append({{}, other, false});
+    pages.last().sections.append(SettingsSection{{}, other, false});
   }
   pages.removeIf(
       [](const SettingsPage& page) { return page.sections.isEmpty(); });
