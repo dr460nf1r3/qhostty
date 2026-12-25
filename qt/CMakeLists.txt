@@ -214,6 +214,8 @@ qt_add_library(qhostty_frontend STATIC
   src/settings/OptionEditor.h
   src/settings/SettingsHints.cpp
   src/settings/SettingsHints.h
+  src/settings/SettingsPages.cpp
+  src/settings/SettingsPages.h
   src/settings/SettingsWindow.cpp
   src/settings/SettingsWindow.h
   src/settings/editors/BasicEditors.cpp
@@ -453,6 +455,8 @@ if(BUILD_TESTING)
     src/settings/ConfigSchema.h
     src/settings/SettingsHints.cpp
     src/settings/SettingsHints.h
+    src/settings/SettingsPages.cpp
+    src/settings/SettingsPages.h
   )
   add_dependencies(qhostty_config_schema_test qhostty_libghostty)
   qt_add_resources(qhostty_config_schema_test qhostty_test_config_schema
