@@ -6,6 +6,7 @@
 #include "MainWindow.h"
 #include "ShortcutTranslation.h"
 #include "SplitHandle.h"
+#include "SplitPane.h"
 #include "TabColors.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
@@ -30,17 +31,20 @@
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QtTest>
 
 #include <algorithm>
 #include <cmath>
+#include <csignal>
 #include <optional>
 
 class WindowActionsTest final : public QObject {
   Q_OBJECT
 
  private slots:
+  static void initTestCase();
   void opensForwardedTabsAndWindows();
   void splitsTerminalWithId();
   void splitsSpaceEvenly();
@@ -49,6 +53,8 @@ class WindowActionsTest final : public QObject {
   void endsZoomOnNavigation();
   void keepsZoomOnNavigationWhenConfigured();
   void movesSplitToNewTab();
+  void movesSplitToNewWindow();
+  void showsSplitHeaders();
   void restoresWindows();
   void closesSplitsAtOnce();
   void reopensClosedTab();
@@ -64,6 +70,12 @@ class WindowActionsTest final : public QObject {
   void hidesQuickTerminalOnFocusLoss();
   void fadesSplitHandle();
 };
+
+void WindowActionsTest::initTestCase() {
+  // Qt Test handles this signal, but Ghostty has to ignore it when a program
+  // ends.
+  std::signal(SIGPIPE, SIG_IGN);
+}
 
 void WindowActionsTest::opensForwardedTabsAndWindows() {
   GhosttyApp ghostty;
@@ -145,7 +157,8 @@ void WindowActionsTest::splitsSpaceEvenly() {
 
   TerminalWidget* second = tab->newSplit(source, GHOSTTY_SPLIT_DIRECTION_RIGHT);
   QVERIFY(second != nullptr);
-  auto* splitter = qobject_cast<QSplitter*>(source->parentWidget());
+  auto* splitter =
+      qobject_cast<QSplitter*>(source->parentWidget()->parentWidget());
   QVERIFY(splitter != nullptr);
   QTRY_VERIFY(std::abs(source->width() - second->width()) <= 2);
   QTRY_VERIFY(source->width() + second->width() >= total - 2);
@@ -153,7 +166,7 @@ void WindowActionsTest::splitsSpaceEvenly() {
   const int half = second->width();
   TerminalWidget* third = tab->newSplit(second, GHOSTTY_SPLIT_DIRECTION_LEFT);
   QVERIFY(third != nullptr);
-  QCOMPARE(third->parentWidget(), splitter);
+  QCOMPARE(third->parentWidget()->parentWidget(), splitter);
   QTRY_VERIFY(std::abs(second->width() - third->width()) <= 2);
   QVERIFY(std::abs(source->width() - half) <= 2);
 }
@@ -339,7 +352,7 @@ void WindowActionsTest::endsZoomOnNavigation() {
   action = {};
   action.tag = GHOSTTY_ACTION_TOGGLE_SPLIT_ZOOM;
   QVERIFY(window.handleAction(second, action).value_or(false));
-  QVERIFY(first->isHidden());
+  QVERIFY(first->parentWidget()->isHidden());
 
   // Without split-preserve-zoom = navigation, moving to another split ends
   // the zoom, as in Ghostty.
@@ -348,8 +361,8 @@ void WindowActionsTest::endsZoomOnNavigation() {
   action.action.goto_split = GHOSTTY_GOTO_SPLIT_PREVIOUS;
   QVERIFY(window.handleAction(second, action).value_or(false));
   QCOMPARE(tab->activeTerminal(), first);
-  QVERIFY(!first->isHidden());
-  QVERIFY(!second->isHidden());
+  QVERIFY(!first->parentWidget()->isHidden());
+  QVERIFY(!second->parentWidget()->isHidden());
 }
 
 void WindowActionsTest::keepsZoomOnNavigationWhenConfigured() {
@@ -376,8 +389,8 @@ void WindowActionsTest::keepsZoomOnNavigationWhenConfigured() {
   action.action.goto_split = GHOSTTY_GOTO_SPLIT_PREVIOUS;
   QVERIFY(window.handleAction(second, action).value_or(false));
   QCOMPARE(tab->activeTerminal(), first);
-  QVERIFY(!first->isHidden());
-  QVERIFY(second->isHidden());
+  QVERIFY(!first->parentWidget()->isHidden());
+  QVERIFY(second->parentWidget()->isHidden());
 }
 
 void WindowActionsTest::movesSplitToNewTab() {
@@ -403,6 +416,72 @@ void WindowActionsTest::movesSplitToNewTab() {
   second->setTitle(QStringLiteral("moved"));
   QCOMPARE(tabBar->tabText(1), QStringLiteral("moved"));
   QVERIFY(tabBar->tabText(0) != QStringLiteral("moved"));
+}
+
+void WindowActionsTest::movesSplitToNewWindow() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.resize(700, 500);
+  TerminalTab* tab = window.currentTab();
+  TerminalWidget* first = tab->activeTerminal();
+
+  // The only terminal of a tab stays.
+  emit first->newWindowRequested();
+  QCOMPARE(ghostty.windows().size(), 1);
+
+  TerminalWidget* second = tab->newSplit(first, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  emit second->newWindowRequested();
+  QCOMPARE(ghostty.windows().size(), 2);
+  QCOMPARE(tab->terminals(), QList<TerminalWidget*>{first});
+  MainWindow* moved = ghostty.windows().last();
+  QCOMPARE(moved->size(), window.size());
+  QCOMPARE(moved->currentTab()->terminals(), QList<TerminalWidget*>{second});
+  delete moved;
+}
+
+void WindowActionsTest::showsSplitHeaders() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  QVERIFY(!ghostty.splitHeaders());
+  MainWindow window(&ghostty);
+  window.show();
+  TerminalTab* tab = window.currentTab();
+  TerminalWidget* first = tab->activeTerminal();
+  ghostty.setSplitHeaders(true);
+  const auto header = [](const TerminalWidget* terminal) {
+    return SplitPane::of(terminal)->header();
+  };
+  // A single terminal needs no header.
+  QVERIFY(header(first)->isHidden());
+
+  TerminalWidget* second = tab->newSplit(first, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  QVERIFY(!header(first)->isHidden());
+  QVERIFY(!header(second)->isHidden());
+  first->setTitle(QStringLiteral("build"));
+  QCOMPARE(header(first)->toolTip(), QStringLiteral("build"));
+
+  if (first->surface() != nullptr) {
+    QTRY_VERIFY(first->isVisible() && second->isVisible());
+    // The buttons are for their split, and not for the active one.
+    header(first)
+        ->findChild<QToolButton*>(QStringLiteral("qhostty-split-header-zoom"))
+        ->click();
+    QTRY_VERIFY(first->isVisible() && !second->isVisible());
+    QVERIFY(!header(first)->isHidden());
+    header(first)
+        ->findChild<QToolButton*>(QStringLiteral("qhostty-split-header-zoom"))
+        ->click();
+    QTRY_VERIFY(second->isVisible());
+  }
+
+  // The headers follow the terminals to another tab.
+  emit second->newTabRequested();
+  QVERIFY(header(first)->isHidden());
+  QVERIFY(header(second)->isHidden());
+  ghostty.setSplitHeaders(false);
+  tab->newSplit(first, GHOSTTY_SPLIT_DIRECTION_DOWN);
+  QVERIFY(header(first)->isHidden());
 }
 
 void WindowActionsTest::restoresWindows() {
@@ -454,7 +533,7 @@ void WindowActionsTest::restoresWindows() {
   auto* inner = qobject_cast<QSplitter*>(outer->widget(0));
   QVERIFY(inner != nullptr);
   QCOMPARE(inner->orientation(), Qt::Vertical);
-  QCOMPARE(inner->widget(0), tab->activeTerminal());
+  QCOMPARE(inner->widget(0), SplitPane::of(tab->activeTerminal()));
 }
 
 void WindowActionsTest::closesSplitsAtOnce() {

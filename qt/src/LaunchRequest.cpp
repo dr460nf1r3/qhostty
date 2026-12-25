@@ -45,11 +45,11 @@ std::optional<ghostty_action_split_direction_e> splitDirectionFrom(
 
 std::optional<LaunchRequest::Action> LaunchRequest::actionFromArgument(
     const QString& argument) {
-  const auto* found = std::find_if(
-      actionNames.cbegin(), actionNames.cend(),
-      [&argument](const ActionName& name) {
-        return argument == QLatin1StringView(name.argument);
-      });
+  const auto* found =
+      std::find_if(actionNames.cbegin(), actionNames.cend(),
+                   [&argument](const ActionName& name) {
+                     return argument == QLatin1StringView(name.argument);
+                   });
   return found == actionNames.cend() ? std::nullopt
                                      : std::optional(found->action);
 }
@@ -115,8 +115,13 @@ LaunchRequest LaunchRequest::parse(const QStringList& arguments,
       }
     }
 
-    if (const QString value = takeValue(QStringLiteral("--working-directory"));
+    if (const QString value = takeValue(QStringLiteral("--preset"));
         !value.isEmpty()) {
+      result.preset = value;
+    } else if (const QString value =
+                   takeValue(QStringLiteral("--working-directory"));
+               !value.isEmpty()) {
+      result.choosesDirectory = true;
       if (value == QStringLiteral("home")) {
         result.workingDirectory = QDir::homePath();
       } else if (value == QStringLiteral("inherit")) {

@@ -2,6 +2,7 @@
 #include "GhosttyApp.h"
 #include "InputCoordinates.h"
 #include "InspectorWindow.h"
+#include "LinkPicker.h"
 #include "MainWindow.h"
 #include "SearchBar.h"
 #include "TerminalOverlays.h"
@@ -14,12 +15,16 @@
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QFile>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QTemporaryDir>
+#include <QTreeWidget>
 #include <QWheelEvent>
 #include <QtTest>
 
@@ -60,6 +65,7 @@ class TerminalTest final : public QObject {
   void zoomsWithCtrlWheel();
   void recognizesTouchGestures();
   void exportsOutput();
+  void listsLinks();
   void typesInputMethodText();
   void keepsTabAsTerminalInput();
 };
@@ -604,6 +610,45 @@ void TerminalTest::exportsOutput() {
   QVERIFY(qhostty::exportText(surface, GHOSTTY_EXPORT_SELECTION,
                               GHOSTTY_EXPORT_PLAIN)
               .isEmpty());
+}
+
+void TerminalTest::listsLinks() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  QTemporaryDir directory;
+  QFile file(directory.filePath(QStringLiteral("notes.txt")));
+  QVERIFY(file.open(QIODevice::WriteOnly));
+  file.close();
+  // The second address continues on the next row.
+  const QByteArray command =
+      R"(printf 'https://a.example/1 ./notes.txt ./missing.txt\n\033]8;;https://b.example/2\033\\label\033]8;;\033\\\nhttps://a.example/1\nhttps://c.example/%0300d' 0; exec sleep 60)";
+  const QByteArray path = directory.path().toUtf8();
+  ghostty_surface_config_s config = ghostty_surface_config_new();
+  config.command = command.constData();
+  config.working_directory = path.constData();
+  MainWindow window(&ghostty, nullptr, &config);
+  window.show();
+  TerminalWidget* terminal = window.currentTab()->activeTerminal();
+  if (terminal->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  const QStringList expected{
+      QStringLiteral("https://c.example/") + QString(300, u'0'),
+      QStringLiteral("https://a.example/1"),
+      QStringLiteral("https://b.example/2"), QStringLiteral("./notes.txt")};
+  QTRY_COMPARE(qhostty::viewportLinks(terminal->surface(), directory.path()),
+               expected);
+
+  LinkPicker picker(terminal, &window);
+  auto* list = picker.findChild<QTreeWidget*>();
+  QCOMPARE(list->topLevelItemCount(), 4);
+  auto* search = picker.findChild<QLineEdit*>();
+  search->setText(QStringLiteral("B.example"));
+  QCOMPARE(list->topLevelItemCount(), 1);
+  picker.setAttribute(Qt::WA_DeleteOnClose, false);
+  QTest::keyClick(search, Qt::Key_C, Qt::ControlModifier);
+  QCOMPARE(QGuiApplication::clipboard()->text(),
+           QStringLiteral("https://b.example/2"));
 }
 
 QHOSTTY_TEST_MAIN(TerminalTest)

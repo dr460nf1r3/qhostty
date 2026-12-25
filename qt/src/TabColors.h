@@ -41,7 +41,8 @@ enum class TabColorRole : std::uint8_t {
 [[nodiscard]] QColor errorColor();
 [[nodiscard]] QColor warningColor();
 
-// The title color of a background tab with an activity or silence alert.
-[[nodiscard]] QColor tabAlertColor();
+// The title color of a background tab with new output, as in Konsole: between
+// the normal text and the color for active text.
+[[nodiscard]] QColor tabAlertColor(const QColor& text);
 
 }  // namespace qhostty

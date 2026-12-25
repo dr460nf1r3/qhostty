@@ -55,4 +55,6 @@ class TabBar final : public QTabBar {
   QPoint m_dragStart;
   int m_dragIndex = -1;
   int m_middleClicked = -1;
+  // The button is down on the empty part of the bar.
+  bool m_dragsWindow = false;
 };

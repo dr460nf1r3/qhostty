@@ -16,6 +16,10 @@ struct TabPlace {
   QString host;
   QString directory;
   bool isRoot = false;
+  // Of the SSH connection, else of this computer.
+  QString user = {};
+  // The program in the foreground, which can be the shell.
+  QString program = {};
 };
 
 struct TabColorRule {

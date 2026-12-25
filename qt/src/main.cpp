@@ -4,6 +4,7 @@
 #include "GhosttyConfig.h"
 #include "KRunnerPlugin.h"
 #include "LaunchRequest.h"
+#include "Presets.h"
 #include "SingleInstance.h"
 #include "SystemdIntegration.h"
 #include "TerminalAccessible.h"
@@ -88,15 +89,47 @@ bool helpRequested(int argc, char** argv) {
   return false;
 }
 
+// Removes the option --preset, which Ghostty does not know, and returns its
+// name. It is null without the option, and empty if the name is missing.
+QString takePreset(int& argc, char** argv) {
+  constexpr const char* option = "--preset";
+  const std::size_t length = std::strlen(option);
+  QString result;
+  int kept = 1;
+  int index = 1;
+  for (; index < argc; ++index) {
+    const char* argument = argv[index];
+    // The command of the user can have the same option.
+    if (std::strcmp(argument, "-e") == 0 || std::strcmp(argument, "--") == 0) {
+      break;
+    }
+    if (std::strncmp(argument, option, length) == 0 &&
+        argument[length] == '=') {
+      result = QString::fromLocal8Bit(argument + length + 1);
+    } else if (std::strcmp(argument, option) == 0) {
+      result = index + 1 < argc ? QString::fromLocal8Bit(argv[++index])
+                                : QStringLiteral("");
+    } else {
+      argv[kept++] = argv[index];
+    }
+  }
+  for (; index < argc; ++index) {
+    argv[kept++] = argv[index];
+  }
+  argc = kept;
+  argv[argc] = nullptr;
+  return result;
+}
+
 // The folder in which a launcher starts Qhostty, for example "Open Terminal"
 // in Dolphin. Ghostty itself then uses the home folder.
 QByteArray launchFolder(ghostty_config_t config) {
   const bool configured = ghostty_config_has_working_directory(config);
   const QString folder = QDir::currentPath();
-  const bool useFolder =
-      !configured && isatty(STDIN_FILENO) == 0 &&
-      QCoreApplication::arguments().size() == 1 &&
-      folder != QDir::homePath() && folder != QDir::rootPath();
+  const bool useFolder = !configured && isatty(STDIN_FILENO) == 0 &&
+                         QCoreApplication::arguments().size() == 1 &&
+                         folder != QDir::homePath() &&
+                         folder != QDir::rootPath();
   return useFolder ? folder.toUtf8() : QByteArray();
 }
 
@@ -111,6 +144,8 @@ constexpr auto newSplitUsage =
     "                                  $GHOSTTY_SURFACE_ID, which is the\n"
     "                                  terminal that runs this command, else\n"
     "                                  the active terminal.\n"
+    "  --preset=NAME                   Uses the command and the folder of a\n"
+    "                                  preset.\n"
     "  --working-directory=FOLDER\n"
     "  --command=COMMAND\n"
     "  --initial-input=TEXT\n"
@@ -140,6 +175,11 @@ int main(int argc, char** argv) {
     }
     --argc;
   }
+  const QString preset = takePreset(argc, argv);
+  if (preset.isEmpty() && !preset.isNull()) {
+    std::fputs("--preset needs the name of a preset.\n", stderr);
+    return EXIT_FAILURE;
+  }
   // Ghostty does not know the link either.
   QString sshLink;
   if (openAction == LaunchRequest::Action::OpenSsh) {
@@ -155,18 +195,17 @@ int main(int argc, char** argv) {
   // X11 session managers start Qhostty with "-session id". Qt needs these
   // arguments, but Ghostty does not know them.
   std::vector<char*> ghosttyArguments(argv, argv + argc);
-  if (const auto session = std::find_if(
-          ghosttyArguments.begin(), ghosttyArguments.end(),
-          [](const char* argument) {
-            return std::strcmp(argument, "-session") == 0;
-          });
+  if (const auto session =
+          std::find_if(ghosttyArguments.begin(), ghosttyArguments.end(),
+                       [](const char* argument) {
+                         return std::strcmp(argument, "-session") == 0;
+                       });
       std::distance(session, ghosttyArguments.end()) >= 2) {
     ghosttyArguments.erase(session, session + 2);
   }
   ghosttyArguments.push_back(nullptr);
 
-  if (ghostty_init(ghosttyArguments.size() - 1, ghosttyArguments.data()) !=
-      0) {
+  if (ghostty_init(ghosttyArguments.size() - 1, ghosttyArguments.data()) != 0) {
     return EXIT_FAILURE;
   }
   ghostty_cli_try_action();
@@ -200,8 +239,8 @@ int main(int argc, char** argv) {
     QCoreApplication::installTranslator(&qtTranslator);
   }
   QTranslator translator;
-  if (translator.load(QLocale(), QStringLiteral("qhostty"),
-                      QStringLiteral("_"), QStringLiteral(":/i18n"))) {
+  if (translator.load(QLocale(), QStringLiteral("qhostty"), QStringLiteral("_"),
+                      QStringLiteral(":/i18n"))) {
     QCoreApplication::installTranslator(&translator);
   }
   // The application name is the class of WM_CLASS on X11, and the desktop
@@ -244,6 +283,14 @@ int main(int argc, char** argv) {
   QStringList arguments = application.arguments();
   if (openAction) {
     arguments.insert(1, LaunchRequest::argumentFor(*openAction));
+  }
+  if (!preset.isNull()) {
+    if (!qhostty::findPreset(preset)) {
+      std::fprintf(stderr, "There is no preset \"%s\".\n",
+                   qUtf8Printable(preset));
+      return EXIT_FAILURE;
+    }
+    arguments.insert(openAction ? 2 : 1, QStringLiteral("--preset=") + preset);
   }
   if (openAction == LaunchRequest::Action::NewSplit) {
     // An explicit ID comes later, so it wins.
@@ -319,9 +366,10 @@ int main(int argc, char** argv) {
         QCoreApplication::quit();
       }
     });
-  } else if (openAction ==
-             LaunchRequest::Action::ToggleQuickTerminal) {
+  } else if (openAction == LaunchRequest::Action::ToggleQuickTerminal) {
     ghostty.toggleQuickTerminal();
+  } else if (!preset.isNull()) {
+    ghostty.activate(arguments, QDir::currentPath());
   } else if (const QByteArray folder = launchFolder(ghostty.config());
              initialWindow && !folder.isEmpty()) {
     ghostty_surface_config_s config = ghostty_surface_config_new();

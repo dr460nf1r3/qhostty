@@ -2,10 +2,12 @@
 
 #include "ConfigReader.h"
 
+#include <QApplication>
 #include <QEvent>
 #include <QFont>
 #include <QMouseEvent>
 #include <QPalette>
+#include <QWindow>
 
 #include <cstdlib>
 #include <utility>
@@ -29,7 +31,7 @@ void TabBar::applyConfig(ghostty_config_t config, bool useTerminalColors) {
   updateVisibility();
 
   setExpanding(
-      qhostty::configValue<bool>(config, "gtk-wide-tabs").value_or(true));
+      qhostty::configValue<bool>(config, "gtk-wide-tabs").value_or(false));
   // setExpanding moves the tabs but does not repaint them.
   update();
   setShape(qhostty::configText(config, "gtk-tabs-location") == "bottom"
@@ -72,7 +74,9 @@ void TabBar::applyColors(ghostty_config_t config, bool useTerminalColors) {
 
 void TabBar::setTabColor(int index, qhostty::TabColorRole role, bool alert) {
   setTabIcon(index, qhostty::tabColorIcon(role));
-  setTabTextColor(index, alert ? qhostty::tabAlertColor() : QColor());
+  setTabTextColor(index, alert ? qhostty::tabAlertColor(
+                                     palette().color(QPalette::WindowText))
+                               : QColor());
 }
 
 void TabBar::changeEvent(QEvent* event) {
@@ -91,10 +95,21 @@ void TabBar::mousePressEvent(QMouseEvent* event) {
     return;
   }
   m_dragIndex = event->button() == Qt::LeftButton ? index : -1;
+  m_dragsWindow = event->button() == Qt::LeftButton && index < 0;
   QTabBar::mousePressEvent(event);
 }
 
 void TabBar::mouseMoveEvent(QMouseEvent* event) {
+  if (m_dragsWindow && event->buttons().testFlag(Qt::LeftButton)) {
+    const QPoint moved = event->position().toPoint() - m_dragStart;
+    if (moved.manhattanLength() >= QApplication::startDragDistance()) {
+      m_dragsWindow = false;
+      if (QWindow* handle = window()->windowHandle()) {
+        handle->startSystemMove();
+      }
+    }
+    return;
+  }
   // Moving along the bar reorders tabs. Moving away from it starts a drag to
   // another window or to a new window.
   const int distance =
@@ -116,6 +131,7 @@ void TabBar::mouseMoveEvent(QMouseEvent* event) {
 
 void TabBar::mouseReleaseEvent(QMouseEvent* event) {
   m_dragIndex = -1;
+  m_dragsWindow = false;
   if (event->button() == Qt::MiddleButton) {
     const int index = std::exchange(m_middleClicked, -1);
     if (index >= 0 && index == tabAt(event->position().toPoint())) {

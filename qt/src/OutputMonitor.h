@@ -21,11 +21,14 @@ class OutputMonitor final : public QObject {
   void setActivityEnabled(bool enabled);
   [[nodiscard]] bool isSilenceEnabled() const { return m_silence; }
   void setSilenceEnabled(bool enabled);
+  // While the tab is in the background, the first output emits a signal.
+  void setBackground(bool background);
   // Call when the user looks at the terminal. The next alerts need new
   // output first.
   void reset();
 
  signals:
+  void backgroundOutput();
   void activity();
   void silence();
 
@@ -39,6 +42,8 @@ class OutputMonitor final : public QObject {
   size_t m_hash = 0;
   bool m_activity = false;
   bool m_silence = false;
+  // Until the first output.
+  bool m_background = false;
   bool m_activityAlerted = false;
   bool m_silenceArmed = false;
 };

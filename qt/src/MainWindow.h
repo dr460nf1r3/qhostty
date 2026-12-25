@@ -115,6 +115,8 @@ class MainWindow final : public QMainWindow {
   void closeTab(int index);
   void closeTabs(ghostty_action_close_tab_mode_e mode, TerminalTab* source);
   void detachTab(int index, std::optional<QPoint> position = std::nullopt);
+  // The new window has the size of this one.
+  MainWindow* openInNewWindow(TerminalTab* tab, const QString& title);
   TakenTab takeTab(int index);
   // Keeps the tabs for undo. False if they stay in the window.
   bool keepTabs();

@@ -3,6 +3,7 @@
 #include "GhosttyConfig.h"
 #include "Notifications.h"
 #include "SessionManager.h"
+#include "TabTitle.h"
 
 #include <QByteArray>
 #include <QList>
@@ -80,6 +81,9 @@ class GhosttyApp final : public QObject {
   // Ghostty has no option for this, so it is not in the Ghostty config.
   [[nodiscard]] static bool lastUsedTabOrder();
   static void setLastUsedTabOrder(bool enabled);
+  // Whether each split has a bar with its title and buttons.
+  [[nodiscard]] bool splitHeaders() const { return m_splitHeaders; }
+  void setSplitHeaders(bool enabled);
   void showSettings();
   // Qhostty's own option, because Ghostty has none: the terminal colors
   // follow the color scheme of the desktop.
@@ -121,6 +125,12 @@ class GhosttyApp final : public QObject {
     return m_tabColorRules;
   }
   void editTabColorRules(QWidget* parent);
+  [[nodiscard]] const qhostty::TabTitleFormat& tabTitleFormat() const {
+    return m_tabTitleFormat;
+  }
+  // False if the settings cannot be written.
+  bool setTabTitleFormat(const qhostty::TabTitleFormat& format);
+  void editTabTitles(QWidget* parent);
   void registerWindow(MainWindow* window);
   void unregisterWindow(MainWindow* window);
   void registerSurface(TerminalWidget* widget);
@@ -128,6 +138,10 @@ class GhosttyApp final : public QObject {
   [[nodiscard]] bool hasSurface(TerminalWidget* widget) const {
     return m_surfaces.contains(widget);
   }
+
+ signals:
+  void splitHeadersChanged();
+  void tabTitleFormatChanged();
 
  private slots:
   // The font or the cursor of the desktop can be different now.
@@ -198,6 +212,7 @@ class GhosttyApp final : public QObject {
   GhosttyConfig m_opaqueConfig;
   ghostty_app_t m_app = nullptr;
   qhostty::DesktopConfig m_desktopConfig;
+  bool m_splitHeaders = false;
   SessionManager m_session;
   QList<MainWindow*> m_windows;
   QSet<TerminalWidget*> m_surfaces;
@@ -211,6 +226,7 @@ class GhosttyApp final : public QObject {
   ActivityTracker* m_activities;
   ClosedItems* m_closedItems;
   qhostty::TabColorRules* m_tabColorRules;
+  qhostty::TabTitleFormat m_tabTitleFormat;
   GlobalShortcuts* m_globalShortcuts = nullptr;
   QMediaPlayer* m_soundPlayer = nullptr;
   QPointer<MainWindow> m_quickTerminal;

@@ -16,12 +16,14 @@
 #include "LauncherProgress.h"
 #include "MainWindow.h"
 #include "Notifications.h"
+#include "Presets.h"
 #include "QuickTerminal.h"
 #include "QuitTimer.h"
 #include "SleepInhibitor.h"
 #include "SshLink.h"
 #include "TabColorRules.h"
 #include "TabColorRulesDialog.h"
+#include "TabTitleDialog.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 #include "settings/ConfigStore.h"
@@ -64,6 +66,7 @@
 namespace {
 const QString lastUsedTabOrderKey = QStringLiteral("LastUsedTabOrder");
 const QString desktopColorsKey = QStringLiteral("ColorsFromDesktop");
+const QString splitHeadersKey = QStringLiteral("SplitHeaders");
 const QString desktopFontKey = QStringLiteral("FontFromDesktop");
 constexpr auto desktopStyleDelay = std::chrono::milliseconds(200);
 // The windows and tabs that close together must be gone.
@@ -101,6 +104,9 @@ GhosttyApp::GhosttyApp(QObject* parent, Mode mode)
   if (!isEmbedded()) {
     m_tabColorRules->load();
   }
+  QSettings settings = openSettings();
+  m_tabTitleFormat = qhostty::TabTitleFormat::load(settings);
+  m_splitHeaders = settings.value(splitHeadersKey, false).toBool();
   m_paletteTimer->setSingleShot(true);
   connect(m_paletteTimer, &QTimer::timeout, this,
           &GhosttyApp::updateDesktopConfig);
@@ -419,6 +425,12 @@ void GhosttyApp::setLastUsedTabOrder(bool enabled) {
   QSettings().setValue(lastUsedTabOrderKey, enabled);
 }
 
+void GhosttyApp::setSplitHeaders(bool enabled) {
+  openSettings().setValue(splitHeadersKey, enabled);
+  m_splitHeaders = enabled;
+  emit splitHeadersChanged();
+}
+
 bool GhosttyApp::performBindingAction(const QString& action) {
   if (action == QStringLiteral("toggle_quick_terminal")) {
     toggleQuickTerminal();
@@ -516,8 +528,7 @@ void GhosttyApp::showSettings() {
 
 MainWindow* GhosttyApp::activate(const QStringList& arguments,
                                  const QString& workingDirectory) {
-  const LaunchRequest options =
-      LaunchRequest::parse(arguments, workingDirectory);
+  LaunchRequest options = LaunchRequest::parse(arguments, workingDirectory);
   switch (options.action) {
     case LaunchRequest::Action::Settings:
       showSettings();
@@ -532,6 +543,20 @@ MainWindow* GhosttyApp::activate(const QStringList& arguments,
     case LaunchRequest::Action::NewTab:
     case LaunchRequest::Action::NewSplit:
       break;
+  }
+  std::optional<qhostty::Preset> preset = std::nullopt;
+  if (!options.preset.isEmpty()) {
+    preset = qhostty::findPreset(options.preset);
+    if (!preset) {
+      qWarning().noquote() << "There is no preset" << options.preset;
+      return nullptr;
+    }
+    if (options.command.isEmpty()) {
+      options.command = preset->command;
+    }
+    if (!options.choosesDirectory && !preset->directory.isEmpty()) {
+      options.workingDirectory = qhostty::startDirectory(*preset);
+    }
   }
   const QByteArray directory = options.workingDirectory.toUtf8();
   const QByteArray command = options.command.toUtf8();
@@ -567,6 +592,9 @@ MainWindow* GhosttyApp::activate(const QStringList& arguments,
   }
   if (!options.title.isEmpty()) {
     window->currentTab()->setTitleOverride(options.title);
+  }
+  if (preset) {
+    window->currentTab()->setColorRole(preset->colorRole);
   }
   return window;
 }
@@ -651,6 +679,27 @@ void GhosttyApp::editTabColorRules(QWidget* parent) {
     if (!m_tabColorRules->save(dialog->rules())) {
       if (auto* window = qobject_cast<MainWindow*>(dialog->parentWidget())) {
         window->showToast(tr("Cannot save the tab color rules"));
+      }
+    }
+  });
+  dialog->open();
+}
+
+bool GhosttyApp::setTabTitleFormat(const qhostty::TabTitleFormat& format) {
+  QSettings settings = openSettings();
+  const bool saved = format.save(settings);
+  m_tabTitleFormat = format;
+  emit tabTitleFormatChanged();
+  return saved;
+}
+
+void GhosttyApp::editTabTitles(QWidget* parent) {
+  auto* dialog = new qhostty::TabTitleDialog(m_tabTitleFormat, parent);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  connect(dialog, &QDialog::accepted, this, [this, dialog] {
+    if (!setTabTitleFormat(dialog->format())) {
+      if (auto* window = qobject_cast<MainWindow*>(dialog->parentWidget())) {
+        window->showToast(tr("Cannot save the tab titles"));
       }
     }
   });
