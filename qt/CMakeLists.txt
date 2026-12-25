@@ -45,8 +45,22 @@ find_package(PlasmaActivities QUIET)
 
 include(cmake/Ghostty.cmake)
 
+set(QHOSTTY_ABOUT_VERSION "${QHOSTTY_VERSION}")
+if(NOT QHOSTTY_ABOUT_VERSION)
+  execute_process(
+    COMMAND git describe --tags --match "*-qhostty*" --always
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    OUTPUT_VARIABLE QHOSTTY_ABOUT_VERSION
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET)
+endif()
+set_source_files_properties(src/AboutDialog.cpp PROPERTIES
+  COMPILE_DEFINITIONS "QHOSTTY_VERSION=\"${QHOSTTY_ABOUT_VERSION}\"")
+
 qt_add_library(qhostty_frontend STATIC
   src/BackgroundBlur.h
+  src/AboutDialog.cpp
+  src/AboutDialog.h
   src/ActivityTracker.cpp
   src/ActivityTracker.h
   src/CgroupScope.cpp
@@ -79,6 +93,8 @@ qt_add_library(qhostty_frontend STATIC
   src/DropText.h
   src/EmbeddedTabs.cpp
   src/EmbeddedTabs.h
+  src/OverlayStyle.cpp
+  src/OverlayStyle.h
   src/PanelBackground.cpp
   src/PanelBackground.h
   src/FileDrop.cpp

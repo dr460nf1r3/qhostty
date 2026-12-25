@@ -32,9 +32,11 @@ class SearchBar final : public QFrame {
  protected:
   void keyPressEvent(QKeyEvent* event) override;
   void keyReleaseEvent(QKeyEvent* event) override;
+  void changeEvent(QEvent* event) override;
 
  private:
   void updateCount();
+  void updateColors();
 
   QLineEdit* m_edit;
   QLabel* m_count;

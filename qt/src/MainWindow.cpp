@@ -1,13 +1,13 @@
 #include "MainWindow.h"
 
 #include "BackgroundBlur.h"
-#include "CloseQuestion.h"
 #include "ClosedItems.h"
 #include "CommandPalette.h"
 #include "ConfigReader.h"
 #include "DragMime.h"
 #include "GhosttyApp.h"
 #include "GlobalMenu.h"
+#include "Layouts.h"
 #include "Presets.h"
 #include "QuickTerminalDialogs.h"
 #include "RecentTabSwitcher.h"
@@ -424,11 +424,20 @@ bool MainWindow::hasRunningProcess() const {
   });
 }
 
+QStringList MainWindow::runningPrograms() const {
+  QStringList programs;
+  for (const TerminalTab* tab : tabs()) {
+    programs += tab->runningPrograms();
+  }
+  return programs;
+}
+
 bool MainWindow::canClose() {
   return !hasRunningProcess() ||
-         qhostty::confirmClose(
+         m_app->confirmClose(
              this, tr("Close window?"),
-             tr("One or more processes are still running in this window."));
+             tr("One or more processes are still running in this window."),
+             runningPrograms());
 }
 
 void MainWindow::closeConfirmed() {
@@ -531,10 +540,15 @@ void MainWindow::closeTabs(ghostty_action_close_tab_mode_e mode,
   const bool running = std::any_of(
       closing.cbegin(), closing.cend(),
       [](const TerminalTab* tab) { return tab->hasRunningProcess(); });
+  QStringList programs;
+  for (const QPointer<TerminalTab>& tab : std::as_const(closing)) {
+    programs += tab->runningPrograms();
+  }
   if (running &&
-      !qhostty::confirmClose(
+      !m_app->confirmClose(
           this, tr("Close tabs?"),
-          tr("One or more processes are still running in these tabs."))) {
+          tr("One or more processes are still running in these tabs."),
+          programs)) {
     return;
   }
   for (const QPointer<TerminalTab>& tab : std::as_const(closing)) {
@@ -648,6 +662,14 @@ QWidget* MainWindow::createTabRow() {
   // The keyboard stays with the terminal.
   button->setFocusPolicy(Qt::NoFocus);
   connect(button, &QToolButton::clicked, m_tabBar, &TabBar::newTabRequested);
+  auto* menu = new QMenu(button);
+  menu->setObjectName(QStringLiteral("qhostty-new-tab-menu"));
+  qhostty::addPresetMenu(menu, this);
+  qhostty::addPlacesMenu(menu, this);
+  qhostty::addSshMenu(menu, this);
+  qhostty::addLayoutMenu(menu, this);
+  button->setMenu(menu);
+  button->setPopupMode(QToolButton::MenuButtonPopup);
   layout->addWidget(button);
 
   connect(m_tabBar, &TabBar::visibilityChanged, row, &QWidget::setVisible);
@@ -942,12 +964,10 @@ void MainWindow::toggleCommandPalette(TerminalWidget* source) {
 
   m_commandPalette = new CommandPalette(
       source->config(), source,
-      findChildren<TerminalWidget*>(Qt::FindChildrenRecursively), this);
-  m_commandPalette->show();
-  const QPoint center = mapToGlobal(rect().center());
-  m_commandPalette->move(center - m_commandPalette->rect().center());
+      findChildren<TerminalWidget*>(Qt::FindChildrenRecursively),
+      centralWidget());
   m_commandPalette->raise();
-  m_commandPalette->activateWindow();
+  m_commandPalette->show();
 }
 
 bool MainWindow::selectTab(int value) {

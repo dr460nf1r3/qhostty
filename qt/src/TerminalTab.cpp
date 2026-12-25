@@ -1,6 +1,5 @@
 #include "TerminalTab.h"
 
-#include "CloseQuestion.h"
 #include "ClosedItems.h"
 #include "ConfigReader.h"
 #include "DragMime.h"
@@ -692,11 +691,20 @@ bool TerminalTab::hasRunningProcess() const {
       });
 }
 
+QStringList TerminalTab::runningPrograms() const {
+  QStringList programs;
+  for (const TerminalWidget* terminal : terminals()) {
+    programs += terminal->runningPrograms();
+  }
+  return programs;
+}
+
 bool TerminalTab::canClose() {
   return !hasRunningProcess() ||
-         qhostty::confirmClose(
+         m_app->confirmClose(
              this, tr("Close tab?"),
-             tr("One or more processes are still running in this tab."));
+             tr("One or more processes are still running in this tab."),
+             runningPrograms());
 }
 
 void TerminalTab::connectTerminal(TerminalWidget* terminal) {
