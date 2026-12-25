@@ -16,6 +16,7 @@
 #include "TestSupport.h"
 
 #include <QClipboard>
+#include <QDir>
 #include <QDockWidget>
 #include <QFile>
 #include <QFileInfo>
@@ -42,6 +43,7 @@
 
 #include <csignal>
 
+#include <memory>
 #include <optional>
 
 namespace {
@@ -301,12 +303,27 @@ void TabsTest::colorsTabsWithOutputAlerts() {
   window.addTab();
   QCOMPARE(tabBar->currentIndex(), 1);
 
-  QVERIFY(qhostty::tabAlertColor().isValid());
+  const QColor text = tabBar->palette().color(QPalette::WindowText);
+  const QColor alert = qhostty::tabAlertColor(text);
+  QVERIFY(alert.isValid());
+  QVERIFY(alert != text);
   emit first->activeTerminal()->outputAlerted();
-  QCOMPARE(tabBar->tabTextColor(0), qhostty::tabAlertColor());
+  QCOMPARE(tabBar->tabTextColor(0), alert);
   emit window.currentTab()->activeTerminal()->outputAlerted();
   QVERIFY(!tabBar->tabTextColor(1).isValid());
 
+  tabBar->setCurrentIndex(0);
+  QVERIFY(!tabBar->tabTextColor(0).isValid());
+
+  if (first->activeTerminal()->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  // New output marks a background tab, but not the current one.
+  first->activeTerminal()->writeInput(QStringLiteral("sleep 1; echo done\r"));
+  tabBar->setCurrentIndex(1);
+  QVERIFY(!tabBar->tabTextColor(0).isValid());
+  QTRY_COMPARE_WITH_TIMEOUT(tabBar->tabTextColor(0), alert, 8000);
+  QVERIFY(!tabBar->tabTextColor(1).isValid());
   tabBar->setCurrentIndex(0);
   QVERIFY(!tabBar->tabTextColor(0).isValid());
 }
@@ -586,6 +603,32 @@ void TabsTest::opensPresets() {
   QCOMPARE(window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"))->count(),
            2);
   QCOMPARE(window.currentTab()->colorRole(), qhostty::TabColorRole::Link);
+
+  // From the command line. The options have priority over the preset.
+  const auto activate = [&ghostty](const QStringList& options) {
+    return ghostty.activate(
+        QStringList{QStringLiteral("qhostty"), QStringLiteral("+new-window"),
+                    QStringLiteral("--preset=server")} +
+            options,
+        QDir::currentPath());
+  };
+  const std::unique_ptr<MainWindow> preset(activate({}));
+  QVERIFY(preset != nullptr);
+  const TerminalWidget* terminal = preset->currentTab()->activeTerminal();
+  QCOMPARE(terminal->startCommand(), QStringLiteral("sleep 60"));
+  QCOMPARE(terminal->workingDirectory(), directory.path());
+  QCOMPARE(preset->currentTab()->colorRole(), qhostty::TabColorRole::Link);
+  const std::unique_ptr<MainWindow> changed(
+      activate({QStringLiteral("--working-directory=/"), QStringLiteral("-e"),
+                QStringLiteral("cat")}));
+  QVERIFY(changed != nullptr);
+  terminal = changed->currentTab()->activeTerminal();
+  QCOMPARE(terminal->startCommand(), QStringLiteral("'cat'"));
+  QCOMPARE(terminal->workingDirectory(), QStringLiteral("/"));
+  QVERIFY(ghostty.activate(
+              {QStringLiteral("qhostty"), QStringLiteral("+new-window"),
+               QStringLiteral("--preset=none")},
+              QDir::currentPath()) == nullptr);
 
   // The shortcut works while a terminal has the focus.
   const auto shortcuts = window.findChildren<QShortcut*>(

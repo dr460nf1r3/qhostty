@@ -119,15 +119,23 @@ class TerminalTab final : public QWidget {
   void configChanged(ghostty_config_t config);
   void emptied(TerminalTab* tab);
   void newTabRequested(TerminalWidget* terminal);
+  void newWindowRequested(TerminalWidget* terminal);
   // Only for the active terminal.
   void workingDirectoryChanged(const QString& directory);
 
+ protected:
+  void hideEvent(QHideEvent* event) override;
+  void showEvent(QShowEvent* event) override;
+
  private:
-  // The content is a terminal or a splitter with terminals.
+  // Looks for output in the terminals while another tab is shown.
+  void setBackground(bool background);
+  // The content is a SplitPane or a splitter with panes.
   TerminalTab(GhosttyApp* app, QWidget* parent, QWidget* content);
 
-  void scheduleColorRules();
-  void applyColorRules();
+  void schedulePlaceUpdate();
+  // Applies the color rules and the title format.
+  void updatePlace();
   void connectTerminal(TerminalWidget* terminal);
   void placeTerminal(TerminalWidget* terminal,
                      TerminalWidget* target,
@@ -152,9 +160,11 @@ class TerminalTab final : public QWidget {
   QBoxLayout* m_layout;
   TerminalWidget* m_active = nullptr;
   QString m_titleOverride;
+  // From the format for titles, or empty.
+  QString m_formattedTitle;
   qhostty::TabColorRole m_colorRole = qhostty::TabColorRole::None;
   qhostty::TabColorRole m_ruleColorRole = qhostty::TabColorRole::None;
-  QTimer* m_ruleTimer;
+  QTimer* m_placeTimer;
   InputScope m_inputScope = InputScope::Terminal;
   bool m_outputAlert = false;
   bool m_zoomed = false;

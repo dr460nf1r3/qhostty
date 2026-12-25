@@ -147,9 +147,13 @@ QIcon tabColorIcon(TabColorRole role) {
   return QIcon(pixmap);
 }
 
-QColor tabAlertColor() {
+QColor tabAlertColor(const QColor& text) {
   const QColor active = tabColor(TabColorRole::Active);
-  return active.isValid() ? active : tabColor(TabColorRole::Accent);
+  const QColor mark =
+      active.isValid() ? active : tabColor(TabColorRole::Accent);
+  return QColor((text.red() + mark.red()) / 2,
+                (text.green() + mark.green()) / 2,
+                (text.blue() + mark.blue()) / 2);
 }
 
 }  // namespace qhostty

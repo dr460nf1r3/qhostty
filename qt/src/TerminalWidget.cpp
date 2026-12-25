@@ -14,6 +14,7 @@
 #include "InspectorWindow.h"
 #include "KeyEventTranslation.h"
 #include "LauncherProgress.h"
+#include "LinkPicker.h"
 #include "MainWindow.h"
 #include "MouseCursor.h"
 #include "OpenWith.h"
@@ -48,6 +49,7 @@
 #include <QOpenGLContext>
 #include <QResizeEvent>
 #include <QSaveFile>
+#include <QShortcut>
 #include <QShowEvent>
 #include <QTimer>
 #include <QTouchEvent>
@@ -147,6 +149,12 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
     m_imagePreview->show(fileUnder(mapFromGlobal(position)).path, position);
   });
 
+  auto* linkShortcut = new QShortcut(linkPickerShortcut(), this);
+  linkShortcut->setContext(Qt::WidgetShortcut);
+  linkShortcut->setAutoRepeat(false);
+  connect(linkShortcut, &QShortcut::activated, this,
+          &TerminalWidget::showLinkPicker);
+
   m_overlays->setScrollbarEnabled(showsScrollbar());
   connectTouchInput();
   connectSearchBar();
@@ -174,6 +182,8 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
                     .arg(displayName())
                     .arg(OutputMonitor::silenceSeconds));
   });
+  connect(m_outputMonitor, &OutputMonitor::backgroundOutput, this,
+          &TerminalWidget::outputAlerted);
   m_app->registerSurface(this);
 }
 
@@ -310,12 +320,8 @@ std::optional<bool> TerminalWidget::handleAction(
       const QString text =
           QString::fromUtf8(url.url, static_cast<qsizetype>(url.len));
       m_linkOpened = true;
-      const qhostty::FileLocation file =
-          m_clickedFile.path.isEmpty()
-              ? qhostty::localFile(text, currentDirectory())
-              : m_clickedFile;
-      return file.path.isEmpty() ? QDesktopServices::openUrl(QUrl(text))
-                                 : qhostty::openFile(file);
+      return m_clickedFile.path.isEmpty() ? openLink(text)
+                                          : qhostty::openFile(m_clickedFile);
     }
     case GHOSTTY_ACTION_EXPORT_TERMINAL_IO: {
       const auto& data = action.action.export_terminal_io;
@@ -1030,7 +1036,14 @@ bool TerminalWidget::event(QEvent* event) {
     syncSurfaceMetrics();
   }
   if (event->type() == QEvent::ShortcutOverride) {
-    // Only a host application has shortcuts.
+    // A keybind of the user has priority.
+    if (const auto* key = static_cast<QKeyEvent*>(event);
+        QKeySequence(key->keyCombination()) == linkPickerShortcut() &&
+        hasKeybind(*key)) {
+      event->accept();
+      return true;
+    }
+    // Only a host application has more shortcuts.
     if (EmbeddedTabs* tabs = EmbeddedTabs::of(this);
         tabs != nullptr &&
         tabs->overridesShortcut(static_cast<QKeyEvent*>(event))) {
@@ -1181,6 +1194,15 @@ void TerminalWidget::syncSurfaceMetrics() {
   ghostty_surface_set_content_scale(m_surface, scale, scale);
   ghostty_surface_set_size(m_surface, qRound(contentsRect().width() * scale),
                            qRound(height() * scale));
+}
+
+bool TerminalWidget::hasKeybind(const QKeyEvent& event) const {
+  ghostty_binding_flags_e flags = {};
+  const QByteArray text =
+      ghosttyKeyText(event, ghosttyUnshiftedCodepoint(event));
+  return m_surface != nullptr &&
+         ghostty_surface_key_is_binding(
+             m_surface, keyInput(event, GHOSTTY_ACTION_PRESS, text), &flags);
 }
 
 bool TerminalWidget::sendKey(QKeyEvent* event, ghostty_input_action_e action) {
@@ -1550,10 +1572,41 @@ void TerminalWidget::setSplitCount(int count) {
   updateDragHandle();
 }
 
+void TerminalWidget::setHeaderVisible(bool visible) {
+  m_headerVisible = visible;
+  updateDragHandle();
+}
+
+QKeySequence TerminalWidget::linkPickerShortcut() {
+  return {Qt::CTRL | Qt::SHIFT | Qt::Key_L};
+}
+
+void TerminalWidget::showLinkPicker() {
+  if (m_linkPicker != nullptr) {
+    m_linkPicker->close();
+    return;
+  }
+  m_linkPicker = new LinkPicker(this, TerminalTab::tabOf(this));
+  m_linkPicker->raise();
+  m_linkPicker->show();
+}
+
+bool TerminalWidget::openLink(const QString& link) {
+  const qhostty::FileLocation file =
+      qhostty::localFile(link, currentDirectory());
+  return file.path.isEmpty() ? QDesktopServices::openUrl(QUrl(link))
+                             : qhostty::openFile(file);
+}
+
+void TerminalWidget::showContextMenu(const QPoint& globalPosition) {
+  m_contextMenu->popupAt(globalPosition);
+}
+
 void TerminalWidget::updateDragHandle() {
   const QByteArrayView mode = qhostty::configText(config(), "drag-handle");
-  m_overlays->setDragHandleVisible(mode == "always" ||
-                                   (mode != "never" && m_splitCount > 1));
+  m_overlays->setDragHandleVisible(
+      !m_headerVisible &&
+      (mode == "always" || (mode != "never" && m_splitCount > 1)));
 }
 
 void TerminalWidget::updateSplitDimming() {

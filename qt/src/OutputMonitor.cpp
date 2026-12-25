@@ -22,13 +22,23 @@ void OutputMonitor::setSilenceEnabled(bool enabled) {
   updateTimer();
 }
 
+void OutputMonitor::setBackground(bool background) {
+  m_background = false;
+  if (background && m_timer->isActive()) {
+    // The user saw the output up to here.
+    poll();
+  }
+  m_background = background && m_terminal->surface() != nullptr;
+  updateTimer();
+}
+
 void OutputMonitor::reset() {
   m_activityAlerted = false;
   m_silenceArmed = false;
 }
 
 void OutputMonitor::updateTimer() {
-  if (!m_activity && !m_silence) {
+  if (!m_activity && !m_silence && !m_background) {
     m_timer->stop();
     return;
   }
@@ -45,6 +55,11 @@ void OutputMonitor::poll() {
     m_hash = hash;
     m_lastChange.start();
     m_silenceArmed = true;
+    if (m_background) {
+      m_background = false;
+      updateTimer();
+      emit backgroundOutput();
+    }
     if (m_activity && !m_activityAlerted) {
       m_activityAlerted = true;
       emit activity();
