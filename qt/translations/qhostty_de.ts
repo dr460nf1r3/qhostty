@@ -284,7 +284,7 @@
     </message>
     <message>
         <source>Split</source>
-        <translation>Teilen</translation>
+        <translation>Ansicht teilen</translation>
     </message>
     <message>
         <source>Split Right</source>
@@ -794,7 +794,7 @@
     </message>
     <message>
         <source>Split</source>
-        <translation>Teilen</translation>
+        <translation>Ansicht teilen</translation>
     </message>
     <message>
         <source>Change Title…</source>

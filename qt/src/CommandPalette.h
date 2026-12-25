@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDialog>
+#include <QIcon>
 #include <QList>
 #include <QPointer>
 
@@ -8,8 +9,8 @@
 
 class QLabel;
 class QLineEdit;
-class QListWidget;
-class QListWidgetItem;
+class QTreeWidget;
+class QTreeWidgetItem;
 class TerminalWidget;
 
 class CommandPalette final : public QDialog {
@@ -23,23 +24,28 @@ class CommandPalette final : public QDialog {
 
   [[nodiscard]] int entryCount() const;
 
+ protected:
+  bool eventFilter(QObject* watched, QEvent* event) override;
+
  private:
   struct Entry {
     QString actionKey;
     QString action;
     QString title;
     QString description;
+    QIcon icon;
+    QString shortcut;
     QPointer<TerminalWidget> focusTarget;
   };
 
   void load(ghostty_config_t config, const QList<TerminalWidget*>& terminals);
   void filter(const QString& text);
-  void select(QListWidgetItem* item);
-  void execute(QListWidgetItem* item);
+  void select(QTreeWidgetItem* item);
+  void execute(QTreeWidgetItem* item);
 
   QPointer<TerminalWidget> m_source;
   QList<Entry> m_entries;
   QLineEdit* m_search;
-  QListWidget* m_list;
+  QTreeWidget* m_list;
   QLabel* m_description;
 };

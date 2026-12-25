@@ -3,6 +3,7 @@
 #include "FileLocation.h"
 #include "TerminalTab.h"
 
+#include <QList>
 #include <QMenu>
 #include <QPoint>
 #include <QPointer>
@@ -26,6 +27,7 @@ class TerminalContextMenu final : public QMenu {
   [[nodiscard]] bool takeNotifyNextCommand();
 
  private:
+  void addFileActions();
   void addMonitorActions(OutputMonitor* monitor);
   void addSplitMenu();
   void addTabMenu();
@@ -37,15 +39,19 @@ class TerminalContextMenu final : public QMenu {
   QAction* addBindingAction(QMenu* menu,
                             const QString& label,
                             const QString& binding);
+  // The configuration can change while Qhostty runs.
+  void updateShortcuts();
   // The entries for the text under the pointer.
   void updateActions();
 
   GhosttyApp* m_app;
   TerminalWidget* m_terminal;
+  QList<QAction*> m_bindingActions;
   QAction* m_copyAction = nullptr;
   QAction* m_notifyNextCommandAction = nullptr;
   QAction* m_openAtLineAction = nullptr;
   QAction* m_showInFileManagerAction = nullptr;
+  QAction* m_fileActionsEnd = nullptr;
   QAction* m_monitorActivityAction = nullptr;
   QAction* m_monitorSilenceAction = nullptr;
   QAction* m_keepAwakeAction = nullptr;

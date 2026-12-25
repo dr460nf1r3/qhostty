@@ -43,6 +43,7 @@
 #include <QMetaObject>
 #include <QPalette>
 #include <QProcess>
+#include <QPushButton>
 #include <QSettings>
 #include <QStyleHints>
 #include <QThread>
@@ -612,7 +613,8 @@ QDialog* GhosttyApp::openSshLink(const QString& link) {
   m_sshQuestion->setTextFormat(Qt::PlainText);
   m_sshQuestion->setInformativeText(
       tr("Another application or a web page opened this link."));
-  m_sshQuestion->addButton(tr("Connect"), QMessageBox::AcceptRole);
+  m_sshQuestion->addButton(tr("Connect"), QMessageBox::AcceptRole)
+      ->setIcon(QIcon::fromTheme(QStringLiteral("network-connect")));
   m_sshQuestion->setDefaultButton(QMessageBox::Cancel);
   connect(m_sshQuestion, &QDialog::accepted, this,
           [this, command = target->command().toUtf8()] {
