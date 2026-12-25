@@ -12,7 +12,7 @@ namespace qhostty {
 
 class ValueEditor;
 
-// One row of the settings window: the name, an editor that fits the kind
+// The field of an option in the settings window: an editor that fits the kind
 // of the option, a button for the documentation, and a reset button.
 class OptionEditor final : public QWidget {
   Q_OBJECT
@@ -21,7 +21,10 @@ class OptionEditor final : public QWidget {
   OptionEditor(const ConfigOption& option, QWidget* parent = nullptr);
 
   [[nodiscard]] const ConfigOption& option() const { return m_option; }
-  [[nodiscard]] QString label() const;
+  // The name to show, "Font size".
+  [[nodiscard]] QString name() const;
+  // The label for the field. nullptr if the editor shows the name.
+  [[nodiscard]] QLabel* label() const { return m_label; }
 
   // Values in config file syntax: one entry, or one per line for
   // repeatable options. Empty means unset.
@@ -29,6 +32,8 @@ class OptionEditor final : public QWidget {
   void setValues(const QStringList& values);
   void setDefaults(const QStringList& defaults);
   [[nodiscard]] bool isDefault() const;
+  // Sets the default value as if the user edited it.
+  void reset();
   // See ValueEditor::editsFileLines and ValueEditor::setReference.
   [[nodiscard]] bool editsFileLines() const;
   void setReference(const QStringList& values);
@@ -51,7 +56,7 @@ class OptionEditor final : public QWidget {
   ConfigOption m_option;
   QStringList m_defaults;
   ValueEditor* m_editor;
-  QLabel* m_name = nullptr;
+  QLabel* m_label = nullptr;
   QLabel* m_docs = nullptr;
   QLabel* m_error = nullptr;
   QLabel* m_note = nullptr;

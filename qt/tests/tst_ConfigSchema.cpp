@@ -1,5 +1,6 @@
 #include "settings/ConfigSchema.h"
 #include "settings/SettingsHints.h"
+#include "settings/SettingsPages.h"
 
 #include <QtTest>
 
@@ -10,6 +11,7 @@ class ConfigSchemaTest final : public QObject {
   void loadsAllOptions();
   void mapsKinds();
   void appliesHints();
+  void sortsOptionsIntoPages();
 };
 
 using qhostty::ConfigOption;
@@ -78,8 +80,7 @@ void ConfigSchemaTest::appliesHints() {
       {QStringLiteral("shown"), QJsonArray{option.key}},
       {QStringLiteral("hiddenValues"),
        QJsonObject{{option.key, QJsonArray{QStringLiteral("b")}}}},
-      {QStringLiteral("corrections"),
-       QJsonObject{{option.key, corrections}}}};
+      {QStringLiteral("corrections"), QJsonObject{{option.key, corrections}}}};
 
   const auto options =
       qhostty::visibleOptions({option, hidden, exact, similar}, hints);
@@ -90,6 +91,47 @@ void ConfigSchemaTest::appliesHints() {
   QCOMPARE(options[1].key, similar.key);
 
   QVERIFY(!qhostty::loadSettingsHints().isEmpty());
+}
+
+void ConfigSchemaTest::sortsOptionsIntoPages() {
+  const auto page = [](const QString& title, const QJsonArray& prefixes,
+                       const QJsonArray& options) {
+    return QJsonObject{
+        {QStringLiteral("title"), title},
+        {QStringLiteral("prefixes"), prefixes},
+        {QStringLiteral("groups"),
+         QJsonArray{QJsonObject{{QStringLiteral("options"), options}}}}};
+  };
+  const QJsonObject hints = {
+      {QStringLiteral("categories"),
+       QJsonArray{
+           page(QStringLiteral("a"), {QStringLiteral("cursor-")},
+                {QStringLiteral("removed"), QStringLiteral("cursor-style")}),
+           page(QStringLiteral("b"), {QStringLiteral("cursor-color")}, {}),
+           page(QStringLiteral("c"), {QStringLiteral("mouse-")}, {})}}};
+  QList<ConfigOption> options;
+  for (const QString& key :
+       {QStringLiteral("cursor-new"), QStringLiteral("cursor-style"),
+        QStringLiteral("cursor-color"), QStringLiteral("unknown")}) {
+    ConfigOption option;
+    option.key = key;
+    options.append(option);
+  }
+
+  const QList<qhostty::SettingsPage> pages =
+      qhostty::settingsPages(options, hints);
+  QCOMPARE(pages.size(), 3);
+  QCOMPARE(pages[0].sections.size(), 2);
+  QCOMPARE(pages[0].sections[0].keys,
+           QStringList{QStringLiteral("cursor-style")});
+  QVERIFY(!pages[0].sections[0].advanced);
+  QCOMPARE(pages[0].sections[1].keys,
+           QStringList{QStringLiteral("cursor-new")});
+  QVERIFY(pages[0].sections[1].advanced);
+  QCOMPARE(pages[1].sections[0].keys,
+           QStringList{QStringLiteral("cursor-color")});
+  QVERIFY(!pages[1].sections[0].advanced);
+  QCOMPARE(pages[2].sections[0].keys, QStringList{QStringLiteral("unknown")});
 }
 
 QTEST_GUILESS_MAIN(ConfigSchemaTest)

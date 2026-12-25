@@ -25,6 +25,7 @@ class BoolEditor final : public ValueEditor {
 
   [[nodiscard]] QStringList values() const override;
   void setValues(const QStringList& values) override;
+  bool showName(const QString& name) override;
 
  private:
   QCheckBox* m_box;

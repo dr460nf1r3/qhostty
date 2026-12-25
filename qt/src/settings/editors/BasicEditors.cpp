@@ -8,6 +8,8 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLineEdit>
+#include <QPainter>
+#include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpressionValidator>
@@ -23,11 +25,19 @@ namespace qhostty {
 
 namespace {
 
-// Lets one widget fill the editor.
-void setContent(ValueEditor* editor, QWidget* widget) {
+// Enough for a number, a color or a duration.
+constexpr int shortTextLength = 18;
+
+QHBoxLayout* setContent(ValueEditor* editor, QWidget* widget) {
   auto* layout = new QHBoxLayout(editor);
   layout->setContentsMargins(0, 0, 0, 0);
   layout->addWidget(widget);
+  return layout;
+}
+
+bool isShortText(OptionKind kind) {
+  return kind == OptionKind::Int || kind == OptionKind::Float ||
+         kind == OptionKind::Color || kind == OptionKind::Duration;
 }
 
 QStringList single(const QString& value) {
@@ -42,7 +52,7 @@ QString offName(const QString& flag) {
 
 BoolEditor::BoolEditor(QWidget* parent)
     : ValueEditor(parent), m_box(new QCheckBox(this)) {
-  setContent(this, m_box);
+  setContent(this, m_box)->addStretch();
   connect(m_box, &QCheckBox::toggled, this, &ValueEditor::changed);
 }
 
@@ -56,6 +66,11 @@ void BoolEditor::setValues(const QStringList& values) {
   m_box->setChecked(values.value(0) == QStringLiteral("true"));
 }
 
+bool BoolEditor::showName(const QString& name) {
+  m_box->setText(name);
+  return true;
+}
+
 ChoiceEditor::ChoiceEditor(const QStringList& choices,
                            Unset unset,
                            QWidget* parent)
@@ -66,7 +81,7 @@ ChoiceEditor::ChoiceEditor(const QStringList& choices,
   for (const QString& choice : choices) {
     m_combo->addItem(choice, choice);
   }
-  setContent(this, m_combo);
+  setContent(this, m_combo)->addStretch();
   connect(m_combo, &QComboBox::currentIndexChanged, this,
           &ValueEditor::changed);
 }
@@ -120,7 +135,7 @@ void FlagsEditor::setValues(const QStringList& values) {
 IntEditor::IntEditor(int minimum, int maximum, QWidget* parent)
     : ValueEditor(parent), m_box(new QSpinBox(this)) {
   m_box->setRange(minimum, maximum);
-  setContent(this, m_box);
+  setContent(this, m_box)->addStretch();
   connect(m_box, &QSpinBox::valueChanged, this, &ValueEditor::changed);
 }
 
@@ -136,7 +151,7 @@ void IntEditor::setValues(const QStringList& values) {
 TextEditor::TextEditor(OptionKind kind, QWidget* parent)
     : ValueEditor(parent), m_edit(new QLineEdit(this)) {
   m_edit->setClearButtonEnabled(true);
-  setContent(this, m_edit);
+  QHBoxLayout* layout = setContent(this, m_edit);
   connect(m_edit, &QLineEdit::textEdited, this, &ValueEditor::changed);
   if (kind == OptionKind::Int) {
     // Some options are larger than an int.
@@ -150,6 +165,11 @@ TextEditor::TextEditor(OptionKind kind, QWidget* parent)
     addColorButton();
   } else if (kind == OptionKind::Path) {
     addPathButton();
+  }
+  if (isShortText(kind)) {
+    m_edit->setMaximumWidth(m_edit->fontMetrics().averageCharWidth() *
+                            shortTextLength);
+    layout->addStretch();
   }
 }
 
@@ -167,19 +187,25 @@ void TextEditor::pick(const QString& text) {
 }
 
 void TextEditor::addColorButton() {
-  constexpr int buttonWidth = 40;
+  constexpr QSize swatch = {32, 16};
   auto* button = new QPushButton(this);
-  button->setFixedWidth(buttonWidth);
+  button->setIconSize(swatch);
   button->setToolTip(tr("Choose a color"));
   layout()->addWidget(button);
-  connect(m_edit, &QLineEdit::textChanged, button,
-          [button](const QString& text) {
-            const QColor color(text);
-            button->setStyleSheet(
-                color.isValid()
-                    ? QStringLiteral("background: %1;").arg(color.name())
-                    : QString());
-          });
+  const auto showColor = [button](const QString& text) {
+    QPixmap pixmap(button->iconSize());
+    const QColor color(text);
+    pixmap.fill(color.isValid() ? color : Qt::transparent);
+    if (color.isValid()) {
+      // Shows the edge of a color like the one of the button.
+      QPainter painter(&pixmap);
+      painter.setPen(button->palette().color(QPalette::Mid));
+      painter.drawRect(pixmap.rect().adjusted(0, 0, -1, -1));
+    }
+    button->setIcon(QIcon(pixmap));
+  };
+  showColor(QString());
+  connect(m_edit, &QLineEdit::textChanged, button, showColor);
   connect(button, &QPushButton::clicked, this, [this] {
     auto* dialog = new QColorDialog(QColor(m_edit->text()), this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);

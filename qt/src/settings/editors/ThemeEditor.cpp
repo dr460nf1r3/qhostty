@@ -84,11 +84,14 @@ ThemeEditor::ThemeEditor(QWidget* parent) : ValueEditor(parent) {
   m_light = new QComboBox(this);
   m_light->setEditable(true);
   m_light->setInsertPolicy(QComboBox::NoInsert);
+  m_light->setSizeAdjustPolicy(
+      QComboBox::AdjustToMinimumContentsLengthWithIcon);
   m_lightPreview = new ThemePreview(this);
   m_split = new QCheckBox(tr("Use a different theme in dark mode"), this);
   m_dark = new QComboBox(this);
   m_dark->setEditable(true);
   m_dark->setInsertPolicy(QComboBox::NoInsert);
+  m_dark->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
   m_darkPreview = new ThemePreview(this);
   layout->addWidget(m_light, 0, 0);
   layout->addWidget(m_lightPreview, 0, 1);
