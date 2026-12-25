@@ -1,3 +1,5 @@
+#include "AboutDialog.h"
+#include "CloseQuestion.h"
 #include "ClosedItems.h"
 #include "CommandPalette.h"
 #include "GhosttyApp.h"
@@ -8,11 +10,14 @@
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
 #include "TestSupport.h"
+#include "settings/ConfigStore.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QDialog>
 #include <QDir>
 #include <QEnterEvent>
+#include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
@@ -52,6 +57,10 @@ class WindowActionsTest final : public QObject {
   void endsClosedTerminals();
   void keepsProcessOfClosedTab();
   void asksOnceForAllTabs();
+  void stopsAskingBeforeClose();
+  void namesRunningPrograms();
+  void showsCommandPalette();
+  void listsVersions();
   void hidesQuickTerminalOnFocusLoss();
   void fadesSplitHandle();
 };
@@ -715,6 +724,70 @@ void WindowActionsTest::asksOnceForAllTabs() {
   QCOMPARE(questions, 4);
   QCOMPARE(title, QStringLiteral("Close tab?"));
   QCOMPARE(window.tabs().size(), 1);
+}
+
+void WindowActionsTest::stopsAskingBeforeClose() {
+  const ConfigHome home("confirm-close-surface = always\n");
+  QVERIFY(home.isValid());
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  QTimer::singleShot(0, qApp, [] {
+    auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+    QVERIFY(box != nullptr);
+    box->checkBox()->setChecked(true);
+    box->button(QMessageBox::Close)->click();
+  });
+  QVERIFY(ghostty.confirmClose(nullptr, QStringLiteral("Close?"),
+                               QStringLiteral("Text"), {}));
+  QFile file(qhostty::ConfigStore::defaultPath());
+  QVERIFY(file.open(QIODevice::ReadOnly));
+  const QByteArray text = file.readAll();
+  QVERIFY2(text.contains("confirm-close-surface = false"), text.constData());
+  QVERIFY(!text.contains("always"));
+}
+
+void WindowActionsTest::namesRunningPrograms() {
+  const auto question = [](const QStringList& programs) {
+    QString text;
+    QTimer::singleShot(0, qApp, [&text] {
+      auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      QVERIFY(box != nullptr);
+      text = box->text();
+      box->button(QMessageBox::Cancel)->click();
+    });
+    const qhostty::CloseAnswer answer =
+        qhostty::confirmClose(nullptr, QStringLiteral("Close?"),
+                              QStringLiteral("Fallback"), programs);
+    return answer == qhostty::CloseAnswer::Keep ? text : QString();
+  };
+  QCOMPARE(question({}), QStringLiteral("Fallback"));
+  QCOMPARE(question({QStringLiteral("vim"), QStringLiteral("vim")}),
+           QStringLiteral("vim is still running."));
+  QCOMPARE(question({QStringLiteral("vim"), QStringLiteral("make")}),
+           QStringLiteral("These programs are still running: vim, make"));
+}
+
+void WindowActionsTest::showsCommandPalette() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  TerminalWidget* terminal = window.currentTab()->activeTerminal();
+  ghostty_action_s action = {};
+  action.tag = GHOSTTY_ACTION_TOGGLE_COMMAND_PALETTE;
+  QVERIFY(window.handleAction(terminal, action).value_or(false));
+  QPointer<CommandPalette> palette = window.findChild<CommandPalette*>();
+  QVERIFY(palette != nullptr);
+  QVERIFY(palette->isVisible());
+  QVERIFY(palette->parentWidget()->rect().contains(palette->geometry()));
+  QTest::keyClick(palette->findChild<QLineEdit*>(), Qt::Key_Escape);
+  QTRY_VERIFY(palette == nullptr);
+}
+
+void WindowActionsTest::listsVersions() {
+  const QString text = AboutDialog::versionText();
+  QVERIFY(text.contains(QStringLiteral("Ghostty: 1.")));
+  QVERIFY(text.contains(QString::fromLatin1(qVersion())));
 }
 
 void WindowActionsTest::hidesQuickTerminalOnFocusLoss() {

@@ -28,7 +28,7 @@ class TerminalContextMenu final : public QMenu {
 
  private:
   void addFileActions();
-  void addMonitorActions(OutputMonitor* monitor);
+  void addMonitorMenu(OutputMonitor* monitor);
   void addSplitMenu();
   void addTabMenu();
   void addWindowMenu();

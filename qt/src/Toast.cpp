@@ -1,5 +1,7 @@
 #include "Toast.h"
 
+#include "OverlayStyle.h"
+
 #include <QTimer>
 
 #include <chrono>
@@ -15,22 +17,20 @@ Toast::Toast(QWidget* parent) : QLabel(parent), m_timer(new QTimer(this)) {
   setObjectName(QStringLiteral("qhostty-toast"));
   setAttribute(Qt::WA_TransparentForMouseEvents, true);
   setTextFormat(Qt::PlainText);
-  setStyleSheet(QStringLiteral(
-      "#qhostty-toast { background: rgba(32, 32, 32, 220); color: white; "
-      "border-radius: 8px; padding: 8px 16px; }"));
   hide();
   m_timer->setSingleShot(true);
   m_timer->setInterval(displayTime);
-  connect(m_timer, &QTimer::timeout, this, &QWidget::hide);
+  connect(m_timer, &QTimer::timeout, this, [this] { qhostty::fadeOut(this); });
 }
 
 void Toast::showMessage(const QString& message) {
+  const QWidget* area = parentWidget();
+  // Each time, because the color scheme can change.
+  qhostty::applyOverlayStyle(this, area->palette());
   setText(message);
   adjustSize();
-  const QWidget* area = parentWidget();
-  move((area->width() - width()) / 2,
-       area->height() - height() - bottomMargin);
-  show();
+  move((area->width() - width()) / 2, area->height() - height() - bottomMargin);
+  qhostty::fadeIn(this);
   raise();
   m_timer->start();
 }

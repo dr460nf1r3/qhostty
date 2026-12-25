@@ -2,6 +2,33 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="de">
 <context>
+    <name>AboutDialog</name>
+    <message>
+        <source>About Qhostty</source>
+        <translation>Über Qhostty</translation>
+    </message>
+    <message>
+        <source>Source code</source>
+        <translation>Quelltext</translation>
+    </message>
+    <message>
+        <source>Releases</source>
+        <translation>Veröffentlichungen</translation>
+    </message>
+    <message>
+        <source>Ghostty documentation</source>
+        <translation>Ghostty-Dokumentation</translation>
+    </message>
+    <message>
+        <source>Copy Versions</source>
+        <translation>Versionen kopieren</translation>
+    </message>
+    <message>
+        <source>A Qt terminal with the Ghostty core</source>
+        <translation>Ein Qt-Terminal mit dem Ghostty-Kern</translation>
+    </message>
+</context>
+<context>
     <name>ClipboardBridge</name>
     <message>
         <source>Cleared clipboard</source>
@@ -41,6 +68,21 @@
     <message>
         <source>Not shown: %1 more characters</source>
         <translation>Nicht angezeigt: %1 weitere Zeichen</translation>
+    </message>
+</context>
+<context>
+    <name>CloseQuestion</name>
+    <message>
+        <source>%1 is still running.</source>
+        <translation>%1 läuft noch.</translation>
+    </message>
+    <message>
+        <source>These programs are still running: %1</source>
+        <translation>Diese Programme laufen noch: %1</translation>
+    </message>
+    <message>
+        <source>Do not ask again</source>
+        <translation>Nicht mehr nachfragen</translation>
     </message>
 </context>
 <context>
@@ -91,10 +133,6 @@
     <message>
         <source>Search commands</source>
         <translation>Befehle suchen</translation>
-    </message>
-    <message>
-        <source>Run</source>
-        <translation>Ausführen</translation>
     </message>
     <message>
         <source>Focus terminal %1</source>
@@ -338,6 +376,14 @@
         <source>Redo Close</source>
         <translation>Erneut schließen</translation>
     </message>
+    <message>
+        <source>Help</source>
+        <translation>Hilfe</translation>
+    </message>
+    <message>
+        <source>About Qhostty</source>
+        <translation>Über Qhostty</translation>
+    </message>
 </context>
 <context>
     <name>InspectorWindow</name>
@@ -578,6 +624,10 @@
     <message>
         <source>–/%1</source>
         <translation>–/%1</translation>
+    </message>
+    <message>
+        <source>No matches</source>
+        <translation>Keine Treffer</translation>
     </message>
 </context>
 <context>
@@ -928,6 +978,14 @@
         <source>Rename Tab…</source>
         <translation>Tab umbenennen…</translation>
     </message>
+    <message>
+        <source>Monitor</source>
+        <translation>Überwachen</translation>
+    </message>
+    <message>
+        <source>About Qhostty</source>
+        <translation>Über Qhostty</translation>
+    </message>
 </context>
 <context>
     <name>TerminalOverlays</name>
@@ -950,6 +1008,14 @@
     <message>
         <source>Sequence: %1</source>
         <translation>Sequenz: %1</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <translation>Neu starten</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
     </message>
 </context>
 <context>

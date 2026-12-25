@@ -40,7 +40,8 @@ class TerminalOverlays final : public QObject {
   // Says where the input goes. An empty text removes the mark.
   void setInputMark(const QString& text);
   void setRendererFailed(bool failed);
-  void setExitCode(uint32_t code);
+  // No code removes the message.
+  void setExitCode(std::optional<uint32_t> code);
   void setKeyState(const QStringList& tables, const QStringList& sequence);
   void showGridSize(const ghostty_surface_size_s& size,
                     ghostty_config_t config);
@@ -53,6 +54,9 @@ class TerminalOverlays final : public QObject {
   void setScrollbarEnabled(bool enabled);
 
  signals:
+  // The buttons of the message that the shell ended.
+  void restartRequested();
+  void closeRequested();
   // The user moved the drag handle.
   void dragStarted();
   void scrollRequested(quint64 row);
@@ -63,6 +67,7 @@ class TerminalOverlays final : public QObject {
   bool eventFilter(QObject* watched, QEvent* event) override;
 
  private:
+  void createStatus();
   void updateColors();
   void updateStatus();
 
@@ -74,7 +79,9 @@ class TerminalOverlays final : public QObject {
   QTimer* m_gridSizeTimer;
   QWidget* m_dropZone;
   SplitHandle* m_dragHandle;
+  QFrame* m_statusFrame;
   QLabel* m_status;
+  QWidget* m_exitButtons;
   QLabel* m_readOnlyBadge;
   QLabel* m_inputBadge;
   QLabel* m_keyStateBadge;
