@@ -26,6 +26,8 @@
 #include <QDrag>
 #include <QDropEvent>
 #include <QEvent>
+#include <QHBoxLayout>
+#include <QIcon>
 #include <QInputDialog>
 #include <QJsonArray>
 #include <QMenu>
@@ -35,6 +37,7 @@
 #include <QShowEvent>
 #include <QStackedWidget>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QWindow>
 
@@ -74,11 +77,12 @@ MainWindow::MainWindow(GhosttyApp* app,
   // Tabs from other windows can drop on all of the window.
   setAcceptDrops(true);
 
+  m_tabRow = createTabRow();
   auto* central = new QWidget(this);
   m_layout = new QVBoxLayout(central);
   m_layout->setContentsMargins(0, 0, 0, 0);
   m_layout->setSpacing(0);
-  m_layout->addWidget(m_tabBar);
+  m_layout->addWidget(m_tabRow);
   m_layout->addWidget(m_stack, 1);
   setCentralWidget(central);
   resize(defaultSize);
@@ -131,8 +135,10 @@ MainWindow::~MainWindow() {
 
 void MainWindow::applyConfig(ghostty_config_t config) {
   m_tabBar->applyConfig(config, true);
-  m_layout->removeWidget(m_tabBar);
-  m_layout->insertWidget(m_tabBar->isAtBottom() ? 1 : 0, m_tabBar);
+  // The button has the colors of the bar.
+  m_tabRow->setPalette(m_tabBar->palette());
+  m_layout->removeWidget(m_tabRow);
+  m_layout->insertWidget(m_tabBar->isAtBottom() ? 1 : 0, m_tabRow);
   for (TerminalTab* tab : tabs()) {
     tab->applyConfig(config);
   }
@@ -622,6 +628,31 @@ MainWindow* MainWindow::ownerOf(const TerminalTab* tab) {
   return nullptr;
 }
 
+QWidget* MainWindow::createTabRow() {
+  auto* row = new QWidget(this);
+  row->setAutoFillBackground(true);
+  auto* layout = new QHBoxLayout(row);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setSpacing(0);
+  layout->addWidget(m_tabBar, 1);
+
+  auto* button = new QToolButton(row);
+  button->setObjectName(QStringLiteral("qhostty-new-tab"));
+  button->setIcon(QIcon::fromTheme(
+      QStringLiteral("tab-new"), QIcon::fromTheme(QStringLiteral("list-add"))));
+  button->setText(QStringLiteral("+"));
+  button->setToolTip(tr("New Tab"));
+  button->setAccessibleName(tr("New Tab"));
+  button->setAutoRaise(true);
+  // The keyboard stays with the terminal.
+  button->setFocusPolicy(Qt::NoFocus);
+  connect(button, &QToolButton::clicked, m_tabBar, &TabBar::newTabRequested);
+  layout->addWidget(button);
+
+  connect(m_tabBar, &TabBar::visibilityChanged, row, &QWidget::setVisible);
+  return row;
+}
+
 void MainWindow::showTabMenu(const QPoint& position) {
   const int index = m_tabBar->tabAt(position);
   auto* tab = qobject_cast<TerminalTab*>(m_stack->widget(index));
@@ -631,9 +662,23 @@ void MainWindow::showTabMenu(const QPoint& position) {
   auto* menu = new QMenu(this);
   menu->setAttribute(Qt::WA_DeleteOnClose);
   // The tab can close or move while the menu is open.
-  connect(menu->addAction(tr("Detach Tab")), &QAction::triggered, tab,
-          [this, tab] { detachTab(m_stack->indexOf(tab)); });
+  const auto add = [menu, tab](const QString& icon, const QString& text,
+                               const auto& slot) {
+    QAction* action = menu->addAction(QIcon::fromTheme(icon), text);
+    connect(action, &QAction::triggered, tab, slot);
+    return action;
+  };
+  add(QStringLiteral("edit-rename"), tr("Rename Tab…"),
+      [this, tab] { promptTitle(GHOSTTY_PROMPT_TITLE_TAB, tab, nullptr); });
   addTabColorMenu(menu, tab);
+  add(QStringLiteral("tab-detach"), tr("Detach Tab"),
+      [this, tab] { detachTab(m_stack->indexOf(tab)); });
+  menu->addSeparator();
+  add(QStringLiteral("tab-close"), tr("Close Tab"),
+      [this, tab] { closeTab(m_stack->indexOf(tab)); });
+  add(QStringLiteral("tab-close-other"), tr("Close Other Tabs"), [this, tab] {
+    closeTabs(GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER, tab);
+  })->setEnabled(m_tabBar->count() > 1);
   menu->popup(m_tabBar->mapToGlobal(position));
 }
 
