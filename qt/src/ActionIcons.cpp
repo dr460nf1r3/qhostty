@@ -22,6 +22,7 @@ constexpr std::array actionIcons{
     ActionIcon{"close_all_windows"_L1, "window-close"_L1},
     ActionIcon{"close_surface"_L1, "view-close"_L1},
     ActionIcon{"close_tab"_L1, "tab-close"_L1},
+    ActionIcon{"check_for_updates"_L1, "update-none"_L1},
     ActionIcon{"close_tab:other"_L1, "tab-close-other"_L1},
     ActionIcon{"close_window"_L1, "window-close"_L1},
     ActionIcon{"copy_title_to_clipboard"_L1, "edit-copy"_L1},
