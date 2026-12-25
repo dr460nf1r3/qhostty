@@ -14,7 +14,7 @@ namespace qhostty {
 //   hiddenValues  Values without an effect of their own in Qhostty.
 //   corrections   Pairs of a text in the documentation, which is about other
 //                 Ghostty apps, and the text that is right for Qhostty.
-//   categories    The pages.
+//   categories    The pages, see settingsPages.
 [[nodiscard]] QJsonObject loadSettingsHints();
 
 // The options to show, with only their useful values and with corrected

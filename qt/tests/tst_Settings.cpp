@@ -1,12 +1,17 @@
 #include "TestSupport.h"
 #include "settings/ConfigSchema.h"
 #include "settings/ConfigStore.h"
+#include "settings/OptionEditor.h"
 #include "settings/SettingsWindow.h"
 #include "settings/editors/ValueEditor.h"
 
 #include <QApplication>
 #include <QComboBox>
 #include <QFontDatabase>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QScrollArea>
+#include <QToolButton>
 #include <QtTest>
 
 #include <ghostty.h>
@@ -31,6 +36,8 @@ class SettingsTest final : public QObject {
   void keepsValues();
   void offersFontStyles();
   void closesWithEscape();
+  void fitsIntoWindow();
+  void searchesAllPages();
 
  private:
   void write(const QByteArray& content) const;
@@ -195,6 +202,54 @@ void SettingsTest::closesWithEscape() {
   QVERIFY(QTest::qWaitForWindowActive(&window));
   QTest::keyClick(&window, Qt::Key_Escape);
   QVERIFY(window.isHidden());
+}
+
+void SettingsTest::fitsIntoWindow() {
+  const ConfigHome home("");
+  QVERIFY(home.isValid());
+  qhostty::SettingsWindow window([] {});
+  window.show();
+  auto* list = window.findChild<QListWidget*>();
+  const auto* scroll = window.findChild<QScrollArea*>();
+  QVERIFY(list->count() > 1);
+  for (int row = 0; row < list->count(); ++row) {
+    list->setCurrentRow(row);
+    const auto toggles = window.findChildren<QToolButton*>();
+    for (QToolButton* toggle : toggles) {
+      if (toggle->isVisible() && toggle->arrowType() == Qt::RightArrow) {
+        toggle->click();
+      }
+    }
+    QVERIFY2(scroll->widget()->minimumSizeHint().width() <=
+                 scroll->viewport()->width(),
+             qPrintable(list->item(row)->text()));
+  }
+}
+
+void SettingsTest::searchesAllPages() {
+  const ConfigHome home("");
+  QVERIFY(home.isValid());
+  qhostty::SettingsWindow window([] {});
+  window.show();
+  const auto shownOptions = [&window] {
+    QStringList keys;
+    const auto editors = window.findChildren<qhostty::OptionEditor*>();
+    for (const qhostty::OptionEditor* editor : editors) {
+      if (editor->isVisible()) {
+        keys.append(editor->option().key);
+      }
+    }
+    return keys;
+  };
+  QVERIFY(shownOptions().contains(QStringLiteral("font-size")));
+  QVERIFY(!shownOptions().contains(QStringLiteral("cursor-style")));
+
+  auto* search = window.findChild<QLineEdit*>();
+  search->setText(QStringLiteral("cursor-style-blink"));
+  QVERIFY(shownOptions().contains(QStringLiteral("cursor-style-blink")));
+  QVERIFY(!shownOptions().contains(QStringLiteral("font-size")));
+  search->clear();
+  QVERIFY(shownOptions().contains(QStringLiteral("font-size")));
 }
 
 int main(int argc, char** argv) {

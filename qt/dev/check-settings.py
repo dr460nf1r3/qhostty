@@ -39,6 +39,10 @@ def main():
     for name in hints["hidden"] + hints["shown"]:
         if not name.endswith("-") and name not in options:
             warn(f"hints.json: Ghostty no longer has the option {name}.")
+    for category in hints["categories"]:
+        for group in category["groups"]:
+            for name in set(group["options"]) - set(options):
+                warn(f"hints.json: Ghostty no longer has the option {name}.")
     for key, values in hints["hiddenValues"].items():
         for value in set(values) - set(options.get(key, {}).get("values", [])):
             warn(f"hints.json: {key} no longer has the value {value}.")

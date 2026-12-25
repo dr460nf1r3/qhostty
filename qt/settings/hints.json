@@ -40,24 +40,71 @@
   },
   "categories": [
     {"id": "font", "title": "Fonts", "icon": "preferences-desktop-font",
-     "prefixes": ["font-", "adjust-", "alpha-blending", "grapheme-width-method", "freetype-load-flags"]},
+     "prefixes": ["font-", "adjust-", "alpha-blending", "grapheme-width-method", "freetype-load-flags"],
+     "groups": [
+       {"options": ["font-family", "font-style", "font-size"]},
+       {"title": "Bold and Italic", "options": ["font-family-bold", "font-style-bold", "font-family-italic", "font-style-italic", "font-family-bold-italic", "font-style-bold-italic", "font-synthetic-style"]},
+       {"title": "Rendering", "options": ["font-feature", "alpha-blending", "adjust-cell-width", "adjust-cell-height"]}
+     ]},
     {"id": "colors", "title": "Colors and Theme", "icon": "preferences-desktop-color",
-     "prefixes": ["theme", "background", "foreground", "palette", "selection-", "cursor-color", "cursor-text", "minimum-contrast", "bold-color", "bold-is-bright", "faint-opacity", "unfocused-split-", "split-divider-color", "search-", "custom-shader"]},
+     "prefixes": ["theme", "background", "foreground", "palette", "selection-", "cursor-color", "cursor-text", "minimum-contrast", "bold-color", "bold-is-bright", "faint-opacity", "unfocused-split-", "split-divider-color", "search-", "custom-shader"],
+     "groups": [
+       {"options": ["theme", "background", "foreground", "bold-color", "minimum-contrast"]},
+       {"title": "Background", "options": ["background-opacity", "background-blur", "background-image", "background-image-opacity", "background-image-position", "background-image-fit", "background-image-repeat"]},
+       {"title": "Palette", "options": ["palette", "selection-foreground", "selection-background", "cursor-color", "cursor-text"]},
+       {"title": "Splits", "options": ["unfocused-split-opacity", "unfocused-split-fill", "split-divider-color"]}
+     ]},
     {"id": "cursor", "title": "Cursor", "icon": "input-mouse",
-     "prefixes": ["cursor-"]},
+     "prefixes": ["cursor-"],
+     "groups": [
+       {"options": ["cursor-style", "cursor-style-blink", "cursor-opacity", "cursor-click-to-move"]}
+     ]},
     {"id": "window", "title": "Window", "icon": "window",
-     "prefixes": ["window-", "maximize", "fullscreen", "title", "class", "x11-instance-name", "initial-window", "resize-overlay", "drag-handle", "focus-follows-mouse", "split-", "tab-", "app-notifications", "scrollbar", "gtk-wide-tabs", "gtk-tabs-", "gtk-horizontal-tab-scroll"]},
+     "prefixes": ["window-", "maximize", "fullscreen", "title", "class", "x11-instance-name", "initial-window", "resize-overlay", "drag-handle", "focus-follows-mouse", "split-", "tab-", "app-notifications", "scrollbar", "gtk-wide-tabs", "gtk-tabs-", "gtk-horizontal-tab-scroll"],
+     "groups": [
+       {"options": ["window-theme", "window-decoration", "window-subtitle", "scrollbar", "window-padding-x", "window-padding-y", "window-padding-balance", "window-padding-color"]},
+       {"title": "Size and State", "options": ["window-width", "window-height", "maximize", "fullscreen", "window-save-state"]},
+       {"title": "Tabs", "options": ["window-show-tab-bar", "gtk-tabs-location", "gtk-wide-tabs", "window-new-tab-position", "window-close-tab-focus"]},
+       {"title": "New Windows, Tabs and Splits", "options": ["window-inherit-working-directory", "tab-inherit-working-directory", "split-inherit-working-directory", "window-inherit-font-size", "focus-follows-mouse"]}
+     ]},
     {"id": "input", "title": "Keyboard and Mouse", "icon": "input-keyboard",
-     "prefixes": ["keybind", "mouse-", "click-", "right-click-action", "middle-click-action", "key-remap"]},
+     "prefixes": ["keybind", "mouse-", "click-", "right-click-action", "middle-click-action", "key-remap"],
+     "groups": [
+       {"options": ["keybind"]},
+       {"title": "Mouse", "options": ["right-click-action", "middle-click-action", "mouse-scroll-multiplier", "mouse-hide-while-typing", "mouse-reporting"]}
+     ]},
     {"id": "clipboard", "title": "Clipboard", "icon": "edit-paste",
-     "prefixes": ["clipboard-", "copy-on-select", "selection-clear", "selection-word-chars"]},
+     "prefixes": ["clipboard-", "copy-on-select", "selection-clear", "selection-word-chars"],
+     "groups": [
+       {"options": ["copy-on-select", "clipboard-trim-trailing-spaces", "selection-clear-on-typing", "selection-clear-on-copy"]},
+       {"title": "Paste", "options": ["clipboard-paste-protection", "clipboard-paste-bracketed-safe"]},
+       {"title": "Access by Programs", "options": ["clipboard-read", "clipboard-write"]}
+     ]},
     {"id": "shell", "title": "Shell and Commands", "icon": "utilities-terminal",
-     "prefixes": ["command", "initial-command", "input", "shell-integration", "working-directory", "env", "wait-after-command", "abnormal-command-exit-runtime", "scrollback-", "confirm-close-surface", "quit-after-last-window-closed", "term", "enquiry-response", "osc-color-report-format", "vt-", "scroll-to-bottom", "image-storage-limit", "link", "undo-timeout"]},
+     "prefixes": ["command", "initial-command", "input", "shell-integration", "working-directory", "env", "wait-after-command", "abnormal-command-exit-runtime", "scrollback-", "confirm-close-surface", "quit-after-last-window-closed", "term", "enquiry-response", "osc-color-report-format", "vt-", "scroll-to-bottom", "image-storage-limit", "link", "undo-timeout"],
+     "groups": [
+       {"options": ["command", "working-directory", "shell-integration", "shell-integration-features", "wait-after-command"]},
+       {"title": "Scrollback", "options": ["scrollback-limit-bytes", "scrollback-limit-lines", "scroll-to-bottom"]},
+       {"title": "Closing", "options": ["confirm-close-surface", "quit-after-last-window-closed", "quit-after-last-window-closed-delay", "undo-timeout"]},
+       {"title": "Links", "options": ["link-url", "link-osc8", "link-previews"]}
+     ]},
     {"id": "notifications", "title": "Bell and Notifications", "icon": "preferences-desktop-notification",
-     "prefixes": ["bell-", "desktop-notifications", "notify-on-command-finish", "progress-style"]},
+     "prefixes": ["bell-", "desktop-notifications", "notify-on-command-finish", "progress-style"],
+     "groups": [
+       {"options": ["bell-features", "bell-audio-path", "bell-audio-volume"]},
+       {"title": "Finished Commands", "options": ["notify-on-command-finish", "notify-on-command-finish-action", "notify-on-command-finish-after"]},
+       {"title": "Messages of Programs", "options": ["desktop-notifications", "progress-style"]}
+     ]},
     {"id": "quick-terminal", "title": "Quick Terminal", "icon": "view-split-top-bottom",
-     "prefixes": ["quick-terminal-", "gtk-quick-terminal-"]},
+     "prefixes": ["quick-terminal-", "gtk-quick-terminal-"],
+     "groups": [
+       {"options": ["quick-terminal-position", "quick-terminal-size", "quick-terminal-screen", "quick-terminal-autohide", "quick-terminal-keyboard-interactivity"]}
+     ]},
     {"id": "linux", "title": "System", "icon": "preferences-system",
-     "prefixes": ["linux-cgroup", "config-", "language"]}
+     "prefixes": ["linux-cgroup", "config-", "language"],
+     "groups": [
+       {"options": ["language", "config-file"]},
+       {"title": "Resource Limits", "options": ["linux-cgroup", "linux-cgroup-memory-limit", "linux-cgroup-processes-limit", "linux-cgroup-hard-fail"]}
+     ]}
   ]
 }

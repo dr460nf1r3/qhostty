@@ -28,6 +28,10 @@ class ValueEditor : public QWidget {
   // the effective values. Ghostty adds these to the defaults.
   [[nodiscard]] virtual bool editsFileLines() const { return false; }
 
+  // Shows the name of the option in the editor, as a check box does. False if
+  // the editor needs a label.
+  virtual bool showName(const QString&) { return false; }
+
  signals:
   // The user changed the value.
   void changed();
