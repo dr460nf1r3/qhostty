@@ -27,6 +27,10 @@
         <source>A Qt terminal with the Ghostty core</source>
         <translation>Ein Qt-Terminal mit dem Ghostty-Kern</translation>
     </message>
+    <message>
+        <source>Check for Updates</source>
+        <translation>Nach Aktualisierungen suchen</translation>
+    </message>
 </context>
 <context>
     <name>ClipboardBridge</name>
@@ -1551,6 +1555,41 @@
     <message>
         <source>Light mode</source>
         <translation>Heller Modus</translation>
+    </message>
+</context>
+<context>
+    <name>qhostty::UpdateCheck</name>
+    <message>
+        <source>Asking GitHub for the latest release…</source>
+        <translation>Die neueste Version wird bei GitHub abgefragt …</translation>
+    </message>
+    <message>
+        <source>Check for Updates</source>
+        <translation>Nach Aktualisierungen suchen</translation>
+    </message>
+    <message>
+        <source>Show Release</source>
+        <translation>Version anzeigen</translation>
+    </message>
+    <message>
+        <source>Could not get the latest release: %1</source>
+        <translation>Die neueste Version konnte nicht abgefragt werden: %1</translation>
+    </message>
+    <message>
+        <source>GitHub did not name a release.</source>
+        <translation>GitHub hat keine Version genannt.</translation>
+    </message>
+    <message>
+        <source>The latest release is %1. This is a development version, so it can be older or newer.</source>
+        <translation>Die neueste Version ist %1. Dies ist eine Entwicklungsversion, sie kann also älter oder neuer sein.</translation>
+    </message>
+    <message>
+        <source>Qhostty %1 is available. You have %2.</source>
+        <translation>Qhostty %1 ist verfügbar. Installiert ist %2.</translation>
+    </message>
+    <message>
+        <source>Qhostty %1 is up to date.</source>
+        <translation>Qhostty %1 ist aktuell.</translation>
     </message>
 </context>
 </TS>
