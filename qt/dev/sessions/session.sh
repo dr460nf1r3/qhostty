@@ -19,6 +19,7 @@ session_start() {
   export XDG_CACHE_HOME=$HOME/cache XDG_CURRENT_DESKTOP=KDE
   export KDE_FULL_SESSION=true KDE_SESSION_VERSION=6
   export QHOSTTY_DISABLE_GLOBAL_SHORTCUTS=1
+  export XDG_DATA_DIRS=/qhostty/install/usr/share:/usr/share
   export GHOSTTY_RESOURCES_DIR=/qhostty/install/usr/share/ghostty
   export SESSION_PROGRAM=${SESSION_PROGRAM:-/qhostty/install/usr/bin/qhostty}
   export QT_PLUGIN_PATH=/qhostty/install/usr/lib/qhostty/plugins
