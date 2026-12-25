@@ -644,8 +644,11 @@ install(FILES resources/linux/${QHOSTTY_APP_ID}.metainfo.xml
 install(FILES resources/linux/${QHOSTTY_APP_ID}-servicemenu.desktop
   DESTINATION "${CMAKE_INSTALL_DATADIR}/kio/servicemenus"
   RENAME "${QHOSTTY_APP_ID}.desktop")
-foreach(size 16 32 64 128 256 512)
-  install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../images/gnome/${size}.png"
+install(FILES resources/icons/qhostty.svg
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
+  RENAME "${QHOSTTY_APP_ID}.svg")
+foreach(size 16 22 32 48 64 128 256 512)
+  install(FILES resources/icons/qhostty-${size}.png
     DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps"
     RENAME "${QHOSTTY_APP_ID}.png")
 endforeach()
