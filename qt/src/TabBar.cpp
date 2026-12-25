@@ -153,6 +153,8 @@ void TabBar::updateCloseFocus() {
 }
 
 void TabBar::updateVisibility() {
-  setVisible(m_visibility == Visibility::Always ||
-             (m_visibility == Visibility::Auto && count() > 1));
+  const bool visible = m_visibility == Visibility::Always ||
+                       (m_visibility == Visibility::Auto && count() > 1);
+  setVisible(visible);
+  emit visibilityChanged(visible);
 }

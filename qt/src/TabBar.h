@@ -27,6 +27,8 @@ class TabBar final : public QTabBar {
   // The mouse moved a tab away from the bar.
   void tabDraggedOut(int index);
   void newTabRequested();
+  // The bar shows or hides, as window-show-tab-bar tells.
+  void visibilityChanged(bool visible);
 
  protected:
   void changeEvent(QEvent* event) override;

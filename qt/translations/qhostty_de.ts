@@ -444,6 +444,22 @@
         <source>One or more processes are still running in these tabs.</source>
         <translation>In diesen Tabs laufen noch ein oder mehrere Prozesse.</translation>
     </message>
+    <message>
+        <source>New Tab</source>
+        <translation>Neuer Tab</translation>
+    </message>
+    <message>
+        <source>Rename Tab…</source>
+        <translation>Tab umbenennen…</translation>
+    </message>
+    <message>
+        <source>Close Tab</source>
+        <translation>Tab schließen</translation>
+    </message>
+    <message>
+        <source>Close Other Tabs</source>
+        <translation>Andere Tabs schließen</translation>
+    </message>
 </context>
 <context>
     <name>OutputMenu</name>
@@ -610,6 +626,74 @@
         <source>Other</source>
         <translation>Sonstiges</translation>
     </message>
+    <message>
+        <source>Bold and Italic</source>
+        <translation>Fett und kursiv</translation>
+    </message>
+    <message>
+        <source>Rendering</source>
+        <translation>Darstellung</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Hintergrund</translation>
+    </message>
+    <message>
+        <source>Palette</source>
+        <translation>Palette</translation>
+    </message>
+    <message>
+        <source>Splits</source>
+        <translation>Teilfenster</translation>
+    </message>
+    <message>
+        <source>Size and State</source>
+        <translation>Größe und Zustand</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Tabs</translation>
+    </message>
+    <message>
+        <source>New Windows, Tabs and Splits</source>
+        <translation>Neue Fenster, Tabs und Teilfenster</translation>
+    </message>
+    <message>
+        <source>Mouse</source>
+        <translation>Maus</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Einfügen</translation>
+    </message>
+    <message>
+        <source>Access by Programs</source>
+        <translation>Zugriff durch Programme</translation>
+    </message>
+    <message>
+        <source>Scrollback</source>
+        <translation>Verlauf</translation>
+    </message>
+    <message>
+        <source>Closing</source>
+        <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>Links</source>
+        <translation>Links</translation>
+    </message>
+    <message>
+        <source>Finished Commands</source>
+        <translation>Beendete Befehle</translation>
+    </message>
+    <message>
+        <source>Messages of Programs</source>
+        <translation>Meldungen von Programmen</translation>
+    </message>
+    <message>
+        <source>Resource Limits</source>
+        <translation>Ressourcengrenzen</translation>
+    </message>
 </context>
 <context>
     <name>ShareMenu</name>
@@ -749,10 +833,6 @@
         <translation>Tab</translation>
     </message>
     <message>
-        <source>Change Tab Title…</source>
-        <translation>Tabtitel ändern…</translation>
-    </message>
-    <message>
         <source>New Tab</source>
         <translation>Neuer Tab</translation>
     </message>
@@ -843,6 +923,10 @@
     <message>
         <source>Redo Close</source>
         <translation>Erneut schließen</translation>
+    </message>
+    <message>
+        <source>Rename Tab…</source>
+        <translation>Tab umbenennen…</translation>
     </message>
 </context>
 <context>
@@ -1212,6 +1296,18 @@
     <message>
         <source>The shell integration shows a bar at the prompt instead. &lt;a href=&quot;use&quot;&gt;Use this style at the prompt too&lt;/a&gt;</source>
         <translation>Die Shell-Integration zeigt an der Eingabeaufforderung stattdessen einen Strich. &lt;a href=&quot;use&quot;&gt;Diesen Stil auch dort verwenden&lt;/a&gt;</translation>
+    </message>
+    <message>
+        <source>Use the default values for all options here</source>
+        <translation>Die Standardwerte für alle Optionen hier verwenden</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Erweitert</translation>
+    </message>
+    <message>
+        <source>Search Results</source>
+        <translation>Suchergebnisse</translation>
     </message>
 </context>
 <context>
