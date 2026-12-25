@@ -51,10 +51,11 @@ TerminalContextMenu::TerminalContextMenu(GhosttyApp* app,
   }
   addInputMenu();
   qhostty::addOutputMenu(this, m_terminal);
-  addSeparator();
-  addMonitorActions(monitor);
+  addMonitorMenu(monitor);
   addSeparator();
   addConfigMenu();
+  addBindingAction(this, tr("Settings…"),
+                   QStringLiteral("open_config:settings"));
 
   connect(this, &QMenu::aboutToShow, this, &TerminalContextMenu::updateActions);
   connect(this, &QMenu::aboutToHide, m_terminal,
@@ -72,29 +73,32 @@ bool TerminalContextMenu::takeNotifyNextCommand() {
   return notify;
 }
 
-void TerminalContextMenu::addMonitorActions(OutputMonitor* monitor) {
+void TerminalContextMenu::addMonitorMenu(OutputMonitor* monitor) {
+  QMenu* monitorMenu = addMenu(tr("Monitor"));
+  monitorMenu->setIcon(QIcon::fromTheme(QStringLiteral("visibility")));
+  monitorMenu->setObjectName(QStringLiteral("qhostty-context-monitor-menu"));
   m_notifyNextCommandAction =
-      addAction(QIcon::fromTheme(QStringLiteral("notifications")),
-                tr("Notify on Next Command Finish"));
+      monitorMenu->addAction(QIcon::fromTheme(QStringLiteral("notifications")),
+                             tr("Notify on Next Command Finish"));
   m_notifyNextCommandAction->setObjectName(
       QStringLiteral("qhostty-notify-next-command"));
   m_notifyNextCommandAction->setCheckable(true);
   m_monitorActivityAction =
-      addAction(QIcon::fromTheme(QStringLiteral("visibility")),
-                tr("Monitor for Activity"));
+      monitorMenu->addAction(QIcon::fromTheme(QStringLiteral("visibility")),
+                             tr("Monitor for Activity"));
   m_monitorActivityAction->setCheckable(true);
   connect(m_monitorActivityAction, &QAction::toggled, monitor,
           &OutputMonitor::setActivityEnabled);
-  m_monitorSilenceAction =
-      addAction(QIcon::fromTheme(QStringLiteral("notifications-disabled")),
-                tr("Monitor for Silence"));
+  m_monitorSilenceAction = monitorMenu->addAction(
+      QIcon::fromTheme(QStringLiteral("notifications-disabled")),
+      tr("Monitor for Silence"));
   m_monitorSilenceAction->setCheckable(true);
   connect(m_monitorSilenceAction, &QAction::toggled, monitor,
           &OutputMonitor::setSilenceEnabled);
 
-  m_keepAwakeAction =
-      addAction(QIcon::fromTheme(QStringLiteral("system-suspend-inhibited")),
-                tr("Keep Computer Awake During Commands"));
+  m_keepAwakeAction = monitorMenu->addAction(
+      QIcon::fromTheme(QStringLiteral("system-suspend-inhibited")),
+      tr("Keep Computer Awake During Commands"));
   m_keepAwakeAction->setObjectName(QStringLiteral("qhostty-keep-awake"));
   m_keepAwakeAction->setCheckable(true);
   connect(m_keepAwakeAction, &QAction::triggered, this, [this](bool checked) {
@@ -232,10 +236,8 @@ void TerminalContextMenu::setInputScope(TerminalTab::InputScope scope) {
 
 void TerminalContextMenu::addConfigMenu() {
   QMenu* configMenu = addMenu(tr("Config"));
-  configMenu->setIcon(QIcon::fromTheme(QStringLiteral("configure")));
+  configMenu->setIcon(QIcon::fromTheme(QStringLiteral("document-properties")));
   configMenu->setObjectName(QStringLiteral("qhostty-context-config-menu"));
-  addBindingAction(configMenu, tr("Settings…"),
-                   QStringLiteral("open_config:settings"));
   QAction* desktopColors = configMenu->addAction(
       QIcon::fromTheme(QStringLiteral("preferences-desktop-color")),
       tr("Colors from Desktop"));
@@ -269,6 +271,11 @@ void TerminalContextMenu::addConfigMenu() {
                    QStringLiteral("open_config"));
   addBindingAction(configMenu, tr("Reload Configuration"),
                    QStringLiteral("reload_config"));
+  configMenu->addSeparator();
+  connect(configMenu->addAction(QIcon::fromTheme(QStringLiteral("help-about")),
+                                tr("About Qhostty")),
+          &QAction::triggered, this,
+          [this] { m_app->showAbout(m_terminal->window()); });
 }
 
 QAction* TerminalContextMenu::addBindingAction(QMenu* menu,

@@ -18,6 +18,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QProgressBar>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QWheelEvent>
 #include <QtTest>
@@ -25,6 +26,7 @@
 #include <chrono>
 #include <csignal>
 #include <cstring>
+#include <optional>
 
 namespace {
 
@@ -53,6 +55,7 @@ class TerminalTest final : public QObject {
   void keepsSearchKeysFromTerminal();
   void startsSearch();
   void keepsExitStatus();
+  void restartsAfterExit();
   void scalesScrolling();
   void zoomsWithCtrlWheel();
   void recognizesTouchGestures();
@@ -181,9 +184,9 @@ void TerminalTest::routesTerminalStateActions() {
                         QStringLiteral("close_window"),
                         QStringLiteral("undo"),
                         QStringLiteral("redo"),
-                        QStringLiteral("open_config:settings"),
                         QStringLiteral("open_config"),
-                        QStringLiteral("reload_config")}));
+                        QStringLiteral("reload_config"),
+                        QStringLiteral("open_config:settings")}));
   QVERIFY(QMetaObject::invokeMethod(contextMenu, "aboutToShow"));
   const QAction* copy = contextMenu->actions().constFirst();
   QVERIFY(!copy->isEnabled());
@@ -305,6 +308,14 @@ void TerminalTest::searches() {
   // Ghostty counts from 0.
   search.setSelected(0);
   QCOMPARE(count->text(), QStringLiteral("1/3"));
+  search.setSelected(std::nullopt);
+  const QColor base = edit->palette().color(QPalette::Base);
+  search.setTotal(0);
+  QCOMPARE(count->text(), QStringLiteral("No matches"));
+  QVERIFY(edit->palette().color(QPalette::Base) != base);
+  search.setTotal(3);
+  search.setSelected(0);
+  QCOMPARE(edit->palette().color(QPalette::Base), base);
   // The search still runs.
   search.open({});
   search.open(QStringLiteral("needle"));
@@ -402,9 +413,40 @@ void TerminalTest::keepsExitStatus() {
   // The renderer reports its health at any time.
   overlays.setRendererFailed(true);
   QVERIFY(!status->text().contains(u'3'));
+  auto* restart =
+      terminal.findChild<QPushButton*>(QStringLiteral("qhostty-restart"));
   overlays.setRendererFailed(false);
-  QVERIFY(!status->isHidden());
+  QVERIFY(status->isVisibleTo(&terminal));
   QVERIFY(status->text().contains(u'3'));
+  QVERIFY(restart->isVisibleTo(&terminal));
+  overlays.setExitCode(std::nullopt);
+  QVERIFY(!status->isVisibleTo(&terminal));
+}
+
+void TerminalTest::restartsAfterExit() {
+  // QtTest replaces the handler that Ghostty needs.
+  std::signal(SIGPIPE, SIG_IGN);
+  // On a slow computer, Ghostty would close the terminal.
+  const ConfigHome home(
+      "command = sh -c 'exit 3'\nwait-after-command = true\n");
+  QVERIFY(home.isValid());
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  TerminalWidget* terminal = window.currentTab()->activeTerminal();
+  if (terminal->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  auto* restart =
+      terminal->findChild<QPushButton*>(QStringLiteral("qhostty-restart"));
+  QTRY_VERIFY(restart->isVisible());
+  QSignalSpy closing(terminal, &TerminalWidget::surfaceClosing);
+  restart->click();
+  QTRY_COMPARE(closing.size(), 1);
+  QVERIFY(terminal->surface() != nullptr);
+  // The command fails again.
+  QTRY_VERIFY(restart->isVisible());
 }
 
 void TerminalTest::scalesScrolling() {

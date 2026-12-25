@@ -83,6 +83,9 @@ class TerminalWidget final : public QOpenGLWidget {
   void freeInheritedConfig(ghostty_surface_config_s& config) const;
 
   [[nodiscard]] ClipboardBridge* clipboard() const { return m_clipboard; }
+  // The name of the program that would end when the terminal closes. Empty if
+  // there is none, or if it is not known.
+  [[nodiscard]] QStringList runningPrograms() const;
   void requestClose(bool processAlive);
   [[nodiscard]] std::optional<bool> handleAction(
       const ghostty_action_s& action);
@@ -156,7 +159,11 @@ class TerminalWidget final : public QOpenGLWidget {
   void cleanupContext();
 
  private:
+  // Prepares the context of the widget and starts the terminal if necessary.
+  void realize();
   void createSurface();
+  // Starts the shell or command again after it ended.
+  void restart();
   void writeBytes(const QByteArray& bytes);
   // Text from an input method, which does not belong to a key.
   void typeText(const QByteArray& text);

@@ -105,6 +105,12 @@ void addGlobalMenu(MainWindow* window, GhosttyApp* app) {
   add(settings, QT_TRANSLATE_NOOP("GlobalMenu", "Reload Configuration"),
       "reload_config");
 
+  QMenu* help = bar->addMenu(label(QT_TRANSLATE_NOOP("GlobalMenu", "Help")));
+  QObject::connect(
+      help->addAction(QIcon::fromTheme(QStringLiteral("help-about")),
+                      label(QT_TRANSLATE_NOOP("GlobalMenu", "About Qhostty"))),
+      &QAction::triggered, window, [app, window]() { app->showAbout(window); });
+
   window->setMenuBar(bar);
 }
 

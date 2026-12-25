@@ -64,6 +64,8 @@ class MainWindow final : public QMainWindow {
   [[nodiscard]] TerminalTab* currentTab() const;
   [[nodiscard]] QList<TerminalTab*> tabs() const;
   [[nodiscard]] bool hasRunningProcess() const;
+  // The names of the running programs, as far as they are known.
+  [[nodiscard]] QStringList runningPrograms() const;
   // Asks once if a process still runs. The window can be deleted during the
   // question; the result is then false.
   [[nodiscard]] bool canClose();

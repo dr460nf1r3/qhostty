@@ -40,9 +40,9 @@ constexpr std::array roleNames = {
 };
 
 const RoleName* nameOf(TabColorRole role) {
-  const auto* found = std::find_if(
-      roleNames.cbegin(), roleNames.cend(),
-      [role](const RoleName& name) { return name.role == role; });
+  const auto* found =
+      std::find_if(roleNames.cbegin(), roleNames.cend(),
+                   [role](const RoleName& name) { return name.role == role; });
   return found == roleNames.cend() ? nullptr : found;
 }
 
@@ -120,6 +120,16 @@ QColor tabColor(TabColorRole role) {
   Q_UNREACHABLE_RETURN(QColor());
 }
 
+QColor errorColor() {
+  const QColor color = tabColor(TabColorRole::Negative);
+  return color.isValid() ? color : QColor(210, 55, 55);
+}
+
+QColor warningColor() {
+  const QColor color = tabColor(TabColorRole::Neutral);
+  return color.isValid() ? color : QColor(220, 145, 35);
+}
+
 QIcon tabColorIcon(TabColorRole role) {
   const QColor color = tabColor(role);
   if (!color.isValid()) {
@@ -133,8 +143,7 @@ QIcon tabColorIcon(TabColorRole role) {
   painter.setRenderHint(QPainter::Antialiasing);
   painter.setPen(Qt::NoPen);
   painter.setBrush(color);
-  painter.drawEllipse(
-      pixmap.rect().adjusted(margin, margin, -margin, -margin));
+  painter.drawEllipse(pixmap.rect().adjusted(margin, margin, -margin, -margin));
   return QIcon(pixmap);
 }
 

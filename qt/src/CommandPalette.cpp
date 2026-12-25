@@ -4,14 +4,12 @@
 #include "ShortcutTranslation.h"
 #include "TerminalWidget.h"
 
-#include <QCoreApplication>
-#include <QDialogButtonBox>
+#include <QApplication>
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPixmap>
-#include <QPushButton>
 #include <QStyle>
 #include <QTimer>
 #include <QTreeWidget>
@@ -30,6 +28,16 @@ enum Column : int {
   ColumnCount,
 };
 
+// Some styles have a light selection with dark text. The icon for a selection
+// is white and not visible there.
+QIcon listIcon(const QIcon& icon, int size, qreal scale) {
+  const QPixmap pixmap = icon.pixmap(QSize(size, size), scale);
+  QIcon result;
+  result.addPixmap(pixmap, QIcon::Normal);
+  result.addPixmap(pixmap, QIcon::Selected);
+  return result;
+}
+
 bool supportedCommand(const QString& actionKey) {
   return actionKey != QStringLiteral("toggle_secure_input") &&
          actionKey != QStringLiteral("check_for_updates") &&
@@ -41,15 +49,16 @@ CommandPalette::CommandPalette(ghostty_config_t config,
                                TerminalWidget* source,
                                const QList<TerminalWidget*>& terminals,
                                QWidget* parent)
-    : QDialog(parent),
+    : QFrame(parent),
       m_source(source),
       m_search(new QLineEdit(this)),
       m_list(new QTreeWidget(this)),
       m_description(new QLabel(this)) {
   setAttribute(Qt::WA_DeleteOnClose, true);
-  setWindowTitle(tr("Command Palette"));
-  setModal(false);
-  resize(620, 480);
+  setObjectName(QStringLiteral("qhostty-command-palette"));
+  setAccessibleName(tr("Command Palette"));
+  setFrameShape(QFrame::StyledPanel);
+  setAutoFillBackground(true);
 
   auto* layout = new QVBoxLayout(this);
   m_search->setPlaceholderText(tr("Search commands"));
@@ -61,31 +70,38 @@ CommandPalette::CommandPalette(ghostty_config_t config,
   m_list->setHeaderHidden(true);
   m_list->setRootIsDecorated(false);
   m_list->setUniformRowHeights(true);
+  // Typing goes to the search field, also after a click on the list.
+  m_list->setFocusPolicy(Qt::NoFocus);
   m_list->header()->setStretchLastSection(false);
   m_list->header()->setSectionResizeMode(TitleColumn, QHeaderView::Stretch);
   m_list->header()->setSectionResizeMode(ShortcutColumn,
                                          QHeaderView::ResizeToContents);
   m_description->setWordWrap(true);
-  m_description->setTextInteractionFlags(Qt::TextSelectableByMouse);
-  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
-  auto* run = buttons->addButton(tr("Run"), QDialogButtonBox::AcceptRole);
-  run->setIcon(QIcon::fromTheme(QStringLiteral("system-run")));
   layout->addWidget(m_search);
   layout->addWidget(m_list, 1);
   layout->addWidget(m_description);
-  layout->addWidget(buttons);
 
   load(config, terminals);
   connect(m_search, &QLineEdit::textChanged, this, &CommandPalette::filter);
   connect(m_list, &QTreeWidget::currentItemChanged, this,
           [this](QTreeWidgetItem* current) { select(current); });
-  connect(m_list, &QTreeWidget::itemActivated, this, &CommandPalette::execute);
-  connect(run, &QPushButton::clicked, this,
-          [this]() { execute(m_list->currentItem()); });
-  connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+  connect(m_list, &QTreeWidget::itemClicked, this, &CommandPalette::execute);
+  connect(m_search, &QLineEdit::returnPressed, this,
+          [this] { execute(m_list->currentItem()); });
+  connect(
+      qApp, &QApplication::focusChanged, this,
+      [this](const QWidget* /*old*/, const QWidget* now) {
+        // Null while another window is active.
+        if (now != nullptr && now->window() == window() && !isAncestorOf(now)) {
+          close();
+        }
+      });
 
   filter({});
-  m_search->setFocus(Qt::ShortcutFocusReason);
+  if (parent != nullptr) {
+    parent->installEventFilter(this);
+    updatePosition();
+  }
 }
 
 int CommandPalette::entryCount() const {
@@ -101,11 +117,38 @@ bool CommandPalette::eventFilter(QObject* watched, QEvent* event) {
       case Qt::Key_PageDown:
         QCoreApplication::sendEvent(m_list, event);
         return true;
+      case Qt::Key_Escape:
+        close();
+        return true;
       default:
         break;
     }
   }
-  return QDialog::eventFilter(watched, event);
+  if (watched == parent() && event->type() == QEvent::Resize) {
+    updatePosition();
+  }
+  return QFrame::eventFilter(watched, event);
+}
+
+void CommandPalette::showEvent(QShowEvent* event) {
+  QFrame::showEvent(event);
+  m_search->setFocus(Qt::ShortcutFocusReason);
+}
+
+void CommandPalette::closeEvent(QCloseEvent* event) {
+  if (m_source != nullptr && isAncestorOf(QApplication::focusWidget())) {
+    m_source->setFocus(Qt::OtherFocusReason);
+  }
+  QFrame::closeEvent(event);
+}
+
+void CommandPalette::updatePosition() {
+  constexpr QSize largest(620, 420);
+  constexpr int margin = 12;
+  const QSize area = parentWidget()->size();
+  const QSize size =
+      largest.boundedTo(area - QSize(2 * margin, 2 * margin)).expandedTo({});
+  setGeometry({{(area.width() - size.width()) / 2, margin}, size});
 }
 
 void CommandPalette::load(ghostty_config_t config,
@@ -171,7 +214,10 @@ void CommandPalette::filter(const QString& text) {
     auto* item = new QTreeWidgetItem(
         m_list, {entry.title.isEmpty() ? entry.actionKey : entry.title,
                  entry.shortcut});
-    item->setIcon(TitleColumn, entry.icon.isNull() ? QIcon(blank) : entry.icon);
+    item->setIcon(TitleColumn,
+                  entry.icon.isNull()
+                      ? QIcon(blank)
+                      : listIcon(entry.icon, size, devicePixelRatioF()));
     item->setTextAlignment(ShortcutColumn, Qt::AlignRight | Qt::AlignVCenter);
     item->setData(TitleColumn, Qt::UserRole, index);
     item->setToolTip(TitleColumn, entry.action);
@@ -203,7 +249,7 @@ void CommandPalette::execute(QTreeWidgetItem* item) {
     return;
   }
   const Entry entry = m_entries.at(index);
-  accept();
+  close();
   if (entry.focusTarget != nullptr) {
     entry.focusTarget->present();
   } else if (m_source != nullptr) {

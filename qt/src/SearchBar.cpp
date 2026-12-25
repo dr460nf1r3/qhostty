@@ -1,10 +1,14 @@
 #include "SearchBar.h"
 
+#include "OverlayStyle.h"
+#include "TabColors.h"
+
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPalette>
 #include <QSignalBlocker>
 #include <QToolButton>
 
@@ -59,7 +63,9 @@ void SearchBar::open(const QString& needle) {
     m_selected.reset();
     updateCount();
   }
-  show();
+  if (isHidden()) {
+    qhostty::fadeIn(this);
+  }
   raise();
   m_edit->setFocus(Qt::ShortcutFocusReason);
   m_edit->selectAll();
@@ -104,11 +110,38 @@ void SearchBar::keyReleaseEvent(QKeyEvent* event) {
 }
 
 void SearchBar::updateCount() {
-  if (!m_total) {
+  updateColors();
+  if (!m_total || m_edit->text().isEmpty()) {
     m_count->clear();
+  } else if (*m_total == 0) {
+    m_count->setText(tr("No matches"));
   } else if (m_selected) {
     m_count->setText(tr("%1/%2").arg(*m_selected + 1).arg(*m_total));
   } else {
     m_count->setText(tr("–/%1").arg(*m_total));
+  }
+}
+
+void SearchBar::updateColors() {
+  constexpr float errorShare = 0.3F;
+  QPalette colors = palette();
+  if (m_total == 0 && !m_edit->text().isEmpty()) {
+    const QColor base = colors.color(QPalette::Base);
+    const QColor error = qhostty::errorColor();
+    const auto mix = [](float from, float to) {
+      return from + ((to - from) * errorShare);
+    };
+    colors.setColor(QPalette::Base,
+                    QColor::fromRgbF(mix(base.redF(), error.redF()),
+                                     mix(base.greenF(), error.greenF()),
+                                     mix(base.blueF(), error.blueF())));
+  }
+  m_edit->setPalette(colors);
+}
+
+void SearchBar::changeEvent(QEvent* event) {
+  QFrame::changeEvent(event);
+  if (event->type() == QEvent::PaletteChange) {
+    updateColors();
   }
 }

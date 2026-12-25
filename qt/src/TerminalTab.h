@@ -106,6 +106,8 @@ class TerminalTab final : public QWidget {
   // the result is then false.
   [[nodiscard]] bool canClose();
   [[nodiscard]] bool hasRunningProcess() const;
+  // The names of the running programs, as far as they are known.
+  [[nodiscard]] QStringList runningPrograms() const;
   void applyConfig(ghostty_config_t config);
 
  signals:
