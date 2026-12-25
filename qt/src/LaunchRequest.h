@@ -1,5 +1,7 @@
 #pragma once
 
+#include "OwnConfig.h"
+
 #include <QString>
 #include <QStringList>
 
@@ -41,6 +43,8 @@ struct LaunchRequest {
   // 0 means the configured size.
   float fontSize = 0;
   bool waitAfterCommand = false;
+  // All other options, for the configuration of the new terminal.
+  qhostty::ConfigOptions options;
 
   // For a new split: the GHOSTTY_SURFACE_ID of the terminal to split, or 0
   // for the active terminal.

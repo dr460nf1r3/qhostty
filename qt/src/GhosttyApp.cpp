@@ -240,7 +240,15 @@ bool GhosttyApp::handleReload(TerminalWidget* widget, bool soft) {
     return false;
   }
   if (soft) {
-    ghostty_surface_update_config(widget->surface(), surfaceConfig());
+    ghostty_surface_update_config(widget->surface(), surfaceConfig(widget));
+    return true;
+  }
+  if (const qhostty::OwnConfigPointer& own = widget->ownConfig()) {
+    if (!own->load(m_desktopConfig, static_cast<bool>(m_opaqueConfig))) {
+      return false;
+    }
+    showReloadNotification(own->handle());
+    ghostty_surface_update_config(widget->surface(), surfaceConfig(widget));
     return true;
   }
   const GhosttyConfig replacement = loadConfig();
@@ -258,6 +266,7 @@ bool GhosttyApp::applyConfigFiles() {
   if (!replacement) {
     return false;
   }
+  reloadOwnConfigs();
   ghostty_app_update_config(m_app, replacement.handle());
   updateSurfaceConfigs();
   return true;
@@ -270,9 +279,10 @@ bool GhosttyApp::toggleBackgroundOpacity() {
     return false;
   }
   m_opaqueConfig = m_opaqueConfig ? GhosttyConfig() : loadOpaqueConfig();
+  reloadOwnConfigs();
   for (const TerminalWidget* widget : m_surfaces) {
     if (widget->surface() != nullptr) {
-      ghostty_surface_update_config(widget->surface(), surfaceConfig());
+      ghostty_surface_update_config(widget->surface(), surfaceConfig(widget));
     }
   }
   return true;
@@ -284,24 +294,60 @@ GhosttyConfig GhosttyApp::loadOpaqueConfig() const {
   return GhosttyConfig::load(desktop);
 }
 
-ghostty_config_t GhosttyApp::surfaceConfig() const {
+ghostty_config_t GhosttyApp::surfaceConfig(const TerminalWidget* widget) const {
+  if (const qhostty::OwnConfigPointer& own = widget->ownConfig()) {
+    return own->surfaceHandle();
+  }
   return m_opaqueConfig ? m_opaqueConfig.handle() : config();
 }
 
 void GhosttyApp::updateSurfaceConfigs() {
-  // A new configuration of the app replaced the one of the surfaces.
-  if (!m_opaqueConfig) {
-    return;
+  if (m_opaqueConfig) {
+    m_opaqueConfig = loadOpaqueConfig();
   }
-  m_opaqueConfig = loadOpaqueConfig();
-  for (TerminalWidget* widget : m_surfaces) {
-    applyBackgroundOpacity(widget);
+  for (const TerminalWidget* widget : std::as_const(m_surfaces)) {
+    if (widget->surface() != nullptr &&
+        (m_opaqueConfig || widget->ownConfig() != nullptr)) {
+      ghostty_surface_update_config(widget->surface(), surfaceConfig(widget));
+    }
   }
+}
+
+void GhosttyApp::reloadOwnConfigs() {
+  m_ownConfigs.removeIf([](const auto& entry) { return entry.expired(); });
+  for (const auto& entry : std::as_const(m_ownConfigs)) {
+    if (const qhostty::OwnConfigPointer own = entry.lock()) {
+      own->load(m_desktopConfig, static_cast<bool>(m_opaqueConfig));
+    }
+  }
+}
+
+qhostty::OwnConfigPointer GhosttyApp::loadOwnConfig(
+    const qhostty::ConfigOptions& options) {
+  if (options.options.isEmpty()) {
+    return nullptr;
+  }
+  auto own = std::make_shared<qhostty::OwnConfig>(options);
+  if (!own->load(m_desktopConfig, static_cast<bool>(m_opaqueConfig))) {
+    return nullptr;
+  }
+  m_ownConfigs.removeIf([](const auto& entry) { return entry.expired(); });
+  m_ownConfigs.append(own);
+  // Only the errors of the options: the others were already on the screen.
+  QStringList messages = own->diagnostics();
+  const QStringList known = m_config.diagnostics();
+  messages.removeIf(
+      [&known](const QString& message) { return known.contains(message); });
+  if (!messages.isEmpty()) {
+    logDiagnostics(messages);
+    showConfigErrors(messages);
+  }
+  return own;
 }
 
 void GhosttyApp::applyBackgroundOpacity(TerminalWidget* widget) {
   if (m_opaqueConfig && widget->surface() != nullptr) {
-    ghostty_surface_update_config(widget->surface(), m_opaqueConfig.handle());
+    ghostty_surface_update_config(widget->surface(), surfaceConfig(widget));
   }
 }
 
@@ -373,8 +419,10 @@ void GhosttyApp::openConfigInWindow(const QString& path) {
 }
 
 MainWindow* GhosttyApp::createWindow(
-    const ghostty_surface_config_s* baseConfig) {
-  auto* window = new MainWindow(this, nullptr, baseConfig);
+    const ghostty_surface_config_s* baseConfig,
+    const qhostty::OwnConfigPointer& ownConfig) {
+  auto* window = new MainWindow(this, nullptr, baseConfig, true,
+                                MainWindow::Role::Normal, ownConfig);
   window->show();
   return window;
 }
@@ -571,6 +619,7 @@ MainWindow* GhosttyApp::activate(const QStringList& arguments,
   config.font_size = options.fontSize;
   config.wait_after_command = options.waitAfterCommand;
 
+  const qhostty::OwnConfigPointer ownConfig = loadOwnConfig(options.options);
   if (options.action == LaunchRequest::Action::NewSplit) {
     TerminalWidget* source =
         options.valid ? terminalForNewSplit(options.surfaceId) : nullptr;
@@ -579,15 +628,15 @@ MainWindow* GhosttyApp::activate(const QStringList& arguments,
       qWarning("There is no terminal for the new split");
       return nullptr;
     }
-    tab->newSplit(source, options.splitDirection, &config);
+    tab->newSplit(source, options.splitDirection, &config, ownConfig);
     return MainWindow::ownerOf(tab);
   }
 
   MainWindow* window = nullptr;
   if (options.action == LaunchRequest::Action::NewTab) {
-    window = openTab(config);
+    window = openTab(config, ownConfig);
   } else {
-    window = createWindow(&config);
+    window = createWindow(&config, ownConfig);
     showWindow(window);
   }
   if (!options.title.isEmpty()) {
@@ -658,14 +707,15 @@ QDialog* GhosttyApp::openSshLink(const QString& link) {
   return m_sshQuestion;
 }
 
-MainWindow* GhosttyApp::openTab(ghostty_surface_config_s config) {
+MainWindow* GhosttyApp::openTab(ghostty_surface_config_s config,
+                                const qhostty::OwnConfigPointer& ownConfig) {
   MainWindow* window = windowForNewTab();
   if (window == nullptr) {
     config.context = GHOSTTY_SURFACE_CONTEXT_WINDOW;
-    window = createWindow(&config);
+    window = createWindow(&config, ownConfig);
   } else {
     config.context = GHOSTTY_SURFACE_CONTEXT_TAB;
-    window->addTab(&config);
+    window->addTab(&config, ownConfig);
   }
   showWindow(window);
   return window;
@@ -911,7 +961,9 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
       qWarning() << "Built-in update checks are unavailable on Linux";
       return false;
     case GHOSTTY_ACTION_SECURE_INPUT:
-      qWarning() << "Secure keyboard entry is unavailable on Linux";
+      // Ghostty also sends this when a program asks for a password. X11 has no
+      // protection: other programs can read the keys in spite of a grab.
+      // Wayland compositors give the keys only to the focused window.
       return false;
     case GHOSTTY_ACTION_SHOW_GTK_INSPECTOR:
       qWarning() << "The GTK inspector is unavailable in the Qt frontend";
@@ -1048,7 +1100,7 @@ void GhosttyApp::configChanged(ghostty_config_t config) {
     m_globalShortcuts->refresh(this->config());
   }
   for (MainWindow* window : m_windows) {
-    window->applyConfig(this->config());
+    window->applyConfig(window->config());
   }
   if (m_quickTerminal != nullptr && m_quickTerminal->isVisible()) {
     showQuickTerminal(m_quickTerminal,

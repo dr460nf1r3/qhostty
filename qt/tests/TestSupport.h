@@ -18,6 +18,8 @@ class ConfigHome final {
   ~ConfigHome();
 
   [[nodiscard]] bool isValid() const { return m_valid; }
+  // Replaces the contents of the file.
+  [[nodiscard]] bool write(const QByteArray& contents) const;
 
  private:
   QTemporaryDir m_directory;

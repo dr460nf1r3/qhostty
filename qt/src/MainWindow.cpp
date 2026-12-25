@@ -55,15 +55,18 @@ constexpr auto autohideDelay = 50ms;
 const QString geometryKey = QStringLiteral("geometry");
 const QString tabsKey = QStringLiteral("tabs");
 const QString currentKey = QStringLiteral("current");
+const QString optionsKey = QStringLiteral("options");
 }  // namespace
 
 MainWindow::MainWindow(GhosttyApp* app,
                        QWidget* parent,
                        const ghostty_surface_config_s* baseConfig,
                        bool createInitialTab,
-                       Role role)
+                       Role role,
+                       qhostty::OwnConfigPointer ownConfig)
     : QMainWindow(parent),
       m_app(app),
+      m_ownConfig(std::move(ownConfig)),
       m_tabBar(new TabBar(this)),
       m_stack(new QStackedWidget(this)),
       m_recentTabs(new RecentTabSwitcher(m_stack)),
@@ -86,7 +89,7 @@ MainWindow::MainWindow(GhosttyApp* app,
   m_layout->addWidget(m_stack, 1);
   setCentralWidget(central);
   resize(defaultSize);
-  applyConfig(m_app->config());
+  applyConfig(config());
 
   connect(m_tabBar, &QTabBar::currentChanged, m_stack,
           &QStackedWidget::setCurrentIndex);
@@ -117,7 +120,7 @@ MainWindow::MainWindow(GhosttyApp* app,
   m_app->registerWindow(this);
   qhostty::updatePresetShortcuts(this);
   if (m_role == Role::Normal) {
-    applyStartupState(m_app->config());
+    applyStartupState(config());
     qhostty::addGlobalMenu(this, m_app);
   } else {
     hideOnFocusLoss();
@@ -131,6 +134,10 @@ MainWindow::MainWindow(GhosttyApp* app,
 MainWindow::~MainWindow() {
   qhostty::forgetBackgroundBlur(windowHandle());
   m_app->unregisterWindow(this);
+}
+
+ghostty_config_t MainWindow::config() const {
+  return m_app->configFor(m_ownConfig);
 }
 
 void MainWindow::applyConfig(ghostty_config_t config) {
@@ -167,9 +174,14 @@ QJsonObject MainWindow::saveState() const {
   for (TerminalTab* tab : tabs()) {
     savedTabs.append(tab->saveState());
   }
-  return {{geometryKey, QString::fromLatin1(saveGeometry().toBase64())},
-          {tabsKey, savedTabs},
-          {currentKey, m_tabBar->currentIndex()}};
+  QJsonObject state = {
+      {geometryKey, QString::fromLatin1(saveGeometry().toBase64())},
+      {tabsKey, savedTabs},
+      {currentKey, m_tabBar->currentIndex()}};
+  if (m_ownConfig != nullptr) {
+    state.insert(optionsKey, m_ownConfig->options().toJson());
+  }
+  return state;
 }
 
 bool MainWindow::hasTabs(const QJsonObject& state) {
@@ -179,17 +191,25 @@ bool MainWindow::hasTabs(const QJsonObject& state) {
 void MainWindow::restoreState(const QJsonObject& state) {
   restoreGeometry(
       QByteArray::fromBase64(state.value(geometryKey).toString().toLatin1()));
+  if (state.contains(optionsKey)) {
+    m_ownConfig = m_app->loadOwnConfig(
+        qhostty::ConfigOptions::fromJson(state.value(optionsKey).toObject()));
+    applyConfig(config());
+  }
   const QJsonArray savedTabs = state.value(tabsKey).toArray();
   for (const QJsonValue& value : savedTabs) {
-    TerminalTab* tab = TerminalTab::restore(m_app, m_stack, value.toObject());
+    TerminalTab* tab =
+        TerminalTab::restore(m_app, m_stack, value.toObject(), m_ownConfig);
     m_tabBar->setCurrentIndex(m_tabBar->count() - 1);
     adoptTab(tab, tab->title());
   }
   m_tabBar->setCurrentIndex(state.value(currentKey).toInt());
 }
 
-int MainWindow::addTab(const ghostty_surface_config_s* baseConfig) {
-  auto* tab = new TerminalTab(m_app, m_stack, baseConfig);
+int MainWindow::addTab(const ghostty_surface_config_s* baseConfig,
+                       const qhostty::OwnConfigPointer& ownConfig) {
+  auto* tab = new TerminalTab(m_app, m_stack, baseConfig,
+                              ownConfig != nullptr ? ownConfig : m_ownConfig);
   return adoptTab(tab, tr("Terminal"));
 }
 
@@ -200,6 +220,13 @@ int MainWindow::adoptTab(TerminalTab* tab,
     return -1;
   }
   tab->setParent(m_stack);
+  // A new window for an existing tab has the options of the tab.
+  if (m_stack->count() == 0 && m_ownConfig == nullptr) {
+    m_ownConfig = tab->activeTerminal()->ownConfig();
+    if (m_ownConfig != nullptr) {
+      applyConfig(config());
+    }
+  }
   const int next = m_newTabAtEnd || m_stack->count() == 0
                        ? m_stack->count()
                        : m_tabBar->currentIndex() + 1;
@@ -213,7 +240,7 @@ int MainWindow::adoptTab(TerminalTab* tab,
 }
 
 int MainWindow::openTab(const QJsonObject& state) {
-  TerminalTab* tab = TerminalTab::restore(m_app, m_stack, state);
+  TerminalTab* tab = TerminalTab::restore(m_app, m_stack, state, m_ownConfig);
   return adoptTab(tab, tab->title());
 }
 
@@ -355,7 +382,7 @@ void MainWindow::openInheritedTab(TerminalWidget* source) {
   }
   ghostty_surface_config_s config =
       source->inheritedConfig(GHOSTTY_SURFACE_CONTEXT_TAB);
-  addTab(&config);
+  addTab(&config, source->ownConfig());
   source->freeInheritedConfig(config);
 }
 
@@ -795,7 +822,13 @@ void MainWindow::connectTab(TerminalTab* tab) {
   connect(tab, &TerminalTab::outputAlertChanged, this,
           [this, tab] { updateTabColor(tab); });
   connect(tab, &TerminalTab::closeRequested, this, &MainWindow::removeTab);
-  connect(tab, &TerminalTab::configChanged, this, &MainWindow::applyConfig);
+  connect(tab, &TerminalTab::configChanged, this,
+          [this, tab](ghostty_config_t config) {
+            // A tab can have options that are not for the window.
+            if (tab->activeTerminal()->ownConfig() == m_ownConfig) {
+              applyConfig(config);
+            }
+          });
   connect(tab, &TerminalTab::newTabRequested, this,
           [this](TerminalWidget* terminal) {
             if (TerminalTab* moved =
@@ -888,8 +921,7 @@ void MainWindow::updateWindowTitle() {
   // subtitle, so it follows the title.
   const TerminalWidget* terminal =
       tab == nullptr ? nullptr : tab->activeTerminal();
-  if (qhostty::configText(m_app->config(), "window-subtitle") ==
-          "working-directory" &&
+  if (qhostty::configText(config(), "window-subtitle") == "working-directory" &&
       terminal != nullptr && !terminal->workingDirectory().isEmpty()) {
     QString directory = terminal->workingDirectory();
     const QString home = QDir::homePath();

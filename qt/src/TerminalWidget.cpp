@@ -103,10 +103,12 @@ ghostty_input_key_s keyInput(const QKeyEvent& event,
 
 TerminalWidget::TerminalWidget(GhosttyApp* app,
                                QWidget* parent,
-                               const ghostty_surface_config_s* baseConfig)
+                               const ghostty_surface_config_s* baseConfig,
+                               qhostty::OwnConfigPointer ownConfig)
     : QOpenGLWidget(parent),
       m_app(app),
-      m_appliedConfig(GhosttyConfig::clone(app->config())),
+      m_ownConfig(std::move(ownConfig)),
+      m_appliedConfig(GhosttyConfig::clone(app->configFor(m_ownConfig))),
       m_overlays(new TerminalOverlays(this)),
       m_clipboard(new ClipboardBridge(this)),
       m_accessibleText(new TerminalAccessibleText(this)),
@@ -205,6 +207,7 @@ void TerminalWidget::setTitle(const QString& title) {
 ghostty_surface_config_s TerminalWidget::inheritedConfig(
     ghostty_surface_context_e context) const {
   if (m_surface != nullptr) {
+    const qhostty::ConfigScope scope(m_app->handle(), m_ownConfig);
     return ghostty_surface_inherited_config(m_surface, context);
   }
 
@@ -1080,7 +1083,10 @@ void TerminalWidget::createSurface() {
 
   // Qt can change the environment, for example when it activates a window.
   ghostty_sync_environ();
-  m_surface = ghostty_surface_new(m_app->handle(), &m_config);
+  {
+    const qhostty::ConfigScope scope(m_app->handle(), m_ownConfig);
+    m_surface = ghostty_surface_new(m_app->handle(), &m_config);
+  }
   if (m_surface == nullptr) {
     qCritical("Failed to create Ghostty surface");
     return;

@@ -2,6 +2,7 @@
 
 #include "GhosttyConfig.h"
 #include "Notifications.h"
+#include "OwnConfig.h"
 #include "SessionManager.h"
 #include "TabTitle.h"
 
@@ -68,7 +69,15 @@ class GhosttyApp final : public QObject {
   // For new surfaces, while toggle_background_opacity is active.
   void applyBackgroundOpacity(TerminalWidget* widget);
   MainWindow* createWindow(
-      const ghostty_surface_config_s* baseConfig = nullptr);
+      const ghostty_surface_config_s* baseConfig = nullptr,
+      const qhostty::OwnConfigPointer& ownConfig = nullptr);
+  // Null if there are no options.
+  [[nodiscard]] qhostty::OwnConfigPointer loadOwnConfig(
+      const qhostty::ConfigOptions& options);
+  [[nodiscard]] ghostty_config_t configFor(
+      const qhostty::OwnConfigPointer& ownConfig) const {
+    return ownConfig != nullptr ? ownConfig->handle() : config();
+  }
   // See LaunchRequest. Returns the window with the new terminal, if any.
   MainWindow* activate(const QStringList& arguments,
                        const QString& workingDirectory);
@@ -98,7 +107,8 @@ class GhosttyApp final : public QObject {
   // active terminal of the last window.
   [[nodiscard]] TerminalWidget* terminalForNewSplit(quint64 surfaceId) const;
   // Opens a tab in the last window, or a new window.
-  MainWindow* openTab(ghostty_surface_config_s config);
+  MainWindow* openTab(ghostty_surface_config_s config,
+                      const qhostty::OwnConfigPointer& ownConfig = nullptr);
   bool performBindingAction(const QString& action);
   void sendNotification(Notifications::Event event,
                         TerminalWidget* source,
@@ -178,9 +188,14 @@ class GhosttyApp final : public QObject {
   void syncColorScheme();
   void applyWindowTheme();
   bool toggleBackgroundOpacity();
+  // The app gives its configuration to all surfaces. Call this afterwards for
+  // those that need another one.
   void updateSurfaceConfigs();
-  // The configuration for the surfaces: opaque if the user toggled it.
-  [[nodiscard]] ghostty_config_t surfaceConfig() const;
+  // The configuration of the terminal: opaque if the user toggled it.
+  [[nodiscard]] ghostty_config_t surfaceConfig(
+      const TerminalWidget* widget) const;
+  // Loads the options of windows and terminals again.
+  void reloadOwnConfigs();
   // Soft reloads only update the conditional options, such as light and dark
   // themes. A null widget means all.
   bool handleReload(TerminalWidget* widget, bool soft);
@@ -210,6 +225,7 @@ class GhosttyApp final : public QObject {
   GhosttyConfig m_config;
   // Only while the user toggled the background to opaque.
   GhosttyConfig m_opaqueConfig;
+  QList<std::weak_ptr<qhostty::OwnConfig>> m_ownConfigs;
   ghostty_app_t m_app = nullptr;
   qhostty::DesktopConfig m_desktopConfig;
   bool m_splitHeaders = false;
