@@ -722,16 +722,14 @@ void TabsTest::sharesInput() {
 void TabsTest::typesInAllTabs() {
   GhosttyApp ghostty;
   QVERIFY(ghostty.initialize());
-  const QByteArray cat = "cat";
-  ghostty_surface_config_s config = ghostty_surface_config_new();
-  config.command = cat.constData();
-  MainWindow window(&ghostty, nullptr, &config);
+  const qhostty::TerminalStart cat{.command = QStringLiteral("cat")};
+  MainWindow window(&ghostty, nullptr, cat);
   window.show();
   TerminalWidget* first = window.currentTab()->activeTerminal();
   if (first->surface() == nullptr) {
     QSKIP("No OpenGL context for a surface");
   }
-  window.addTab(&config);
+  window.addTab(cat);
   TerminalWidget* second = window.currentTab()->activeTerminal();
   QTRY_VERIFY(second->surface() != nullptr);
   const auto type = [first](int code, quint32 scanCode, const QString& text,
@@ -794,13 +792,8 @@ void TabsTest::restoresLayouts() {
   QVERIFY(ghostty.initialize());
   MainWindow window(&ghostty);
   const QTemporaryDir directory;
-  const QByteArray folder =
-      QFileInfo(directory.path()).canonicalFilePath().toUtf8();
-  const QByteArray command = "top -d 5";
-  ghostty_surface_config_s config = ghostty_surface_config_new();
-  config.working_directory = folder.constData();
-  config.command = command.constData();
-  window.addTab(&config);
+  const QString folder = QFileInfo(directory.path()).canonicalFilePath();
+  window.addTab({.directory = folder, .command = QStringLiteral("top -d 5")});
   TerminalTab* tab = window.currentTab();
   tab->setColorRole(qhostty::tabColorRoles().constFirst());
   tab->newSplit(tab->activeTerminal(), GHOSTTY_SPLIT_DIRECTION_DOWN);
@@ -817,7 +810,7 @@ void TabsTest::restoresLayouts() {
   QCOMPARE(window.currentTab()->terminals().size(), 2);
   QCOMPARE(window.currentTab()->colorRole(), tab->colorRole());
   const TerminalWidget* first = window.currentTab()->terminals().constFirst();
-  QCOMPARE(first->currentDirectory(), QString::fromUtf8(folder));
+  QCOMPARE(first->currentDirectory(), folder);
   QCOMPARE(first->startCommand(), QStringLiteral("top -d 5"));
 
   window.openTab(layouts.constLast().tab);
@@ -828,10 +821,9 @@ void TabsTest::colorsTabsByRules() {
   GhosttyApp ghostty;
   QVERIFY(ghostty.initialize());
   // Runs a program that is called ssh.
-  const QByteArray command = "bash -c 'sleep 1; exec -a ssh sleep 30'";
-  ghostty_surface_config_s config = ghostty_surface_config_new();
-  config.command = command.constData();
-  MainWindow window(&ghostty, nullptr, &config);
+  MainWindow window(
+      &ghostty, nullptr,
+      {.command = QStringLiteral("bash -c 'sleep 1; exec -a ssh sleep 30'")});
   window.show();
   const TerminalTab* tab = window.currentTab();
   if (tab->activeTerminal()->surface() == nullptr) {

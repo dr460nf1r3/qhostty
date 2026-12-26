@@ -17,6 +17,7 @@
 #include <QShortcut>
 
 #include <algorithm>
+#include <utility>
 
 namespace qhostty {
 namespace {
@@ -31,6 +32,10 @@ const QString shortcutName = QStringLiteral("qhostty-preset-shortcut");
 
 QString label(const char* text) {
   return QCoreApplication::translate("Presets", text);
+}
+
+TerminalStart terminalStart(const Preset& preset) {
+  return {.directory = startDirectory(preset), .command = preset.command};
 }
 
 // A terminal can move to another window.
@@ -207,26 +212,14 @@ void updatePresetShortcuts(MainWindow* window) {
 }
 
 void openPreset(MainWindow* window, const Preset& preset) {
-  const QByteArray command = preset.command.toUtf8();
-  const QByteArray directory = startDirectory(preset).toUtf8();
-  TerminalTab* tab = window->currentTab();
-  TerminalWidget* source = tab != nullptr ? tab->activeTerminal() : nullptr;
-  const ghostty_surface_config_s inherited =
-      source != nullptr ? source->inheritedConfig(GHOSTTY_SURFACE_CONTEXT_TAB)
-                        : ghostty_surface_config_new();
-
-  ghostty_surface_config_s config = inherited;
-  if (!command.isEmpty()) {
-    config.command = command.constData();
-  }
-  if (!directory.isEmpty()) {
-    config.working_directory = directory.constData();
-  }
-  window->addTab(&config);
-  if (source != nullptr) {
-    ghostty_surface_config_s owned = inherited;
-    source->freeInheritedConfig(owned);
-  }
+  const TerminalTab* tab = window->currentTab();
+  TerminalStart start = TerminalStart::inheriting(
+                            tab != nullptr ? tab->activeTerminal() : nullptr,
+                            GHOSTTY_SURFACE_CONTEXT_TAB)
+                            .overriddenBy(terminalStart(preset));
+  // The tab gets the options of the window, not those of the current tab.
+  start.ownConfig = nullptr;
+  window->addTab(std::move(start));
   window->currentTab()->setColorRole(preset.colorRole);
 }
 
@@ -238,13 +231,9 @@ void openPreset(GhosttyApp* app, const Preset& preset) {
     window->activateWindow();
     return;
   }
-  const QByteArray command = preset.command.toUtf8();
-  const QByteArray directory = startDirectory(preset).toUtf8();
-  ghostty_surface_config_s config = ghostty_surface_config_new();
-  config.command = command.isEmpty() ? nullptr : command.constData();
-  config.working_directory =
-      directory.isEmpty() ? nullptr : directory.constData();
-  app->openTab(config)->currentTab()->setColorRole(preset.colorRole);
+  app->openTab(terminalStart(preset))
+      ->currentTab()
+      ->setColorRole(preset.colorRole);
 }
 
 void addPresetMenu(QMenu* menu, const QWidget* owner) {

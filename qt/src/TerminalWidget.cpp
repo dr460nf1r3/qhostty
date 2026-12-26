@@ -103,12 +103,11 @@ ghostty_input_key_s keyInput(const QKeyEvent& event,
 
 TerminalWidget::TerminalWidget(GhosttyApp* app,
                                QWidget* parent,
-                               const ghostty_surface_config_s* baseConfig,
-                               qhostty::OwnConfigPointer ownConfig)
+                               qhostty::TerminalStart start)
     : QOpenGLWidget(parent),
       m_app(app),
-      m_ownConfig(std::move(ownConfig)),
-      m_appliedConfig(GhosttyConfig::clone(app->configFor(m_ownConfig))),
+      m_start(std::move(start)),
+      m_appliedConfig(GhosttyConfig::clone(app->configFor(m_start.ownConfig))),
       m_overlays(new TerminalOverlays(this)),
       m_clipboard(new ClipboardBridge(this)),
       m_accessibleText(new TerminalAccessibleText(this)),
@@ -126,21 +125,6 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
   setAttribute(Qt::WA_InputMethodEnabled, true);
   setAcceptDrops(true);
   setUpdateBehavior(QOpenGLWidget::NoPartialUpdate);
-
-  m_config = baseConfig != nullptr ? *baseConfig : ghostty_surface_config_new();
-  if (m_config.working_directory != nullptr) {
-    m_workingDirectory = QString::fromUtf8(m_config.working_directory);
-    m_workingDirectoryUtf8 = m_workingDirectory.toUtf8();
-    m_config.working_directory = nullptr;
-  }
-  if (m_config.command != nullptr) {
-    m_commandUtf8 = QByteArray(m_config.command);
-    m_config.command = nullptr;
-  }
-  if (m_config.initial_input != nullptr) {
-    m_initialInputUtf8 = QByteArray(m_config.initial_input);
-    m_config.initial_input = nullptr;
-  }
 
   m_focusFollowsMouse = configuredFocusFollowsMouse();
 
@@ -204,25 +188,6 @@ void TerminalWidget::setTitle(const QString& title) {
   emit titleChanged(m_title);
 }
 
-ghostty_surface_config_s TerminalWidget::inheritedConfig(
-    ghostty_surface_context_e context) const {
-  if (m_surface != nullptr) {
-    const qhostty::ConfigScope scope(m_app->handle(), m_ownConfig);
-    return ghostty_surface_inherited_config(m_surface, context);
-  }
-
-  ghostty_surface_config_s config = ghostty_surface_config_new();
-  config.context = context;
-  return config;
-}
-
-void TerminalWidget::freeInheritedConfig(
-    ghostty_surface_config_s& config) const {
-  if (m_surface != nullptr) {
-    ghostty_surface_free_inherited_config(m_surface, &config);
-  }
-}
-
 void TerminalWidget::connectSearchBar() {
   const auto run = [this](const char* action) {
     return [this, action] { runBindingAction(QString::fromLatin1(action)); };
@@ -277,11 +242,10 @@ std::optional<bool> TerminalWidget::handleAction(
           QString::fromUtf8(action.action.set_tab_title.title));
       return true;
     case GHOSTTY_ACTION_PWD:
-      m_workingDirectory = QString::fromUtf8(action.action.pwd.pwd);
-      m_workingDirectoryUtf8 = m_workingDirectory.toUtf8();
+      m_start.directory = QString::fromUtf8(action.action.pwd.pwd);
       // The window title can show the working directory.
       emit titleChanged(m_title);
-      emit workingDirectoryChanged(m_workingDirectory);
+      emit workingDirectoryChanged(m_start.directory);
       return true;
     case GHOSTTY_ACTION_CELL_SIZE:
       return true;
@@ -302,7 +266,7 @@ std::optional<bool> TerminalWidget::handleAction(
     case GHOSTTY_ACTION_INITIAL_SIZE:
       if (auto* owner = qobject_cast<MainWindow*>(window());
           owner != nullptr &&
-          m_config.context == GHOSTTY_SURFACE_CONTEXT_WINDOW) {
+          m_start.context == GHOSTTY_SURFACE_CONTEXT_WINDOW) {
         owner->applyInitialSize(
             {static_cast<int>(action.action.initial_size.width) +
                  contentsMargins().right(),
@@ -909,7 +873,7 @@ void TerminalWidget::dropEvent(QDropEvent* event) {
 
 QString TerminalWidget::currentDirectory() const {
   const QString directory = qhostty::shellDirectory(m_surface);
-  return directory.isEmpty() ? m_workingDirectory : directory;
+  return directory.isEmpty() ? m_start.directory : directory;
 }
 
 void TerminalWidget::pasteText(const QString& text) {
@@ -1069,23 +1033,29 @@ void TerminalWidget::cleanupContext() {
 }
 
 void TerminalWidget::createSurface() {
-  m_config.platform_tag = GHOSTTY_PLATFORM_EGL;
-  m_config.platform.egl.display = FramePresenter::eglDisplay(context());
-  m_config.userdata = this;
-  m_config.scale_factor = devicePixelRatioF();
-  m_config.working_directory = m_workingDirectoryUtf8.isEmpty()
-                                   ? nullptr
-                                   : m_workingDirectoryUtf8.constData();
-  m_config.command =
+  m_directoryUtf8 = m_start.directory.toUtf8();
+  m_commandUtf8 = m_start.command.toUtf8();
+  const QByteArray initialInput = m_start.initialInput.toUtf8();
+  ghostty_surface_config_s config = ghostty_surface_config_new();
+  config.platform_tag = GHOSTTY_PLATFORM_EGL;
+  config.platform.egl.display = FramePresenter::eglDisplay(context());
+  config.userdata = this;
+  config.scale_factor = devicePixelRatioF();
+  config.font_size = m_start.fontSize;
+  config.working_directory =
+      m_directoryUtf8.isEmpty() ? nullptr : m_directoryUtf8.constData();
+  config.command =
       m_commandUtf8.isEmpty() ? nullptr : m_commandUtf8.constData();
-  m_config.initial_input =
-      m_initialInputUtf8.isEmpty() ? nullptr : m_initialInputUtf8.constData();
+  config.initial_input =
+      initialInput.isEmpty() ? nullptr : initialInput.constData();
+  config.wait_after_command = m_start.waitAfterCommand;
+  config.context = m_start.context;
 
   // Qt can change the environment, for example when it activates a window.
   ghostty_sync_environ();
   {
-    const qhostty::ConfigScope scope(m_app->handle(), m_ownConfig);
-    m_surface = ghostty_surface_new(m_app->handle(), &m_config);
+    const qhostty::ConfigScope scope(m_app->handle(), m_start.ownConfig);
+    m_surface = ghostty_surface_new(m_app->handle(), &config);
   }
   if (m_surface == nullptr) {
     qCritical("Failed to create Ghostty surface");
@@ -1112,11 +1082,10 @@ bool TerminalWidget::setStart(const QString& directory,
     return false;
   }
   if (!directory.isEmpty()) {
-    m_workingDirectory = directory;
-    m_workingDirectoryUtf8 = directory.toUtf8();
+    m_start.directory = directory;
   }
   if (!command.isEmpty()) {
-    m_commandUtf8 = command.toUtf8();
+    m_start.command = command;
   }
   return true;
 }
@@ -1159,9 +1128,8 @@ void TerminalWidget::restart() {
   destroySurface();
   m_overlays->setExitCode(std::nullopt);
   m_overlays->clearProgress();
-  m_workingDirectoryUtf8 = m_workingDirectory.toUtf8();
   // The first terminal of a window sets the size of the window.
-  m_config.context = GHOSTTY_SURFACE_CONTEXT_TAB;
+  m_start.context = GHOSTTY_SURFACE_CONTEXT_TAB;
   makeCurrent();
   realize();
   doneCurrent();

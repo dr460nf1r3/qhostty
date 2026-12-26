@@ -1,11 +1,10 @@
 #pragma once
 
-#include "OwnConfig.h"
-
 #include "FileLocation.h"
 #include "FramePresenter.h"
 #include "GhosttyConfig.h"
 #include "Notifications.h"
+#include "TerminalStart.h"
 #include "TerminalTab.h"
 
 #include <QByteArray>
@@ -55,8 +54,7 @@ class TerminalWidget final : public QOpenGLWidget {
  public:
   explicit TerminalWidget(GhosttyApp* app,
                           QWidget* parent = nullptr,
-                          const ghostty_surface_config_s* baseConfig = nullptr,
-                          qhostty::OwnConfigPointer ownConfig = nullptr);
+                          qhostty::TerminalStart start = {});
   ~TerminalWidget() override;
 
   [[nodiscard]] ghostty_surface_t surface() const { return m_surface; }
@@ -65,19 +63,17 @@ class TerminalWidget final : public QOpenGLWidget {
   }
   // The options of this terminal only, or null.
   [[nodiscard]] const qhostty::OwnConfigPointer& ownConfig() const {
-    return m_ownConfig;
+    return m_start.ownConfig;
   }
   [[nodiscard]] const QString& title() const { return m_title; }
   void setTitle(const QString& title);
   [[nodiscard]] const QString& workingDirectory() const {
-    return m_workingDirectory;
+    return m_start.directory;
   }
   // The folder of the shell now, also without the shell integration.
   [[nodiscard]] QString currentDirectory() const;
   // The command instead of the shell, or empty.
-  [[nodiscard]] QString startCommand() const {
-    return QString::fromUtf8(m_commandUtf8);
-  }
+  [[nodiscard]] const QString& startCommand() const { return m_start.command; }
   // Paste protection asks for confirmation for unsafe text.
   void pasteText(const QString& text);
   // Changes what the terminal starts. Returns false after the start.
@@ -87,9 +83,6 @@ class TerminalWidget final : public QOpenGLWidget {
   void writeInput(const QString& text);
   // The format for the frames of libghostty.
   [[nodiscard]] static QSurfaceFormat surfaceFormat();
-  [[nodiscard]] ghostty_surface_config_s inheritedConfig(
-      ghostty_surface_context_e context) const;
-  void freeInheritedConfig(ghostty_surface_config_s& config) const;
 
   [[nodiscard]] ClipboardBridge* clipboard() const { return m_clipboard; }
   // The name of the program that would end when the terminal closes. Empty if
@@ -237,7 +230,8 @@ class TerminalWidget final : public QOpenGLWidget {
       const QPointF& position) const;
 
   GhosttyApp* m_app;
-  const qhostty::OwnConfigPointer m_ownConfig;
+  // The directory follows the shell, so that a restart uses it.
+  qhostty::TerminalStart m_start;
   // The configuration of this terminal, after conditions such as the theme.
   GhosttyConfig m_appliedConfig;
   TerminalOverlays* m_overlays;
@@ -252,16 +246,13 @@ class TerminalWidget final : public QOpenGLWidget {
   QPointer<LinkPicker> m_linkPicker;
 
   ghostty_surface_t m_surface = nullptr;
-  ghostty_surface_config_s m_config = {};
+  // The surface does not copy these bytes, so they must live as long.
+  QByteArray m_directoryUtf8;
+  QByteArray m_commandUtf8;
   FramePresenter m_presenter;
   bool m_contextRealized = false;
 
   QString m_title;
-  QString m_workingDirectory;
-  // These bytes must live as long as m_config.
-  QByteArray m_workingDirectoryUtf8;
-  QByteArray m_commandUtf8;
-  QByteArray m_initialInputUtf8;
   // Input from before the surface exists.
   QByteArray m_pendingInput;
 

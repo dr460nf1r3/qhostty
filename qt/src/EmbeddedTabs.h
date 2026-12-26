@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Notifications.h"
+#include "TerminalStart.h"
 
 #include <QAction>
 #include <QList>
@@ -80,7 +81,7 @@ class EmbeddedTabs final : public QTabWidget {
 
  private:
   void addTerminalTab(TerminalTab* tab, const QWidget* host);
-  void openTab(const ghostty_surface_config_s& config);
+  void openTab(const qhostty::TerminalStart& start);
   // Asks first if a process still runs.
   void closeTerminalTab(TerminalTab* tab);
   void removeTerminalTab(TerminalTab* tab);

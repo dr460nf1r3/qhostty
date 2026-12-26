@@ -60,13 +60,12 @@ const QString optionsKey = QStringLiteral("options");
 
 MainWindow::MainWindow(GhosttyApp* app,
                        QWidget* parent,
-                       const ghostty_surface_config_s* baseConfig,
+                       const qhostty::TerminalStart& start,
                        bool createInitialTab,
-                       Role role,
-                       qhostty::OwnConfigPointer ownConfig)
+                       Role role)
     : QMainWindow(parent),
       m_app(app),
-      m_ownConfig(std::move(ownConfig)),
+      m_ownConfig(start.ownConfig),
       m_tabBar(new TabBar(this)),
       m_stack(new QStackedWidget(this)),
       m_recentTabs(new RecentTabSwitcher(m_stack)),
@@ -127,7 +126,7 @@ MainWindow::MainWindow(GhosttyApp* app,
     new QuickTerminalDialogs(this);
   }
   if (createInitialTab) {
-    addTab(baseConfig);
+    addTab(start);
   }
 }
 
@@ -226,10 +225,11 @@ void MainWindow::restoreState(const QJsonObject& state) {
   m_tabBar->setCurrentIndex(state.value(currentKey).toInt());
 }
 
-int MainWindow::addTab(const ghostty_surface_config_s* baseConfig,
-                       const qhostty::OwnConfigPointer& ownConfig) {
-  auto* tab = new TerminalTab(m_app, m_stack, baseConfig,
-                              ownConfig != nullptr ? ownConfig : m_ownConfig);
+int MainWindow::addTab(qhostty::TerminalStart start) {
+  if (start.ownConfig == nullptr) {
+    start.ownConfig = m_ownConfig;
+  }
+  auto* tab = new TerminalTab(m_app, m_stack, start);
   return adoptTab(tab, tr("Terminal"));
 }
 
@@ -400,10 +400,8 @@ void MainWindow::openInheritedTab(TerminalWidget* source) {
     addTab();
     return;
   }
-  ghostty_surface_config_s config =
-      source->inheritedConfig(GHOSTTY_SURFACE_CONTEXT_TAB);
-  addTab(&config, source->ownConfig());
-  source->freeInheritedConfig(config);
+  addTab(
+      qhostty::TerminalStart::inheriting(source, GHOSTTY_SURFACE_CONTEXT_TAB));
 }
 
 void MainWindow::changeWindowFlag(Qt::WindowType flag, bool enabled) {
@@ -680,7 +678,7 @@ void MainWindow::detachTab(int index, std::optional<QPoint> position) {
 
 MainWindow* MainWindow::openInNewWindow(TerminalTab* tab,
                                         const QString& title) {
-  auto* window = new MainWindow(m_app, nullptr, nullptr, false);
+  auto* window = new MainWindow(m_app, nullptr, {}, false);
   window->adoptTab(tab, title);
   window->resize(size());
   window->show();
