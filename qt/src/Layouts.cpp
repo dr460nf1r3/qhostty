@@ -2,6 +2,7 @@
 
 #include "LayoutDialog.h"
 #include "MainWindow.h"
+#include "SettingsArray.h"
 #include "TerminalTab.h"
 
 #include <QCoreApplication>
@@ -9,7 +10,6 @@
 #include <QJsonDocument>
 #include <QMenu>
 #include <QPointer>
-#include <QSettings>
 
 #include <algorithm>
 
@@ -113,36 +113,21 @@ void fillLayoutMenu(QMenu* menu, const QWidget* owner) {
 }  // namespace
 
 QList<Layout> loadLayouts() {
-  QList<Layout> layouts;
-  QSettings settings;
-  const int count = settings.beginReadArray(arrayKey);
-  for (int index = 0; index < count; ++index) {
-    settings.setArrayIndex(index);
+  return readSettingsArray(arrayKey, [](const QSettings& settings) {
     // A broken entry opens as one terminal.
-    layouts.append(
-        {settings.value(nameKey).toString(),
-         QJsonDocument::fromJson(settings.value(tabKey).toByteArray())
-             .object()});
-  }
-  settings.endArray();
-  return layouts;
+    return Layout{
+        settings.value(nameKey).toString(),
+        QJsonDocument::fromJson(settings.value(tabKey).toByteArray()).object()};
+  });
 }
 
 bool saveLayouts(const QList<Layout>& layouts) {
-  QSettings settings;
-  // A shorter array leaves old entries behind.
-  settings.remove(arrayKey);
-  settings.beginWriteArray(arrayKey, static_cast<int>(layouts.size()));
-  for (int index = 0; index < layouts.size(); ++index) {
-    settings.setArrayIndex(index);
-    settings.setValue(nameKey, layouts.at(index).name);
-    settings.setValue(
-        tabKey,
-        QJsonDocument(layouts.at(index).tab).toJson(QJsonDocument::Compact));
-  }
-  settings.endArray();
-  settings.sync();
-  return settings.status() == QSettings::NoError;
+  return writeSettingsArray(
+      arrayKey, layouts, [](QSettings& settings, const Layout& layout) {
+        settings.setValue(nameKey, layout.name);
+        settings.setValue(
+            tabKey, QJsonDocument(layout.tab).toJson(QJsonDocument::Compact));
+      });
 }
 
 void addLayoutMenu(QMenu* menu, const QWidget* owner) {

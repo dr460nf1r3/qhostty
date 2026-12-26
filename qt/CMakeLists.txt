@@ -192,6 +192,7 @@ qt_add_library(qhostty_frontend STATIC
   src/SessionManager.h
   src/SessionStore.cpp
   src/SessionStore.h
+  src/SettingsArray.h
   src/ShareMenu.cpp
   src/ShareMenu.h
   src/SingleInstance.cpp
