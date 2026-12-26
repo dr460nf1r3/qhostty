@@ -22,6 +22,7 @@ class SplitTreeTest final : public QObject {
   void putsLeafBackAfterItsSplitter();
   void rejectsPlaceWithoutNeighbor();
   void findsNearestNeighbor();
+  void ignoresLeavesAtTheSide();
   void rejectsMissingNeighbor();
   void resizesFromEitherEdge();
   void clampsAtMinimumSize();
@@ -253,6 +254,16 @@ void SplitTreeTest::findsNearestNeighbor() {
   QCOMPARE(tree.neighbor(lower, Direction::Up), middle);
 }
 
+void SplitTreeTest::ignoresLeavesAtTheSide() {
+  const ThreeLeaves test;
+  const SplitTree& tree = test.window.tree;
+  // The center of the right leaf is lower than that of the top leaf.
+  QCOMPARE(tree.neighbor(test.top, Direction::Down), test.bottom);
+  QCOMPARE(tree.neighbor(test.bottom, Direction::Up), test.top);
+  QCOMPARE(tree.neighbor(test.right, Direction::Down), nullptr);
+  QCOMPARE(tree.neighbor(test.right, Direction::Up), nullptr);
+}
+
 void SplitTreeTest::rejectsMissingNeighbor() {
   Window window;
   QWidget* first = window.addFirst(QStringLiteral("a"));
@@ -330,6 +341,10 @@ void SplitTreeTest::zooms() {
   }
 
   QCOMPARE(test.bottom->size(), test.window.size());
+  // The splitter of the hidden leaves must not keep its space.
+  tree.setZoomed(test.right);
+  Window::settle();
+  QCOMPARE(test.right->size(), test.window.size());
 
   // The sizes are back without an event.
   tree.setZoomed(nullptr);

@@ -18,7 +18,7 @@ const QString childrenKey = QStringLiteral("children");
 const QString verticalKey = QStringLiteral("vertical");
 const QString sizesKey = QStringLiteral("sizes");
 
-// The distance in the direction counts before the sideways offset.
+// The gap in the direction counts before the sideways offset.
 constexpr qint64 primaryWeight = 100000;
 
 bool isHorizontal(Direction direction) {
@@ -44,6 +44,23 @@ void collectLeaves(QWidget* widget, QList<QWidget*>& leaves) {
   } else if (widget != nullptr) {
     leaves.append(widget);
   }
+}
+
+// Shows the zoomed leaf, or all leaves. A splitter without a shown leaf must
+// hide, because it keeps its space. True if the widget is shown.
+bool showContent(QWidget* widget, const QWidget* zoomed) {
+  if (widget == nullptr) {
+    return false;
+  }
+  bool shown = zoomed == nullptr || widget == zoomed;
+  if (const auto* splitter = qobject_cast<QSplitter*>(widget)) {
+    shown = false;
+    for (int index = 0; index < splitter->count(); ++index) {
+      shown = showContent(splitter->widget(index), zoomed) || shown;
+    }
+  }
+  widget->setVisible(shown);
+  return shown;
 }
 
 QJsonObject saveContent(QWidget* widget, const SplitTree::SaveLeaf& saveLeaf) {
@@ -235,26 +252,33 @@ QWidget* SplitTree::neighbor(const QWidget* leaf, Direction direction) const {
     return nullptr;
   }
 
-  const auto centerOf = [this](const QWidget* widget) {
-    return widget->mapTo(m_host, widget->rect().center());
+  const auto rectOf = [this](const QWidget* widget) {
+    return QRect(widget->mapTo(m_host, QPoint()), widget->size());
   };
-  const QPoint center = centerOf(leaf);
+  const QRect rect = rectOf(leaf);
   const bool horizontal = isHorizontal(direction);
   QWidget* best = nullptr;
   qint64 bestScore = (std::numeric_limits<qint64>::max)();
   for (QWidget* other : all) {
-    const QPoint offset = centerOf(other) - center;
-    const bool eligible = (direction == Direction::Left && offset.x() < 0) ||
-                          (direction == Direction::Right && offset.x() > 0) ||
-                          (direction == Direction::Up && offset.y() < 0) ||
-                          (direction == Direction::Down && offset.y() > 0);
-    if (!eligible) {
+    const QRect otherRect = rectOf(other);
+    // How far the other leaf is past the edge of this one.
+    const int gap =
+        direction == Direction::Left    ? rect.left() - otherRect.right()
+        : direction == Direction::Right ? otherRect.left() - rect.right()
+        : direction == Direction::Up    ? rect.top() - otherRect.bottom()
+                                        : otherRect.top() - rect.bottom();
+    // A leaf at the side shares no part of the edge.
+    const bool faces = horizontal ? otherRect.top() <= rect.bottom() &&
+                                        rect.top() <= otherRect.bottom()
+                                  : otherRect.left() <= rect.right() &&
+                                        rect.left() <= otherRect.right();
+    if (gap <= 0 || !faces) {
       continue;
     }
 
-    const qint64 primary = std::abs(horizontal ? offset.x() : offset.y());
-    const qint64 secondary = std::abs(horizontal ? offset.y() : offset.x());
-    const qint64 score = primary * primaryWeight + secondary;
+    const QPoint offset = otherRect.center() - rect.center();
+    const qint64 sideways = std::abs(horizontal ? offset.y() : offset.x());
+    const qint64 score = gap * primaryWeight + sideways;
     if (score < bestScore) {
       bestScore = score;
       best = other;
@@ -335,7 +359,5 @@ void SplitTree::collapse(QSplitter* splitter) {
 }
 
 void SplitTree::updateVisibility() {
-  for (QWidget* leaf : leaves()) {
-    leaf->setVisible(m_zoomed == nullptr || leaf == m_zoomed);
-  }
+  showContent(root(), m_zoomed);
 }
