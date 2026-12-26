@@ -181,6 +181,8 @@ qt_add_library(qhostty_frontend STATIC
   src/QuitTimer.h
   src/RecentTabSwitcher.cpp
   src/RecentTabSwitcher.h
+  src/RowButtons.cpp
+  src/RowButtons.h
   src/SearchBar.cpp
   src/SearchBar.h
   src/SearchPopup.cpp

@@ -28,15 +28,7 @@ TabColorRulesDialog::TabColorRulesDialog(const QList<TabColorRule>& rules,
                                          QWidget* parent)
     : QDialog(parent),
       m_table(new QTableWidget(0, ColumnCount, this)),
-      m_remove(new QPushButton(QIcon::fromTheme(QStringLiteral("list-remove")),
-                               tr("Remove"),
-                               this)),
-      m_up(new QPushButton(QIcon::fromTheme(QStringLiteral("go-up")),
-                           tr("Up"),
-                           this)),
-      m_down(new QPushButton(QIcon::fromTheme(QStringLiteral("go-down")),
-                             tr("Down"),
-                             this)) {
+      m_rowButtons(tr("Remove"), tr("Up"), tr("Down"), this) {
   setWindowTitle(tr("Tab Color Rules"));
   resize(620, 360);
   m_table->setObjectName(QStringLiteral("qhostty-tab-color-rules"));
@@ -56,7 +48,8 @@ TabColorRulesDialog::TabColorRulesDialog(const QList<TabColorRule>& rules,
                               tr("Add"), this);
   add->setObjectName(QStringLiteral("qhostty-tab-color-rule-add"));
   auto* row = new QHBoxLayout();
-  for (QPushButton* button : {add, m_remove, m_up, m_down}) {
+  for (QPushButton* button :
+       {add, m_rowButtons.remove, m_rowButtons.up, m_rowButtons.down}) {
     button->setAutoDefault(false);
     row->addWidget(button);
   }
@@ -80,12 +73,12 @@ TabColorRulesDialog::TabColorRulesDialog(const QList<TabColorRule>& rules,
                {TabColorRule::Kind::Host, {}, TabColorRole::Negative});
     m_table->selectRow(m_table->rowCount() - 1);
   });
-  connect(m_remove, &QPushButton::clicked, this, [this] {
+  connect(m_rowButtons.remove, &QPushButton::clicked, this, [this] {
     m_table->removeRow(m_table->currentRow());
     updateButtons();
   });
-  connect(m_up, &QPushButton::clicked, this, [this] { move(-1); });
-  connect(m_down, &QPushButton::clicked, this, [this] { move(1); });
+  connect(m_rowButtons.up, &QPushButton::clicked, this, [this] { move(-1); });
+  connect(m_rowButtons.down, &QPushButton::clicked, this, [this] { move(1); });
   // A click on a field in a row does not select the row.
   connect(
       qApp, &QApplication::focusChanged, m_table,
@@ -171,10 +164,7 @@ void TabColorRulesDialog::move(int offset) {
 }
 
 void TabColorRulesDialog::updateButtons() {
-  const int row = m_table->currentRow();
-  m_remove->setEnabled(row >= 0);
-  m_up->setEnabled(row > 0);
-  m_down->setEnabled(row >= 0 && row + 1 < m_table->rowCount());
+  m_rowButtons.update(m_table->currentRow(), m_table->rowCount());
 }
 
 }  // namespace qhostty
