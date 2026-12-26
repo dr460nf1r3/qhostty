@@ -6,6 +6,7 @@
 #include "settings/editors/FontStyleEditor.h"
 #include "settings/editors/KeybindEditor.h"
 #include "settings/editors/PaletteEditor.h"
+#include "settings/editors/ShaderEditor.h"
 #include "settings/editors/ThemeEditor.h"
 
 #include <limits>
@@ -35,6 +36,9 @@ ValueEditor* createValueEditor(const ConfigOption& option, QWidget* parent) {
                                    ? FontStyleEditor::Disabling::NotAllowed
                                    : FontStyleEditor::Disabling::Allowed,
                                parent);
+  }
+  if (option.key == QStringLiteral("custom-shader")) {
+    return new ShaderEditor(parent);
   }
   if (option.kind == OptionKind::Keybind) {
     return new KeybindEditor(parent);

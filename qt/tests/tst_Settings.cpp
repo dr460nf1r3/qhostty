@@ -3,14 +3,21 @@
 #include "settings/ConfigStore.h"
 #include "settings/OptionEditor.h"
 #include "settings/SettingsWindow.h"
+#include "settings/Shaders.h"
+#include "settings/editors/ShaderEditor.h"
 #include "settings/editors/ValueEditor.h"
 
 #include <QApplication>
 #include <QComboBox>
+#include <QCryptographicHash>
 #include <QFontDatabase>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPushButton>
 #include <QScrollArea>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QToolButton>
 #include <QtTest>
 
@@ -35,6 +42,9 @@ class SettingsTest final : public QObject {
   void keepsValues_data();
   void keepsValues();
   void offersFontStyles();
+  void listsShaders();
+  void downloadsShaders();
+  void editsShaderPaths();
   void closesWithEscape();
   void fitsIntoWindow();
   void searchesAllPages();
@@ -192,6 +202,147 @@ void SettingsTest::offersFontStyles() {
   editor->setValues({QStringLiteral("default")});
   QCOMPARE(combo->currentIndex(), 0);
   QCOMPARE(editor->values(), QStringList{QStringLiteral("default")});
+}
+
+void SettingsTest::listsShaders() {
+  const auto collection = qhostty::ShaderCollection::bundled();
+  QVERIFY(collection.repository.isValid());
+  QCOMPARE(collection.source.scheme(), QStringLiteral("https"));
+  QVERIFY(!collection.shaders.isEmpty());
+  static const QRegularExpression safeName(QStringLiteral(R"(\A[\w.-]+\z)"));
+  constexpr qsizetype checksumSize = 32;
+  for (const qhostty::Shader& shader : collection.shaders) {
+    QVERIFY2(safeName.match(shader.name).hasMatch(), qPrintable(shader.name));
+    QVERIFY2(safeName.match(shader.file).hasMatch(), qPrintable(shader.file));
+    QCOMPARE(shader.sha256.size(), checksumSize);
+  }
+}
+
+void SettingsTest::downloadsShaders() {
+  const ConfigHome home("");
+  QVERIFY(home.isValid());
+  const QByteArray body = "void mainImage(out vec4 c, in vec2 p) {}\n";
+  QTcpServer server;
+  QVERIFY(server.listen(QHostAddress::LocalHost));
+  int requests = 0;
+  connect(&server, &QTcpServer::newConnection, &server, [&] {
+    QTcpSocket* socket = server.nextPendingConnection();
+    connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+      ++requests;
+      const bool found =
+          socket->readAll().startsWith("GET /base/good.glsl ") || requests == 2;
+      socket->write((found ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found") +
+                    QByteArray("\r\nConnection: close\r\nContent-Length: ") +
+                    QByteArray::number(body.size()) + "\r\n\r\n" + body);
+      socket->disconnectFromHost();
+    });
+  });
+  qhostty::ShaderCollection collection;
+  collection.source = QUrl(
+      QStringLiteral("http://127.0.0.1:%1/base/").arg(server.serverPort()));
+  const QByteArray sum =
+      QCryptographicHash::hash(body, QCryptographicHash::Sha256);
+  collection.shaders = {
+      {QStringLiteral("good"), QStringLiteral("good.glsl"), sum},
+      {QStringLiteral("changed"), QStringLiteral("changed.glsl"),
+       QByteArray(sum.size(), 'x')},
+      {QStringLiteral("missing"), QStringLiteral("missing.glsl"), sum}};
+  qhostty::ShaderEditor editor(nullptr, collection);
+  const QStringList before = {QStringLiteral("~/own.glsl")};
+  editor.setValues(before);
+  editor.show();
+  auto* combo = editor.findChild<QComboBox*>();
+  QVERIFY(combo != nullptr);
+  QCOMPARE(combo->count(), 3);
+  QCOMPARE(combo->currentText(), before.constFirst());
+  QSignalSpy changes(&editor, &qhostty::ValueEditor::changed);
+  // As a click in the list.
+  const auto choose = [combo](int index) {
+    combo->setCurrentIndex(index);
+    emit combo->activated(index);
+  };
+
+  choose(0);
+  QVERIFY(!combo->isEnabled());
+  QCOMPARE(editor.values(), before);
+  QTRY_COMPARE(changes.size(), 1);
+  const QString path = qhostty::shaderPath(collection.shaders.constFirst());
+  QCOMPARE(editor.values(), QStringList{path});
+  QCOMPARE(combo->currentText(), path);
+  QVERIFY(combo->isEnabled());
+  QFile file(path);
+  QVERIFY(file.open(QIODevice::ReadOnly));
+  QCOMPARE(file.readAll(), body);
+  file.close();
+
+  // A failed download keeps the shader and says why.
+  for (const int index : {1, 2}) {
+    choose(index);
+    QTRY_VERIFY(combo->isEnabled());
+    QCOMPARE(editor.values(), QStringList{path});
+    QCOMPARE(combo->currentText(), path);
+    QVERIFY(!QFile::exists(qhostty::shaderPath(collection.shaders.at(index))));
+    const QList<QLabel*> labels = editor.findChildren<QLabel*>();
+    QVERIFY(
+        std::any_of(labels.cbegin(), labels.cend(), [](const QLabel* label) {
+          return label->isVisible() &&
+                 label->text().startsWith(QStringLiteral("Could not download"));
+        }));
+  }
+  QCOMPARE(requests, 3);
+
+  // A file that the user changed stays.
+  QVERIFY(file.open(QIODevice::WriteOnly));
+  file.write("mine");
+  file.close();
+  editor.setValues({});
+  combo = editor.findChildren<QComboBox*>().constLast();
+  emit combo->activated(0);
+  QCOMPARE(editor.values(), QStringList{path});
+  QCOMPARE(requests, 3);
+  QVERIFY(file.open(QIODevice::ReadOnly));
+  QCOMPARE(file.readAll(), QByteArray("mine"));
+}
+
+void SettingsTest::editsShaderPaths() {
+  ConfigOption option;
+  option.key = QStringLiteral("custom-shader");
+  option.repeatable = true;
+  const std::unique_ptr<qhostty::ValueEditor> editor(
+      qhostty::createValueEditor(option, nullptr));
+  const QStringList values = {QStringLiteral("a.glsl"), QString(),
+                              QStringLiteral("?b.glsl"),
+                              QStringLiteral("~/c d.glsl")};
+  QSignalSpy changes(editor.get(), &qhostty::ValueEditor::changed);
+  editor->setValues(values);
+  QCOMPARE(editor->values(), values);
+  QCOMPARE(changes.size(), 0);
+
+  // A new row changes nothing until it has a path.
+  editor->show();
+  QPushButton* add = nullptr;
+  for (auto* button : editor->findChildren<QPushButton*>()) {
+    add = button->text().contains(QStringLiteral("Add Shader")) ? button : add;
+  }
+  QVERIFY(add != nullptr);
+  add->click();
+  QCOMPARE(editor->values(), values);
+  auto* box = editor->findChildren<QComboBox*>().constLast();
+  QTest::keyClicks(box->lineEdit(), QStringLiteral("crt"));
+  QCOMPARE(editor->values(), values + QStringList{QStringLiteral("crt")});
+  box->lineEdit()->selectAll();
+  QTest::keyClicks(box->lineEdit(), QStringLiteral(" /x.glsl "));
+  QCOMPARE(editor->values(), values + QStringList{QStringLiteral("/x.glsl")});
+
+  // The wheel would download a shader.
+  const QPointF center = box->rect().center();
+  QWheelEvent wheel(center, box->mapToGlobal(center), {}, {0, -120},
+                    Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+  QApplication::sendEvent(box, &wheel);
+  QCOMPARE(box->currentText().trimmed(), QStringLiteral("/x.glsl"));
+
+  editor->setValues({});
+  QCOMPARE(editor->values(), QStringList());
 }
 
 void SettingsTest::closesWithEscape() {

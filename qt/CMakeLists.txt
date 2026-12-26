@@ -259,6 +259,8 @@ qt_add_library(qhostty_frontend STATIC
   src/settings/SettingsPages.h
   src/settings/SettingsWindow.cpp
   src/settings/SettingsWindow.h
+  src/settings/Shaders.cpp
+  src/settings/Shaders.h
   src/settings/editors/BasicEditors.cpp
   src/settings/editors/BasicEditors.h
   src/settings/editors/FontFamilyEditor.cpp
@@ -271,6 +273,8 @@ qt_add_library(qhostty_frontend STATIC
   src/settings/editors/KeybindText.h
   src/settings/editors/PaletteEditor.cpp
   src/settings/editors/PaletteEditor.h
+  src/settings/editors/ShaderEditor.cpp
+  src/settings/editors/ShaderEditor.h
   src/settings/editors/ThemeEditor.cpp
   src/settings/editors/ThemeEditor.h
   src/settings/editors/ValueEditor.cpp
@@ -286,7 +290,7 @@ qt_add_resources(qhostty_frontend qhostty_config_schema
 qt_add_resources(qhostty_frontend qhostty_settings_hints
   PREFIX /settings
   BASE settings
-  FILES settings/hints.json)
+  FILES settings/hints.json settings/shaders.json)
 add_dependencies(qhostty_frontend qhostty_libghostty)
 target_include_directories(qhostty_frontend PUBLIC src)
 target_compile_options(qhostty_frontend PRIVATE -Wall -Wextra -Wpedantic)
@@ -561,6 +565,7 @@ if(BUILD_TESTING)
     SOURCES
       tests/tst_Settings.cpp
     LIBRARIES
+      Qt6::Network
       qhostty_test_support
   )
   set_tests_properties(qhostty_settings PROPERTIES

@@ -16,6 +16,7 @@ namespace {
     QT_TRANSLATE_NOOP("SettingsCategory", "Rendering"),
     QT_TRANSLATE_NOOP("SettingsCategory", "Colors and Theme"),
     QT_TRANSLATE_NOOP("SettingsCategory", "Background"),
+    QT_TRANSLATE_NOOP("SettingsCategory", "Shaders"),
     QT_TRANSLATE_NOOP("SettingsCategory", "Palette"),
     QT_TRANSLATE_NOOP("SettingsCategory", "Splits"),
     QT_TRANSLATE_NOOP("SettingsCategory", "Cursor"),
