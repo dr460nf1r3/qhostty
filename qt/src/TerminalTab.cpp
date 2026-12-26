@@ -37,13 +37,12 @@ constexpr auto placeInterval = 2s;
 
 TerminalTab::TerminalTab(GhosttyApp* app,
                          QWidget* parent,
-                         const ghostty_surface_config_s* baseConfig,
-                         const qhostty::OwnConfigPointer& ownConfig)
-    : TerminalTab(
-          app,
-          parent,
-          static_cast<QWidget*>(new SplitPane(
-              new TerminalWidget(app, nullptr, baseConfig, ownConfig)))) {}
+                         const qhostty::TerminalStart& start)
+    : TerminalTab(app,
+                  parent,
+                  static_cast<QWidget*>(
+                      new SplitPane(new TerminalWidget(app, nullptr, start)))) {
+}
 
 TerminalTab::TerminalTab(GhosttyApp* app, QWidget* parent, QWidget* content)
     : QWidget(parent),
@@ -156,24 +155,20 @@ QWidget* restoreContent(GhosttyApp* app,
     return restoreContent(app, children.first().toObject(), active, ownConfig);
   }
   if (children.isEmpty()) {
-    const QString directory = state.value(directoryKey).toString();
-    const QByteArray path = directory.toUtf8();
-    ghostty_surface_config_s config = ghostty_surface_config_new();
-    config.context = GHOSTTY_SURFACE_CONTEXT_TAB;
+    qhostty::TerminalStart start{.context = GHOSTTY_SURFACE_CONTEXT_TAB,
+                                 .ownConfig = ownConfig};
     // The folder can be gone.
+    const QString directory = state.value(directoryKey).toString();
     if (!directory.isEmpty() && QFileInfo(directory).isDir()) {
-      config.working_directory = path.constData();
+      start.directory = directory;
     }
-    const QByteArray start = state.value(startKey).toString().toUtf8();
-    if (!start.isEmpty()) {
-      config.command = start.constData();
-    }
+    start.command = state.value(startKey).toString();
     // As input, so that the shell stays after the command.
-    const QByteArray input = state.value(commandKey).toString().toUtf8() + '\n';
-    if (start.isEmpty() && input.size() > 1) {
-      config.initial_input = input.constData();
+    const QString input = state.value(commandKey).toString();
+    if (start.command.isEmpty() && !input.isEmpty()) {
+      start.initialInput = input + u'\n';
     }
-    auto* terminal = new TerminalWidget(app, nullptr, &config, ownConfig);
+    auto* terminal = new TerminalWidget(app, nullptr, std::move(start));
     if (active == nullptr || state.value(activeKey).toBool()) {
       active = terminal;
     }
@@ -374,8 +369,7 @@ bool TerminalTab::present(TerminalWidget* terminal) {
 TerminalWidget* TerminalTab::newSplit(
     TerminalWidget* source,
     ghostty_action_split_direction_e direction,
-    const ghostty_surface_config_s* start,
-    qhostty::OwnConfigPointer ownConfig) {
+    const qhostty::TerminalStart& start) {
   if (source == nullptr) {
     source = m_active;
   }
@@ -383,24 +377,10 @@ TerminalWidget* TerminalTab::newSplit(
     return nullptr;
   }
 
-  ghostty_surface_config_s inherited =
-      source->inheritedConfig(GHOSTTY_SURFACE_CONTEXT_SPLIT);
-  ghostty_surface_config_s config = inherited;
-  if (start != nullptr) {
-    if (start->working_directory != nullptr) {
-      config.working_directory = start->working_directory;
-    }
-    if (start->font_size > 0) {
-      config.font_size = start->font_size;
-    }
-    config.command = start->command;
-    config.initial_input = start->initial_input;
-    config.wait_after_command = start->wait_after_command;
-  }
   auto* terminal = new TerminalWidget(
-      m_app, nullptr, &config,
-      ownConfig != nullptr ? std::move(ownConfig) : source->ownConfig());
-  source->freeInheritedConfig(inherited);
+      m_app, nullptr,
+      qhostty::TerminalStart::inheriting(source, GHOSTTY_SURFACE_CONTEXT_SPLIT)
+          .overriddenBy(start));
   connectTerminal(terminal);
   placeTerminal(terminal, source, direction);
 

@@ -73,29 +73,16 @@ void EmbeddedTabs::startProgram(const QString& program,
 }
 
 void EmbeddedTabs::openTab(const QString& directory) {
-  const QByteArray path = directory.toUtf8();
-  ghostty_surface_config_s config = ghostty_surface_config_new();
-  config.context = GHOSTTY_SURFACE_CONTEXT_TAB;
-  if (!path.isEmpty()) {
-    config.working_directory = path.constData();
-  }
-  openTab(config);
+  openTab({.directory = directory, .context = GHOSTTY_SURFACE_CONTEXT_TAB});
 }
 
 void EmbeddedTabs::openInheritedTab() {
-  TerminalWidget* source = currentTerminal();
-  if (source == nullptr) {
-    openTab(QString());
-    return;
-  }
-  ghostty_surface_config_s config =
-      source->inheritedConfig(GHOSTTY_SURFACE_CONTEXT_TAB);
-  openTab(config);
-  source->freeInheritedConfig(config);
+  openTab(qhostty::TerminalStart::inheriting(currentTerminal(),
+                                             GHOSTTY_SURFACE_CONTEXT_TAB));
 }
 
-void EmbeddedTabs::openTab(const ghostty_surface_config_s& config) {
-  addTerminalTab(new TerminalTab(m_app.get(), nullptr, &config), this);
+void EmbeddedTabs::openTab(const qhostty::TerminalStart& start) {
+  addTerminalTab(new TerminalTab(m_app.get(), nullptr, start), this);
 }
 
 void EmbeddedTabs::sendInput(const QString& text) {

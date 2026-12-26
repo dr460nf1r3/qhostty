@@ -2,9 +2,9 @@
 
 #include "GhosttyConfig.h"
 #include "Notifications.h"
-#include "OwnConfig.h"
 #include "SessionManager.h"
 #include "TabTitle.h"
+#include "TerminalStart.h"
 
 #include <QByteArray>
 #include <QList>
@@ -69,9 +69,7 @@ class GhosttyApp final : public QObject {
   void playSound(const QString& path, double volume);
   // For new surfaces, while toggle_background_opacity is active.
   void applyBackgroundOpacity(TerminalWidget* widget);
-  MainWindow* createWindow(
-      const ghostty_surface_config_s* baseConfig = nullptr,
-      const qhostty::OwnConfigPointer& ownConfig = nullptr);
+  MainWindow* createWindow(const qhostty::TerminalStart& start = {});
   // Null if there are no options.
   [[nodiscard]] qhostty::OwnConfigPointer loadOwnConfig(
       const qhostty::ConfigOptions& options);
@@ -108,8 +106,7 @@ class GhosttyApp final : public QObject {
   // active terminal of the last window.
   [[nodiscard]] TerminalWidget* terminalForNewSplit(quint64 surfaceId) const;
   // Opens a tab in the last window, or a new window.
-  MainWindow* openTab(ghostty_surface_config_s config,
-                      const qhostty::OwnConfigPointer& ownConfig = nullptr);
+  MainWindow* openTab(qhostty::TerminalStart start);
   bool performBindingAction(const QString& action);
   void sendNotification(Notifications::Event event,
                         TerminalWidget* source,

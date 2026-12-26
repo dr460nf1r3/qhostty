@@ -259,10 +259,9 @@ void TerminalTest::showsFirstRowAtTop() {
   std::signal(SIGPIPE, SIG_IGN);
   GhosttyApp ghostty;
   QVERIFY(ghostty.initialize());
-  ghostty_surface_config_s config = ghostty_surface_config_new();
-  config.command =
-      R"(printf '\033[48;2;0;200;0m\033[K\n\033[K\n\033[K\n\033[0m'; exec sleep 60)";
-  MainWindow window(&ghostty, nullptr, &config);
+  const QString command = QStringLiteral(
+      R"(printf '\033[48;2;0;200;0m\033[K\n\033[K\n\033[K\n\033[0m'; exec sleep 60)");
+  MainWindow window(&ghostty, nullptr, {.command = command});
   window.resize(600, 500);
   window.show();
   QVERIFY(QTest::qWaitForWindowExposed(&window));
@@ -363,10 +362,10 @@ void TerminalTest::startsSearch() {
   std::signal(SIGPIPE, SIG_IGN);
   GhosttyApp ghostty;
   QVERIFY(ghostty.initialize());
-  ghostty_surface_config_s config = ghostty_surface_config_new();
-  config.command = "sh -c 'echo haystack needle; cat'";
-  config.wait_after_command = true;
-  MainWindow window(&ghostty, nullptr, &config);
+  MainWindow window(
+      &ghostty, nullptr,
+      {.command = QStringLiteral("sh -c 'echo haystack needle; cat'"),
+       .waitAfterCommand = true});
   window.show();
   QVERIFY(QTest::qWaitForWindowExposed(&window));
   TerminalWidget* terminal = window.currentTab()->activeTerminal();
@@ -587,11 +586,9 @@ void TerminalTest::exportsOutput() {
   GhosttyApp ghostty;
   QVERIFY(ghostty.initialize());
   // The marks of the shell integration for two commands and a new prompt.
-  const QByteArray command =
-      R"(printf '\033]133;A\007$ \033]133;B\007one\n\033]133;C\007first\n\033]133;D\007\033]133;A\007$ \033]133;B\007two\n\033]133;C\007\033[31mlast <1>\033[0m\nline\n\033]133;D\007\033]133;A\007$ \033]133;B\007'; exec sleep 60)";
-  ghostty_surface_config_s config = ghostty_surface_config_new();
-  config.command = command.constData();
-  MainWindow window(&ghostty, nullptr, &config);
+  const QString command = QStringLiteral(
+      R"(printf '\033]133;A\007$ \033]133;B\007one\n\033]133;C\007first\n\033]133;D\007\033]133;A\007$ \033]133;B\007two\n\033]133;C\007\033[31mlast <1>\033[0m\nline\n\033]133;D\007\033]133;A\007$ \033]133;B\007'; exec sleep 60)");
+  MainWindow window(&ghostty, nullptr, {.command = command});
   window.show();
   const ghostty_surface_t surface =
       window.currentTab()->activeTerminal()->surface();
@@ -620,13 +617,10 @@ void TerminalTest::listsLinks() {
   QVERIFY(file.open(QIODevice::WriteOnly));
   file.close();
   // The second address continues on the next row.
-  const QByteArray command =
-      R"(printf 'https://a.example/1 ./notes.txt ./missing.txt\n\033]8;;https://b.example/2\033\\label\033]8;;\033\\\nhttps://a.example/1\nhttps://c.example/%0300d' 0; exec sleep 60)";
-  const QByteArray path = directory.path().toUtf8();
-  ghostty_surface_config_s config = ghostty_surface_config_new();
-  config.command = command.constData();
-  config.working_directory = path.constData();
-  MainWindow window(&ghostty, nullptr, &config);
+  const QString command = QStringLiteral(
+      R"(printf 'https://a.example/1 ./notes.txt ./missing.txt\n\033]8;;https://b.example/2\033\\label\033]8;;\033\\\nhttps://a.example/1\nhttps://c.example/%0300d' 0; exec sleep 60)");
+  MainWindow window(&ghostty, nullptr,
+                    {.directory = directory.path(), .command = command});
   window.show();
   TerminalWidget* terminal = window.currentTab()->activeTerminal();
   if (terminal->surface() == nullptr) {

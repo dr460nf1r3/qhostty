@@ -411,19 +411,11 @@ void GhosttyApp::openConfigInWindow(const QString& path) {
     editor = QStringLiteral("vi");
   }
 
-  const QByteArray command = (editor + u' ' + ghosttyShellQuote(path)).toUtf8();
-
-  ghostty_surface_config_s config = ghostty_surface_config_new();
-  config.command = command.constData();
-  config.context = GHOSTTY_SURFACE_CONTEXT_WINDOW;
-  createWindow(&config);
+  createWindow({.command = editor + u' ' + ghosttyShellQuote(path)});
 }
 
-MainWindow* GhosttyApp::createWindow(
-    const ghostty_surface_config_s* baseConfig,
-    const qhostty::OwnConfigPointer& ownConfig) {
-  auto* window = new MainWindow(this, nullptr, baseConfig, true,
-                                MainWindow::Role::Normal, ownConfig);
+MainWindow* GhosttyApp::createWindow(const qhostty::TerminalStart& start) {
+  auto* window = new MainWindow(this, nullptr, start);
   window->show();
   return window;
 }
@@ -436,7 +428,7 @@ MainWindow* GhosttyApp::openFirstWindow() {
     if (!MainWindow::hasTabs(state)) {
       continue;
     }
-    auto* window = new MainWindow(this, nullptr, nullptr, false);
+    auto* window = new MainWindow(this, nullptr, {}, false);
     window->restoreState(state);
     window->show();
     first = first == nullptr ? window : first;
@@ -459,7 +451,7 @@ void GhosttyApp::toggleQuickTerminal() {
   }
 
   if (m_quickTerminal == nullptr) {
-    m_quickTerminal = new MainWindow(this, nullptr, nullptr, true,
+    m_quickTerminal = new MainWindow(this, nullptr, {}, true,
                                      MainWindow::Role::QuickTerminal);
   }
   showQuickTerminal(m_quickTerminal,
@@ -607,20 +599,14 @@ MainWindow* GhosttyApp::activate(const QStringList& arguments,
       options.workingDirectory = qhostty::startDirectory(*preset);
     }
   }
-  const QByteArray directory = options.workingDirectory.toUtf8();
-  const QByteArray command = options.command.toUtf8();
-  const QByteArray input = options.initialInput.toUtf8();
-
-  ghostty_surface_config_s config = ghostty_surface_config_new();
-  config.context = GHOSTTY_SURFACE_CONTEXT_WINDOW;
-  config.working_directory =
-      directory.isEmpty() ? nullptr : directory.constData();
-  config.command = command.isEmpty() ? nullptr : command.constData();
-  config.initial_input = input.isEmpty() ? nullptr : input.constData();
-  config.font_size = options.fontSize;
-  config.wait_after_command = options.waitAfterCommand;
-
-  const qhostty::OwnConfigPointer ownConfig = loadOwnConfig(options.options);
+  const qhostty::TerminalStart start{
+      .directory = options.workingDirectory,
+      .command = options.command,
+      .initialInput = options.initialInput,
+      .fontSize = options.fontSize,
+      .waitAfterCommand = options.waitAfterCommand,
+      .ownConfig = loadOwnConfig(options.options),
+  };
   if (options.action == LaunchRequest::Action::NewSplit) {
     TerminalWidget* source =
         options.valid ? terminalForNewSplit(options.surfaceId) : nullptr;
@@ -629,15 +615,15 @@ MainWindow* GhosttyApp::activate(const QStringList& arguments,
       qWarning("There is no terminal for the new split");
       return nullptr;
     }
-    tab->newSplit(source, options.splitDirection, &config, ownConfig);
+    tab->newSplit(source, options.splitDirection, start);
     return MainWindow::ownerOf(tab);
   }
 
   MainWindow* window = nullptr;
   if (options.action == LaunchRequest::Action::NewTab) {
-    window = openTab(config, ownConfig);
+    window = openTab(start);
   } else {
-    window = createWindow(&config, ownConfig);
+    window = createWindow(start);
     showWindow(window);
   }
   if (!options.title.isEmpty()) {
@@ -697,26 +683,22 @@ QDialog* GhosttyApp::openSshLink(const QString& link) {
       ->setIcon(QIcon::fromTheme(QStringLiteral("network-connect")));
   m_sshQuestion->setDefaultButton(QMessageBox::Cancel);
   connect(m_sshQuestion, &QDialog::accepted, this,
-          [this, command = target->command().toUtf8()] {
-            ghostty_surface_config_s config = ghostty_surface_config_new();
-            config.command = command.constData();
-            // Keeps an error message of ssh on the screen.
-            config.wait_after_command = true;
-            openTab(config);
+          [this, command = target->command()] {
+            // The wait keeps an error message of ssh on the screen.
+            openTab({.command = command, .waitAfterCommand = true});
           });
   showWindow(m_sshQuestion);
   return m_sshQuestion;
 }
 
-MainWindow* GhosttyApp::openTab(ghostty_surface_config_s config,
-                                const qhostty::OwnConfigPointer& ownConfig) {
+MainWindow* GhosttyApp::openTab(qhostty::TerminalStart start) {
   MainWindow* window = windowForNewTab();
   if (window == nullptr) {
-    config.context = GHOSTTY_SURFACE_CONTEXT_WINDOW;
-    window = createWindow(&config, ownConfig);
+    start.context = GHOSTTY_SURFACE_CONTEXT_WINDOW;
+    window = createWindow(start);
   } else {
-    config.context = GHOSTTY_SURFACE_CONTEXT_TAB;
-    window->addTab(&config, ownConfig);
+    start.context = GHOSTTY_SURFACE_CONTEXT_TAB;
+    window->addTab(std::move(start));
   }
   showWindow(window);
   return window;
@@ -909,14 +891,11 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
       createWindow();
       return true;
     case GHOSTTY_ACTION_NEW_WINDOW: {
-      ghostty_surface_config_s config =
-          widget != nullptr
-              ? widget->inheritedConfig(GHOSTTY_SURFACE_CONTEXT_WINDOW)
-              : ghostty_surface_config_new();
-      createWindow(&config);
-      if (widget != nullptr) {
-        widget->freeInheritedConfig(config);
-      }
+      auto start = qhostty::TerminalStart::inheriting(
+          widget, GHOSTTY_SURFACE_CONTEXT_WINDOW);
+      // A new window does not get the options of the terminal.
+      start.ownConfig = nullptr;
+      createWindow(start);
       return true;
     }
     case GHOSTTY_ACTION_GOTO_WINDOW:
