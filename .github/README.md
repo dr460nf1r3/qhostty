@@ -64,6 +64,8 @@ There are no packages for other distributions. See [Build](/docs/development.md#
 
 Qhostty reads the configuration of Ghostty from `~/.config/ghostty/config.ghostty`, or from `~/.config/ghostty/config` if that file does not exist. If you already use Ghostty, there is nothing to migrate. To change an option, edit the file or right-click in the terminal and select _Config > Settings…_. The settings window keeps the comments and the order of the file, and checks the result before saving it.
 
+The page _Colors and Theme_ has a list of shaders for `custom-shader`. They come from [ghostty-shaders](https://github.com/hackrdotsh/ghostty-shaders) and are not part of Qhostty, because many of them do not have a free license. Qhostty downloads a shader from GitHub when you select it, and saves it to `~/.config/ghostty/shaders`. You can also enter the path of any other shader.
+
 ![Settings window of Qhostty with the Fonts page](/docs/screenshots/settings.png)
 
 To make Dolphin and other KDE applications open Qhostty as the terminal, select it in _System Settings > Default Applications > Terminal emulator_.
