@@ -32,7 +32,6 @@ class TerminalContextMenu final : public QMenu {
   void addTabMenu();
   void addWindowMenu();
   void addInputMenu();
-  void setInputScope(TerminalTab::InputScope scope);
   void addConfigMenu();
   // The entries for the text under the pointer.
   void updateActions();
