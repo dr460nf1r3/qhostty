@@ -14,11 +14,12 @@
 #include <QTabBar>
 #include <QWindow>
 
-#include <algorithm>
 #include <utility>
 
 EmbeddedTabs::EmbeddedTabs(std::shared_ptr<GhosttyApp> app, const QWidget* host)
-    : m_app(std::move(app)), m_background(new PanelBackground(this)) {
+    : m_app(std::move(app)),
+      m_tabSet(m_app.get(), this, this),
+      m_background(new PanelBackground(this)) {
   setDocumentMode(true);
   setTabBarAutoHide(true);
   setTabsClosable(true);
@@ -26,9 +27,8 @@ EmbeddedTabs::EmbeddedTabs(std::shared_ptr<GhosttyApp> app, const QWidget* host)
   tabBar()->setFocusPolicy(Qt::NoFocus);
   connect(this, &QTabWidget::currentChanged, this,
           &EmbeddedTabs::updateCurrentTab);
-  connect(this, &QTabWidget::tabCloseRequested, this, [this](int index) {
-    closeTerminalTab(qobject_cast<TerminalTab*>(widget(index)));
-  });
+  connect(this, &QTabWidget::tabCloseRequested, this,
+          [this](int index) { m_tabSet.close(tabs().value(index)); });
   addTerminalTab(new TerminalTab(m_app.get(), nullptr),
                  host != nullptr ? host : this);
   currentWidget()->setFocus(Qt::OtherFocusReason);
@@ -73,15 +73,14 @@ void EmbeddedTabs::startProgram(const QString& program,
 }
 
 void EmbeddedTabs::openTab(const QString& directory) {
-  openTab({.directory = directory, .context = GHOSTTY_SURFACE_CONTEXT_TAB});
+  openNewTab({.directory = directory, .context = GHOSTTY_SURFACE_CONTEXT_TAB});
 }
 
 void EmbeddedTabs::openInheritedTab() {
-  openTab(qhostty::TerminalStart::inheriting(currentTerminal(),
-                                             GHOSTTY_SURFACE_CONTEXT_TAB));
+  m_tabSet.openInheritedTab(currentTerminal());
 }
 
-void EmbeddedTabs::openTab(const qhostty::TerminalStart& start) {
+void EmbeddedTabs::openNewTab(const qhostty::TerminalStart& start) {
   addTerminalTab(new TerminalTab(m_app.get(), nullptr, start), this);
 }
 
@@ -172,87 +171,49 @@ QList<QAction*> EmbeddedTabs::hostActions() const {
 
 std::optional<bool> EmbeddedTabs::handleAction(TerminalWidget* source,
                                                const ghostty_action_s& action) {
-  TerminalTab* tab = TerminalTab::tabOf(source);
-  const int index = indexOf(tab);
-  if (index < 0) {
+  // A closed tab stays inside until Qt deletes it.
+  if (indexOf(TerminalTab::tabOf(source)) < 0) {
     return std::nullopt;
   }
-  if (const std::optional<bool> result = tab->handleAction(source, action)) {
-    if (action.tag == GHOSTTY_ACTION_NEW_SPLIT) {
-      applyMonitors();
-    }
-    return result;
+  const std::optional<bool> result = m_tabSet.handleAction(source, action);
+  if (action.tag == GHOSTTY_ACTION_NEW_SPLIT) {
+    applyMonitors();
   }
-  switch (action.tag) {
-    case GHOSTTY_ACTION_NEW_TAB:
-      openInheritedTab();
-      return true;
-    case GHOSTTY_ACTION_CLOSE_TAB: {
-      const auto mode = action.action.close_tab_mode;
-      if (mode != GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER &&
-          mode != GHOSTTY_ACTION_CLOSE_TAB_MODE_RIGHT) {
-        closeTerminalTab(tab);
-        return true;
-      }
-      const int first =
-          mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_RIGHT ? index + 1 : 0;
-      // More tabs can close during each question.
-      QList<QPointer<TerminalTab>> others;
-      for (int other = count() - 1; other >= first; --other) {
-        if (widget(other) != tab) {
-          others.append(qobject_cast<TerminalTab*>(widget(other)));
-        }
-      }
-      const QPointer<EmbeddedTabs> self = this;
-      for (const QPointer<TerminalTab>& other : others) {
-        if (self != nullptr && other != nullptr) {
-          closeTerminalTab(other);
-        }
-      }
-      return true;
-    }
-    case GHOSTTY_ACTION_GOTO_TAB: {
-      const int target = TerminalTab::targetIndex(
-          static_cast<int>(action.action.goto_tab), currentIndex(), count());
-      if (target < 0 || target == currentIndex()) {
-        return false;
-      }
-      setCurrentIndex(target);
-      return true;
-    }
-    case GHOSTTY_ACTION_MOVE_TAB: {
-      if (count() < 2) {
-        return false;
-      }
-      tabBar()->moveTab(
-          index,
-          TerminalTab::movedIndex(
-              index, static_cast<int>(action.action.move_tab.amount), count()));
-      return true;
-    }
-    case GHOSTTY_ACTION_PRESENT_TERMINAL:
-      setCurrentIndex(index);
-      tab->present(source);
-      window()->raise();
-      window()->activateWindow();
-      return true;
-    // These need a window of Qhostty.
-    case GHOSTTY_ACTION_CLOSE_WINDOW:
-    case GHOSTTY_ACTION_FLOAT_WINDOW:
-    case GHOSTTY_ACTION_MOVE_TAB_TO_NEW_WINDOW:
-    case GHOSTTY_ACTION_PROMPT_TITLE:
-    case GHOSTTY_ACTION_RESET_WINDOW_SIZE:
-    case GHOSTTY_ACTION_RESIZE_WINDOW:
-    case GHOSTTY_ACTION_SET_WINDOW_TITLE:
-    case GHOSTTY_ACTION_TOGGLE_COMMAND_PALETTE:
-    case GHOSTTY_ACTION_TOGGLE_FULLSCREEN:
-    case GHOSTTY_ACTION_TOGGLE_MAXIMIZE:
-    case GHOSTTY_ACTION_TOGGLE_TAB_OVERVIEW:
-    case GHOSTTY_ACTION_TOGGLE_WINDOW_DECORATIONS:
-      return false;
-    default:
-      return std::nullopt;
+  return result;
+}
+
+QList<TerminalTab*> EmbeddedTabs::tabs() const {
+  QList<TerminalTab*> result;
+  for (int index = 0; index < count(); ++index) {
+    result.append(qobject_cast<TerminalTab*>(widget(index)));
   }
+  return result;
+}
+
+int EmbeddedTabs::currentTabIndex() const {
+  return currentIndex();
+}
+
+void EmbeddedTabs::setCurrentTab(int index) {
+  setCurrentIndex(index);
+}
+
+void EmbeddedTabs::moveTab(int from, int to) {
+  tabBar()->moveTab(from, to);
+}
+
+void EmbeddedTabs::moveToNewTab(TerminalWidget* terminal) {
+  if (TerminalTab* moved =
+          TerminalTab::moveToNewTab(m_app.get(), terminal, nullptr)) {
+    addTerminalTab(moved, this);
+  }
+}
+
+void EmbeddedTabs::presentCurrentTab() {
+  window()->raise();
+  window()->activateWindow();
+  // The focus can be in another part of the host.
+  currentWidget()->setFocus(Qt::OtherFocusReason);
 }
 
 bool EmbeddedTabs::overridesShortcut(QKeyEvent* event) {
@@ -262,23 +223,10 @@ bool EmbeddedTabs::overridesShortcut(QKeyEvent* event) {
 }
 
 void EmbeddedTabs::addTerminalTab(TerminalTab* tab, const QWidget* host) {
-  connect(tab, &TerminalTab::titleChanged, this,
-          [this, tab](const QString& title) { setTitle(tab, title); });
-  connect(tab, &TerminalTab::closeRequested, this,
-          &EmbeddedTabs::removeTerminalTab);
+  m_tabSet.attach(tab);
   connect(tab, &TerminalTab::configChanged, tab, &TerminalTab::applyConfig);
   connect(tab, &TerminalTab::configChanged, m_background,
           &PanelBackground::applyConfig);
-  connect(tab, &TerminalTab::newTabRequested, this,
-          [this](TerminalWidget* terminal) {
-            if (TerminalTab* moved =
-                    TerminalTab::moveToNewTab(m_app.get(), terminal, nullptr)) {
-              addTerminalTab(moved, this);
-            }
-          });
-  // The last split moved to another tab.
-  connect(tab, &TerminalTab::emptied, this,
-          [this](TerminalTab* page) { removeTerminalTab(page); });
   connect(tab, &TerminalTab::workingDirectoryChanged, this,
           [this, tab](const QString& directory) {
             if (tab == currentWidget()) {
@@ -302,7 +250,7 @@ void EmbeddedTabs::addTerminalTab(TerminalTab* tab, const QWidget* host) {
   QCoreApplication::setAttribute(noNativeSiblings);
   const int index = insertTab(currentIndex() + 1, tab, QString());
   QCoreApplication::setAttribute(noNativeSiblings, hadAttribute);
-  setTitle(tab, tab->title());
+  setTabTitle(index, tab->title());
   setCurrentIndex(index);
   updateCurrentTab();
   applyMonitors();
@@ -336,8 +284,7 @@ void EmbeddedTabs::mergeNativeTabs() {
       tab->setParent(nullptr);
       tab->setAttribute(Qt::WA_NativeWindow, false);
       auto* page = qobject_cast<TerminalTab*>(tab);
-      addTab(page, QString());
-      setTitle(page, page->title());
+      setTabTitle(addTab(page, QString()), page->title());
     }
     setCurrentIndex(current);
   }
@@ -347,38 +294,20 @@ void EmbeddedTabs::mergeNativeTabs() {
   }
 }
 
-void EmbeddedTabs::closeTerminalTab(TerminalTab* tab) {
-  const QPointer<EmbeddedTabs> self = this;
-  // During the question, the host can delete the tabs.
-  if (indexOf(tab) >= 0 && tab->canClose() && self != nullptr) {
-    removeTerminalTab(tab);
-  }
-}
-
-void EmbeddedTabs::removeTerminalTab(TerminalTab* tab) {
-  if (indexOf(tab) < 0) {
-    return;
-  }
+void EmbeddedTabs::discardTab(TerminalTab* tab) {
   const bool focused = hasFocusInside();
   removeTab(indexOf(tab));
   tab->deleteLater();
   if (focused && currentWidget() != nullptr) {
     currentWidget()->setFocus(Qt::OtherFocusReason);
   }
-  closeIfEmpty();
 }
 
-void EmbeddedTabs::closeIfEmpty() {
-  if (count() == 0) {
-    emit lastTabClosed();
-  }
+void EmbeddedTabs::closeEmpty() {
+  emit lastTabClosed();
 }
 
-void EmbeddedTabs::setTitle(TerminalTab* tab, const QString& title) {
-  const int index = indexOf(tab);
-  if (index < 0) {
-    return;
-  }
+void EmbeddedTabs::setTabTitle(int index, const QString& title) {
   QString text = title;
   setTabText(index, text.replace(u'&', QStringLiteral("&&")));
   setTabToolTip(index, title);

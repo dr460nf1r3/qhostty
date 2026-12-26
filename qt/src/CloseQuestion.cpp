@@ -12,6 +12,43 @@ QString label(const char* text) {
   return QCoreApplication::translate("CloseQuestion", text);
 }
 
+struct Texts {
+  QString title;
+  // If the programs are not known.
+  QString text;
+};
+
+Texts scopeTexts(CloseScope scope) {
+  // The contexts are those of the translation files.
+  switch (scope) {
+    case CloseScope::Terminal:
+      return {QCoreApplication::translate("TerminalWidget", "Close terminal?"),
+              QCoreApplication::translate(
+                  "TerminalWidget",
+                  "A process is still running in this terminal.")};
+    case CloseScope::Tab:
+      return {QCoreApplication::translate("TerminalTab", "Close tab?"),
+              QCoreApplication::translate(
+                  "TerminalTab",
+                  "One or more processes are still running in this tab.")};
+    case CloseScope::Tabs:
+      return {QCoreApplication::translate("MainWindow", "Close tabs?"),
+              QCoreApplication::translate(
+                  "MainWindow",
+                  "One or more processes are still running in these tabs.")};
+    case CloseScope::Window:
+      return {QCoreApplication::translate("MainWindow", "Close window?"),
+              QCoreApplication::translate(
+                  "MainWindow",
+                  "One or more processes are still running in this window.")};
+    case CloseScope::AllWindows:
+      return {QCoreApplication::translate("GhosttyApp", "Close all windows?"),
+              QCoreApplication::translate(
+                  "GhosttyApp", "One or more processes are still running.")};
+  }
+  Q_UNREACHABLE_RETURN({});
+}
+
 QString programText(QStringList programs) {
   constexpr qsizetype longestList = 5;
   programs.removeDuplicates();
@@ -30,10 +67,10 @@ QString programText(QStringList programs) {
 
 }  // namespace
 
-CloseAnswer confirmClose(QWidget* parent,
-                         const QString& title,
-                         const QString& text,
-                         const QStringList& programs) {
+CloseAnswer askToClose(QWidget* parent,
+                       CloseScope scope,
+                       const QStringList& programs) {
+  const auto [title, text] = scopeTexts(scope);
   // On the heap, because the parent can delete it.
   const QPointer<QMessageBox> question =
       new QMessageBox(QMessageBox::Question, title,

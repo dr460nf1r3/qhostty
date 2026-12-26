@@ -33,6 +33,7 @@ class QuitTimer;
 class SleepInhibitor;
 class TerminalWidget;
 namespace qhostty {
+enum class CloseScope : quint8;
 class SettingsWindow;
 class TabColorRules;
 }  // namespace qhostty
@@ -54,12 +55,15 @@ class GhosttyApp final : public QObject {
   [[nodiscard]] bool isEmbedded() const { return m_mode == Mode::Embedded; }
   bool initialize();
   bool reloadConfig();
-  // Asks before running processes end. False if the user keeps them, or if the
-  // parent is gone. The user can turn the question off.
+  // Asks once if a process still runs in the terminals. False if the user
+  // keeps them, or if the parent is gone.
   [[nodiscard]] bool confirmClose(QWidget* parent,
-                                  const QString& title,
-                                  const QString& text,
-                                  const QStringList& programs);
+                                  qhostty::CloseScope scope,
+                                  const QList<TerminalWidget*>& terminals);
+  // The question of confirmClose, always. The user can turn it off.
+  [[nodiscard]] bool askToClose(QWidget* parent,
+                                qhostty::CloseScope scope,
+                                const QStringList& programs);
   void showAbout(QWidget* parent);
   void checkForUpdates(QWidget* parent);
 

@@ -218,6 +218,8 @@ qt_add_library(qhostty_frontend STATIC
   src/TabColorRules.h
   src/TabColorRulesDialog.cpp
   src/TabColorRulesDialog.h
+  src/TabSet.cpp
+  src/TabSet.h
   src/TabOverview.cpp
   src/TabOverview.h
   src/TabTitle.cpp

@@ -1,12 +1,20 @@
 #pragma once
 
-#include <QString>
 #include <QStringList>
 #include <QtTypes>
 
 class QWidget;
 
 namespace qhostty {
+
+// What closes.
+enum class CloseScope : quint8 {
+  Terminal,
+  Tab,
+  Tabs,
+  Window,
+  AllWindows,
+};
 
 enum class CloseAnswer : quint8 {
   Keep,
@@ -18,9 +26,8 @@ enum class CloseAnswer : quint8 {
 // can be deleted, for example because the process ends. The result is then
 // Keep, and the caller must not use the parent. The programs are the names of
 // the processes, as far as they are known.
-[[nodiscard]] CloseAnswer confirmClose(QWidget* parent,
-                                       const QString& title,
-                                       const QString& text,
-                                       const QStringList& programs);
+[[nodiscard]] CloseAnswer askToClose(QWidget* parent,
+                                     CloseScope scope,
+                                     const QStringList& programs);
 
 }  // namespace qhostty
