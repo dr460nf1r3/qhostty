@@ -19,7 +19,6 @@
 #include <QClipboard>
 #include <QDir>
 #include <QDockWidget>
-#include <QFile>
 #include <QFileInfo>
 #include <QKeyEvent>
 #include <QKeySequenceEdit>
@@ -49,18 +48,30 @@
 
 namespace {
 
-ghostty_config_t transparentConfig(const QTemporaryDir& directory) {
-  const QString path = directory.filePath(QStringLiteral("config"));
-  QFile file(path);
-  if (!file.open(QIODevice::WriteOnly)) {
+constexpr auto transparentConfig =
+    "background-opacity = 0.5\nbackground-blur = true\n";
+
+// Applies the configuration that the text sets.
+bool applyConfig(MainWindow* window, const QByteArray& contents) {
+  ghostty_config_t config = configFromText(contents);
+  if (config == nullptr) {
+    return false;
+  }
+  window->applyConfig(config);
+  ghostty_config_free(config);
+  return true;
+}
+
+// Shows new embedded tabs in the dock of the host.
+EmbeddedTabs* addDockedTabs(QMainWindow* host, QDockWidget* dock) {
+  auto app = std::make_shared<GhosttyApp>(nullptr, GhosttyApp::Mode::Embedded);
+  if (!app->initialize()) {
     return nullptr;
   }
-  file.write("background-opacity = 0.5\nbackground-blur = true\n");
-  file.close();
-  ghostty_config_t config = ghostty_config_new();
-  ghostty_config_load_file(config, QFile::encodeName(path).constData());
-  ghostty_config_finalize(config);
-  return config;
+  auto* tabs = new EmbeddedTabs(std::move(app));
+  dock->setWidget(tabs);
+  host->addDockWidget(Qt::BottomDockWidgetArea, dock);
+  return tabs;
 }
 
 // Keeps the tabs in a list, without a tab bar.
@@ -144,10 +155,7 @@ void TabsTest::controlsTabBarVisibility() {
   auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
   QVERIFY(tabBar != nullptr);
 
-  ghostty_config_t config = configFromText("window-show-tab-bar = auto\n");
-  QVERIFY(config != nullptr);
-  window.applyConfig(config);
-  ghostty_config_free(config);
+  QVERIFY(applyConfig(&window, "window-show-tab-bar = auto\n"));
   QVERIFY(tabBar->isHidden());
   auto* newTab =
       window.findChild<QToolButton*>(QStringLiteral("qhostty-new-tab"));
@@ -164,24 +172,14 @@ void TabsTest::controlsTabBarVisibility() {
   QCOMPARE(tabBar->count(), 1);
   QVERIFY(tabBar->isHidden());
 
-  config = configFromText("window-show-tab-bar = always\n");
-  QVERIFY(config != nullptr);
-  action = {};
-  action.tag = GHOSTTY_ACTION_CONFIG_CHANGE;
-  action.action.config_change.config = config;
-  QVERIFY(window.currentTab()->activeTerminal()->handleAction(action).value_or(
-      false));
-  ghostty_config_free(config);
+  QVERIFY(changeConfig(window.currentTab()->activeTerminal(),
+                       "window-show-tab-bar = always\n"));
   QVERIFY(!tabBar->isHidden());
 
   window.addTab();
   QCOMPARE(tabBar->count(), 2);
-  config = configFromText("window-show-tab-bar = never\n");
-  QVERIFY(config != nullptr);
-  action.action.config_change.config = config;
-  QVERIFY(window.currentTab()->activeTerminal()->handleAction(action).value_or(
-      false));
-  ghostty_config_free(config);
+  QVERIFY(changeConfig(window.currentTab()->activeTerminal(),
+                       "window-show-tab-bar = never\n"));
   QVERIFY(tabBar->isHidden());
 }
 
@@ -253,10 +251,8 @@ void TabsTest::showsTabOverview() {
 void TabsTest::handlesTabBarClicks() {
   GhosttyApp ghostty;
   QVERIFY(ghostty.initialize());
-  ghostty_config_t config = configFromText("gtk-wide-tabs = false\n");
   MainWindow window(&ghostty);
-  window.applyConfig(config);
-  ghostty_config_free(config);
+  QVERIFY(applyConfig(&window, "gtk-wide-tabs = false\n"));
   window.addTab();
   window.addTab();
   auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
@@ -308,26 +304,22 @@ void TabsTest::stylesTabBar() {
   QVERIFY(ghostty.initialize());
   MainWindow window(&ghostty);
   auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
-  const auto apply = [&window](const QByteArray& text) {
-    ghostty_config_t config = configFromText(text);
-    window.applyConfig(config);
-    ghostty_config_free(config);
-  };
 
-  apply(
+  QVERIFY(applyConfig(
+      &window,
       "window-theme = ghostty\nbackground = #102030\nforeground = #f0e0d0\n"
-      "window-title-font-family = Some Font\n");
+      "window-title-font-family = Some Font\n"));
   QCOMPARE(tabBar->palette().color(QPalette::Window), QColor(0x10, 0x20, 0x30));
   QCOMPARE(tabBar->palette().color(QPalette::WindowText),
            QColor(0xf0, 0xe0, 0xd0));
   QCOMPARE(tabBar->font().family(), QStringLiteral("Some Font"));
 
-  apply(
-      "window-theme = ghostty\nbackground = #102030\n"
-      "window-titlebar-background = #405060\n");
+  QVERIFY(applyConfig(&window,
+                      "window-theme = ghostty\nbackground = #102030\n"
+                      "window-titlebar-background = #405060\n"));
   QCOMPARE(tabBar->palette().color(QPalette::Window), QColor(0x40, 0x50, 0x60));
 
-  apply("background = #102030\n");
+  QVERIFY(applyConfig(&window, "background = #102030\n"));
   QCOMPARE(tabBar->palette().color(QPalette::Window),
            window.palette().color(QPalette::Window));
   QCOMPARE(tabBar->font().family(), window.font().family());
@@ -415,10 +407,7 @@ void TabsTest::insertsNewTabs() {
   QCOMPARE(tabBar->currentIndex(), 1);
   QCOMPARE(stack->currentIndex(), 1);
 
-  ghostty_config_t config = configFromText("window-new-tab-position = end\n");
-  QVERIFY(config != nullptr);
-  window.applyConfig(config);
-  ghostty_config_free(config);
+  QVERIFY(applyConfig(&window, "window-new-tab-position = end\n"));
   tabBar->setCurrentIndex(0);
   QCOMPARE(window.addTab(), 4);
 }
@@ -702,12 +691,8 @@ void TabsTest::asksOnceForEmbeddedTabs() {
 
   QStringList titles;
   const auto closeOthers = [&](QMessageBox::StandardButton answer) {
-    QTimer::singleShot(0, qApp, [&titles, answer] {
-      auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
-      if (box != nullptr) {
-        titles.append(box->windowTitle());
-        box->button(answer)->click();
-      }
+    answerNextQuestion(answer, [&titles](const QMessageBox& box) {
+      titles.append(box.windowTitle());
     });
     ghostty_action_s action = {};
     action.tag = GHOSTTY_ACTION_CLOSE_TAB;
@@ -990,12 +975,9 @@ void TabsTest::keepsHostWindow() {
   QVERIFY(QTest::qWaitForWindowExposed(&host));
   const QPointer<QWindow> window = host.windowHandle();
 
-  auto app = std::make_shared<GhosttyApp>(nullptr, GhosttyApp::Mode::Embedded);
-  QVERIFY(app->initialize());
-  auto* tabs = new EmbeddedTabs(std::move(app));
   auto* dock = new QDockWidget(&host);
-  dock->setWidget(tabs);
-  host.addDockWidget(Qt::BottomDockWidgetArea, dock);
+  auto* tabs = addDockedTabs(&host, dock);
+  QVERIFY(tabs != nullptr);
   tabs->openTab(QString());
   QCoreApplication::processEvents();
   QVERIFY(window != nullptr);
@@ -1015,8 +997,7 @@ void TabsTest::preparesHiddenHost() {
   if (QGuiApplication::platformName() == QStringLiteral("offscreen")) {
     QSKIP("The platform has no OpenGL widgets");
   }
-  QTemporaryDir directory;
-  ghostty_config_t config = transparentConfig(directory);
+  ghostty_config_t config = configFromText(transparentConfig);
   QMainWindow host;
   host.setAttribute(Qt::WA_TranslucentBackground);
   host.winId();
@@ -1047,20 +1028,16 @@ void TabsTest::makesHostTransparent() {
   host.show();
   QVERIFY(QTest::qWaitForWindowExposed(&host));
 
-  auto app = std::make_shared<GhosttyApp>(nullptr, GhosttyApp::Mode::Embedded);
-  QVERIFY(app->initialize());
-  auto* tabs = new EmbeddedTabs(std::move(app));
   auto* dock = new QDockWidget(&host);
-  dock->setWidget(tabs);
-  host.addDockWidget(Qt::BottomDockWidgetArea, dock);
+  auto* tabs = addDockedTabs(&host, dock);
+  QVERIFY(tabs != nullptr);
   auto* background = tabs->findChild<PanelBackground*>();
   QVERIFY(background != nullptr);
   QCoreApplication::processEvents();
   QVERIFY(tabs->hasNativeTabs());
   QVERIFY(!host.windowHandle()->requestedFormat().hasAlpha());
 
-  QTemporaryDir directory;
-  ghostty_config_t config = transparentConfig(directory);
+  ghostty_config_t config = configFromText(transparentConfig);
   background->applyConfig(config);
   ghostty_config_free(config);
 

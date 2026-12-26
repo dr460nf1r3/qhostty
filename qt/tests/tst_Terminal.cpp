@@ -113,12 +113,7 @@ void TerminalTest::routesTerminalStateActions() {
   QVERIFY(scrollbar->isHidden());
   QCOMPARE(terminal->contentsRect(), withScrollbar);
 
-  ghostty_config_t noScrollbar = configFromText("scrollbar = never\n");
-  action = {};
-  action.tag = GHOSTTY_ACTION_CONFIG_CHANGE;
-  action.action.config_change.config = noScrollbar;
-  QVERIFY(terminal->handleAction(action).value_or(false));
-  ghostty_config_free(noScrollbar);
+  QVERIFY(changeConfig(terminal, "scrollbar = never\n"));
   QVERIFY(scrollbar->isHidden());
   QCOMPARE(terminal->contentsRect(), terminal->rect());
 
@@ -213,36 +208,35 @@ void TerminalTest::routesTerminalStateActions() {
   QVERIFY(terminal->handleAction(action).value_or(false));
   QVERIFY(!notifyNext->isChecked());
 
-  action = {};
-  action.tag = GHOSTTY_ACTION_MOUSE_SHAPE;
-  action.action.mouse_shape = GHOSTTY_MOUSE_SHAPE_TEXT;
-  QVERIFY(terminal->handleAction(action).value_or(false));
+  const auto setMouseShape = [terminal](ghostty_action_mouse_shape_e shape) {
+    ghostty_action_s change = {};
+    change.tag = GHOSTTY_ACTION_MOUSE_SHAPE;
+    change.action.mouse_shape = shape;
+    return terminal->handleAction(change).value_or(false);
+  };
+  const auto setMouseVisibility =
+      [terminal](ghostty_action_mouse_visibility_e visibility) {
+        ghostty_action_s change = {};
+        change.tag = GHOSTTY_ACTION_MOUSE_VISIBILITY;
+        change.action.mouse_visibility = visibility;
+        return terminal->handleAction(change).value_or(false);
+      };
+  QVERIFY(setMouseShape(GHOSTTY_MOUSE_SHAPE_TEXT));
   // Cursor changes apply once per event loop pass, as the last one wins.
-  action.action.mouse_shape = GHOSTTY_MOUSE_SHAPE_POINTER;
-  QVERIFY(terminal->handleAction(action).value_or(false));
-  action.action.mouse_shape = GHOSTTY_MOUSE_SHAPE_TEXT;
-  QVERIFY(terminal->handleAction(action).value_or(false));
+  QVERIFY(setMouseShape(GHOSTTY_MOUSE_SHAPE_POINTER));
+  QVERIFY(setMouseShape(GHOSTTY_MOUSE_SHAPE_TEXT));
   QCoreApplication::processEvents();
   QCOMPARE(terminal->cursor().shape(), Qt::IBeamCursor);
 
-  action = {};
-  action.tag = GHOSTTY_ACTION_MOUSE_VISIBILITY;
-  action.action.mouse_visibility = GHOSTTY_MOUSE_HIDDEN;
-  QVERIFY(terminal->handleAction(action).value_or(false));
+  QVERIFY(setMouseVisibility(GHOSTTY_MOUSE_HIDDEN));
   QCoreApplication::processEvents();
   QCOMPARE(terminal->cursor().shape(), Qt::BlankCursor);
 
-  action = {};
-  action.tag = GHOSTTY_ACTION_MOUSE_SHAPE;
-  action.action.mouse_shape = GHOSTTY_MOUSE_SHAPE_POINTER;
-  QVERIFY(terminal->handleAction(action).value_or(false));
+  QVERIFY(setMouseShape(GHOSTTY_MOUSE_SHAPE_POINTER));
   QCoreApplication::processEvents();
   QCOMPARE(terminal->cursor().shape(), Qt::BlankCursor);
 
-  action = {};
-  action.tag = GHOSTTY_ACTION_MOUSE_VISIBILITY;
-  action.action.mouse_visibility = GHOSTTY_MOUSE_VISIBLE;
-  QVERIFY(terminal->handleAction(action).value_or(false));
+  QVERIFY(setMouseVisibility(GHOSTTY_MOUSE_VISIBLE));
   QCoreApplication::processEvents();
   QCOMPARE(terminal->cursor().shape(), Qt::PointingHandCursor);
 

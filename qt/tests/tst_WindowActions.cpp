@@ -41,7 +41,6 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
-#include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QWindow>
@@ -556,28 +555,36 @@ void WindowActionsTest::routesTabAndSplitActions() {
   QVERIFY(!window.handleAction(source, action).has_value());
 }
 
+namespace {
+// Splits the active terminal and zooms the new split.
+TerminalWidget* openZoomedSplit(MainWindow* window) {
+  ghostty_action_s action = {};
+  action.tag = GHOSTTY_ACTION_NEW_SPLIT;
+  action.action.new_split = GHOSTTY_SPLIT_DIRECTION_RIGHT;
+  if (!window->handleAction(window->activeTerminal(), action).value_or(false)) {
+    return nullptr;
+  }
+  TerminalWidget* split = window->activeTerminal();
+  action = {};
+  action.tag = GHOSTTY_ACTION_TOGGLE_SPLIT_ZOOM;
+  return window->handleAction(split, action).value_or(false) ? split : nullptr;
+}
+}  // namespace
+
 void WindowActionsTest::endsZoomOnNavigation() {
   GhosttyApp ghostty;
   QVERIFY(ghostty.initialize());
   MainWindow window(&ghostty);
   TerminalTab* tab = window.currentTab();
   TerminalWidget* first = tab->activeTerminal();
-
-  ghostty_action_s action = {};
-  action.tag = GHOSTTY_ACTION_NEW_SPLIT;
-  action.action.new_split = GHOSTTY_SPLIT_DIRECTION_RIGHT;
-  QVERIFY(window.handleAction(first, action).value_or(false));
-  TerminalWidget* second = tab->activeTerminal();
+  TerminalWidget* second = openZoomedSplit(&window);
+  QVERIFY(second != nullptr);
   QVERIFY(second != first);
-
-  action = {};
-  action.tag = GHOSTTY_ACTION_TOGGLE_SPLIT_ZOOM;
-  QVERIFY(window.handleAction(second, action).value_or(false));
   QVERIFY(first->parentWidget()->isHidden());
 
   // Without split-preserve-zoom = navigation, moving to another split ends
   // the zoom, as in Ghostty.
-  action = {};
+  ghostty_action_s action = {};
   action.tag = GHOSTTY_ACTION_GOTO_SPLIT;
   action.action.goto_split = GHOSTTY_GOTO_SPLIT_PREVIOUS;
   QVERIFY(window.handleAction(second, action).value_or(false));
@@ -594,18 +601,11 @@ void WindowActionsTest::keepsZoomOnNavigationWhenConfigured() {
   MainWindow window(&ghostty);
   TerminalTab* tab = window.currentTab();
   TerminalWidget* first = tab->activeTerminal();
-  ghostty_action_s action = {};
-  action.tag = GHOSTTY_ACTION_NEW_SPLIT;
-  action.action.new_split = GHOSTTY_SPLIT_DIRECTION_RIGHT;
-  QVERIFY(window.handleAction(first, action).value_or(false));
-  TerminalWidget* second = tab->activeTerminal();
-
-  action = {};
-  action.tag = GHOSTTY_ACTION_TOGGLE_SPLIT_ZOOM;
-  QVERIFY(window.handleAction(second, action).value_or(false));
+  TerminalWidget* second = openZoomedSplit(&window);
+  QVERIFY(second != nullptr);
 
   // The zoom moves to the split that gets focus.
-  action = {};
+  ghostty_action_s action = {};
   action.tag = GHOSTTY_ACTION_GOTO_SPLIT;
   action.action.goto_split = GHOSTTY_GOTO_SPLIT_PREVIOUS;
   QVERIFY(window.handleAction(second, action).value_or(false));
@@ -988,13 +988,9 @@ void WindowActionsTest::asksOnceForAllTabs() {
   int questions = 0;
   QString title;
   const auto answerNext = [&](QMessageBox::StandardButton answer) {
-    QTimer::singleShot(0, qApp, [&questions, &title, answer] {
-      auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
-      if (box != nullptr) {
-        ++questions;
-        title = box->windowTitle();
-        box->button(answer)->click();
-      }
+    answerNextQuestion(answer, [&questions, &title](const QMessageBox& box) {
+      ++questions;
+      title = box.windowTitle();
     });
   };
   answerNext(QMessageBox::Cancel);
@@ -1028,11 +1024,8 @@ void WindowActionsTest::stopsAskingBeforeClose() {
   QVERIFY(home.isValid());
   GhosttyApp ghostty;
   QVERIFY(ghostty.initialize());
-  QTimer::singleShot(0, qApp, [] {
-    auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
-    QVERIFY(box != nullptr);
-    box->checkBox()->setChecked(true);
-    box->button(QMessageBox::Close)->click();
+  answerNextQuestion(QMessageBox::Close, [](const QMessageBox& box) {
+    box.checkBox()->setChecked(true);
   });
   QVERIFY(ghostty.askToClose(nullptr, qhostty::CloseScope::Window, {}));
   QFile file(qhostty::ConfigStore::defaultPath());
@@ -1045,12 +1038,8 @@ void WindowActionsTest::stopsAskingBeforeClose() {
 void WindowActionsTest::namesRunningPrograms() {
   const auto question = [](const QStringList& programs) {
     QString text;
-    QTimer::singleShot(0, qApp, [&text] {
-      auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
-      QVERIFY(box != nullptr);
-      text = box->text();
-      box->button(QMessageBox::Cancel)->click();
-    });
+    answerNextQuestion(QMessageBox::Cancel,
+                       [&text](const QMessageBox& box) { text = box.text(); });
     const qhostty::CloseAnswer answer =
         qhostty::askToClose(nullptr, qhostty::CloseScope::Tab, programs);
     return answer == qhostty::CloseAnswer::Keep ? text : QString();
@@ -1121,14 +1110,7 @@ void WindowActionsTest::showsKeybindsInMenu() {
   QVERIFY(ghostty.initialize());
   MainWindow window(&ghostty);
   const auto apply = [&window](const QByteArray& text) {
-    ghostty_config_t config = configFromText(text);
-    ghostty_action_s action = {};
-    action.tag = GHOSTTY_ACTION_CONFIG_CHANGE;
-    action.action.config_change.config = config;
-    const bool applied =
-        window.activeTerminal()->handleAction(action).value_or(false);
-    ghostty_config_free(config);
-    return applied;
+    return changeConfig(window.activeTerminal(), text);
   };
   QMenu menu;
   const QAction* entry =
