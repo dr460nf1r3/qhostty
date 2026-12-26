@@ -1,8 +1,9 @@
 #include "TabColorRules.h"
 
+#include "SettingsArray.h"
+
 #include <QDir>
 #include <QRegularExpression>
-#include <QSettings>
 
 namespace qhostty {
 namespace {
@@ -86,36 +87,25 @@ bool TabColorRule::matches(const TabPlace& place) const {
 TabColorRules::TabColorRules(QObject* parent) : QObject(parent) {}
 
 void TabColorRules::load() {
-  m_rules.clear();
-  QSettings settings;
-  const int count = settings.beginReadArray(arrayKey);
-  for (int index = 0; index < count; ++index) {
-    settings.setArrayIndex(index);
-    m_rules.append({kindFromId(settings.value(kindKey).toString()),
-                    settings.value(patternKey).toString(),
-                    tabColorRoleFromId(settings.value(colorKey).toString())});
-  }
-  settings.endArray();
+  m_rules = readSettingsArray(arrayKey, [](const QSettings& settings) {
+    return TabColorRule{
+        kindFromId(settings.value(kindKey).toString()),
+        settings.value(patternKey).toString(),
+        tabColorRoleFromId(settings.value(colorKey).toString())};
+  });
   emit changed();
 }
 
 bool TabColorRules::save(const QList<TabColorRule>& rules) {
-  QSettings settings;
-  // A shorter array leaves old entries behind.
-  settings.remove(arrayKey);
-  settings.beginWriteArray(arrayKey, static_cast<int>(rules.size()));
-  for (int index = 0; index < rules.size(); ++index) {
-    const TabColorRule& rule = rules.at(index);
-    settings.setArrayIndex(index);
-    settings.setValue(kindKey, kindId(rule.kind));
-    settings.setValue(patternKey, rule.pattern);
-    settings.setValue(colorKey, tabColorId(rule.colorRole));
-  }
-  settings.endArray();
-  settings.sync();
+  const bool saved = writeSettingsArray(
+      arrayKey, rules, [](QSettings& settings, const TabColorRule& rule) {
+        settings.setValue(kindKey, kindId(rule.kind));
+        settings.setValue(patternKey, rule.pattern);
+        settings.setValue(colorKey, tabColorId(rule.colorRole));
+      });
   m_rules = rules;
   emit changed();
-  return settings.status() == QSettings::NoError;
+  return saved;
 }
 
 TabColorRole TabColorRules::colorFor(const TabPlace& place) const {
