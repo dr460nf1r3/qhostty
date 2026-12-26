@@ -172,7 +172,6 @@ void SplitPane::release() {
   disconnect(terminal, nullptr, this, nullptr);
   disconnect(m_header, nullptr, nullptr, nullptr);
   terminal->setParent(nullptr);
-  setParent(nullptr);
   deleteLater();
 }
 
