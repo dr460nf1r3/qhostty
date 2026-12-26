@@ -54,6 +54,7 @@
      "groups": [
        {"options": ["theme", "background", "foreground", "bold-color", "minimum-contrast"]},
        {"title": "Background", "options": ["background-opacity", "background-blur", "background-image", "background-image-opacity", "background-image-position", "background-image-fit", "background-image-repeat"]},
+       {"title": "Shaders", "options": ["custom-shader", "custom-shader-animation"]},
        {"title": "Palette", "options": ["palette", "selection-foreground", "selection-background", "cursor-color", "cursor-text"]},
        {"title": "Splits", "options": ["unfocused-split-opacity", "unfocused-split-fill", "split-divider-color"]}
      ]},
