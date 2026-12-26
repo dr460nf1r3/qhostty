@@ -2,7 +2,6 @@
 
 #include "ConfigReader.h"
 #include "MainWindow.h"
-#include "TerminalTab.h"
 #include "TerminalWidget.h"
 
 #include <QCursor>
@@ -335,8 +334,7 @@ void showQuickTerminal(MainWindow* window,
   window->show();
   window->raise();
   window->activateWindow();
-  if (TerminalTab* tab = window->currentTab();
-      tab != nullptr && tab->activeTerminal() != nullptr) {
-    tab->activeTerminal()->setFocus(Qt::ShortcutFocusReason);
+  if (TerminalWidget* terminal = window->activeTerminal()) {
+    terminal->setFocus(Qt::ShortcutFocusReason);
   }
 }

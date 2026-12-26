@@ -66,6 +66,8 @@ class MainWindow final : public QMainWindow, private TabHost {
       TerminalWidget* source,
       const ghostty_action_s& action);
   [[nodiscard]] TerminalTab* currentTab() const;
+  // The active terminal of the current tab, or nullptr.
+  [[nodiscard]] TerminalWidget* activeTerminal() const;
   [[nodiscard]] QList<TerminalTab*> tabs() const override;
   // In all tabs.
   [[nodiscard]] QList<TerminalWidget*> terminals() const;

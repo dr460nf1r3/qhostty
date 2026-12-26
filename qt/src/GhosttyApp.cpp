@@ -487,8 +487,8 @@ bool GhosttyApp::performBindingAction(const QString& action) {
       }
     }
   }
-  TerminalTab* tab = window != nullptr ? window->currentTab() : nullptr;
-  TerminalWidget* terminal = tab != nullptr ? tab->activeTerminal() : nullptr;
+  TerminalWidget* terminal =
+      window != nullptr ? window->activeTerminal() : nullptr;
   return terminal != nullptr && terminal->runBindingAction(action);
 }
 
@@ -651,8 +651,7 @@ MainWindow* GhosttyApp::windowForNewTab() const {
 TerminalWidget* GhosttyApp::terminalForNewSplit(quint64 surfaceId) const {
   if (surfaceId == 0) {
     const MainWindow* window = windowForNewTab();
-    const TerminalTab* tab = window == nullptr ? nullptr : window->currentTab();
-    return tab == nullptr ? nullptr : tab->activeTerminal();
+    return window == nullptr ? nullptr : window->activeTerminal();
   }
   const auto found = std::find_if(
       m_surfaces.cbegin(), m_surfaces.cend(),

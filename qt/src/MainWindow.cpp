@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include "BackgroundBlur.h"
+#include "BindingActions.h"
 #include "CloseQuestion.h"
 #include "ClosedItems.h"
 #include "CommandPalette.h"
@@ -347,6 +348,11 @@ TerminalTab* MainWindow::currentTab() const {
   return qobject_cast<TerminalTab*>(m_stack->currentWidget());
 }
 
+TerminalWidget* MainWindow::activeTerminal() const {
+  const TerminalTab* tab = currentTab();
+  return tab == nullptr ? nullptr : tab->activeTerminal();
+}
+
 QList<TerminalTab*> MainWindow::tabs() const {
   QList<TerminalTab*> result;
   for (int index = 0; index < m_stack->count(); ++index) {
@@ -659,22 +665,22 @@ void MainWindow::showTabMenu(const QPoint& position) {
   }
   auto* menu = new QMenu(this);
   menu->setAttribute(Qt::WA_DeleteOnClose);
-  // The tab can close or move while the menu is open.
-  const auto add = [menu, tab](const QString& icon, const QString& text,
-                               const auto& slot) {
-    QAction* action = menu->addAction(QIcon::fromTheme(icon), text);
-    connect(action, &QAction::triggered, tab, slot);
-    return action;
+  // The tab can close or move while the menu is open. It is not always the
+  // current one, so the entries do not run the Ghostty action.
+  const auto add = [menu, tab](QStringView action, const auto& slot) {
+    QAction* entry = menu->addAction(qhostty::iconForAction(action),
+                                     qhostty::labelForAction(action));
+    connect(entry, &QAction::triggered, tab, slot);
+    return entry;
   };
-  add(QStringLiteral("edit-rename"), tr("Rename Tab…"),
+  add(u"prompt_tab_title",
       [this, tab] { promptTitle(GHOSTTY_PROMPT_TITLE_TAB, tab, nullptr); });
   addTabColorMenu(menu, tab);
-  add(QStringLiteral("tab-detach"), tr("Detach Tab"),
+  add(u"move_tab_to_new_window",
       [this, tab] { detachTab(m_stack->indexOf(tab)); });
   menu->addSeparator();
-  add(QStringLiteral("tab-close"), tr("Close Tab"),
-      [this, tab] { m_tabSet.close(tab); });
-  add(QStringLiteral("tab-close-other"), tr("Close Other Tabs"), [this, tab] {
+  add(u"close_tab", [this, tab] { m_tabSet.close(tab); });
+  add(u"close_tab:other", [this, tab] {
     m_tabSet.close(GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER, tab);
   })->setEnabled(m_tabBar->count() > 1);
   menu->popup(m_tabBar->mapToGlobal(position));
