@@ -29,20 +29,12 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
       m_directory(new QLineEdit(m_form)),
       m_color(new QComboBox(m_form)),
       m_shortcut(new QKeySequenceEdit(m_form)),
-      m_remove(new QPushButton(QIcon::fromTheme(QStringLiteral("list-remove")),
-                               tr("Remove"),
-                               this)),
-      m_up(new QPushButton(QIcon::fromTheme(QStringLiteral("go-up")),
-                           tr("Up"),
-                           this)),
-      m_down(new QPushButton(QIcon::fromTheme(QStringLiteral("go-down")),
-                             tr("Down"),
-                             this)) {
+      m_rowButtons(tr("Remove"), tr("Up"), tr("Down"), this) {
   setWindowTitle(tr("Presets"));
   resize(680, 360);
   m_name->setObjectName(QStringLiteral("qhostty-preset-name"));
-  m_remove->setObjectName(QStringLiteral("qhostty-preset-remove"));
-  m_up->setObjectName(QStringLiteral("qhostty-preset-up"));
+  m_rowButtons.remove->setObjectName(QStringLiteral("qhostty-preset-remove"));
+  m_rowButtons.up->setObjectName(QStringLiteral("qhostty-preset-up"));
   m_command->setObjectName(QStringLiteral("qhostty-preset-command"));
   m_directory->setObjectName(QStringLiteral("qhostty-preset-directory"));
 
@@ -80,7 +72,8 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
       QIcon::fromTheme(QStringLiteral("list-add")), tr("Add"), this);
   addButton->setObjectName(QStringLiteral("qhostty-preset-add"));
   auto* listButtons = new QHBoxLayout();
-  for (QPushButton* button : {addButton, m_remove, m_up, m_down}) {
+  for (QPushButton* button :
+       {addButton, m_rowButtons.remove, m_rowButtons.up, m_rowButtons.down}) {
     button->setAutoDefault(false);
     listButtons->addWidget(button);
   }
@@ -104,9 +97,11 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
   connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
   connect(addButton, &QPushButton::clicked, this, &PresetDialog::add);
-  connect(m_remove, &QPushButton::clicked, this, &PresetDialog::remove);
-  connect(m_up, &QPushButton::clicked, this, [this]() { move(-1); });
-  connect(m_down, &QPushButton::clicked, this, [this]() { move(1); });
+  connect(m_rowButtons.remove, &QPushButton::clicked, this,
+          &PresetDialog::remove);
+  connect(m_rowButtons.up, &QPushButton::clicked, this, [this]() { move(-1); });
+  connect(m_rowButtons.down, &QPushButton::clicked, this,
+          [this]() { move(1); });
   connect(browse, &QPushButton::clicked, this, [this]() {
     const QString directory = QFileDialog::getExistingDirectory(
         this, tr("Folder"), m_directory->text());
@@ -191,9 +186,7 @@ void PresetDialog::showCurrent() {
         0, m_color->findData(QVariant::fromValue(preset.colorRole))));
   }
   m_form->setEnabled(row >= 0);
-  m_remove->setEnabled(row >= 0);
-  m_up->setEnabled(row > 0);
-  m_down->setEnabled(row >= 0 && row + 1 < m_presets.size());
+  m_rowButtons.update(row, m_list->count());
 }
 
 void PresetDialog::storeCurrent() {
