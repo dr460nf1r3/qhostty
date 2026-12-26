@@ -256,7 +256,8 @@ int MainWindow::adoptTab(TerminalTab* tab,
                        : m_tabBar->currentIndex() + 1;
   const int index = std::clamp(position.value_or(next), 0, m_stack->count());
   m_stack->insertWidget(index, tab);
-  m_tabBar->insertTab(index, title);
+  m_tabBar->insertTab(index, QString());
+  m_tabBar->setTitle(index, title);
   m_tabBar->setCurrentIndex(index);
   connectTab(tab);
   updateTabColor(tab);
@@ -553,7 +554,7 @@ bool MainWindow::keepTabs() {
   closed.geometry = saveGeometry();
   for (TerminalTab* tab : tabs()) {
     const int index = m_stack->indexOf(tab);
-    closed.tabs.append({tab, m_tabBar->tabText(index), index, nullptr});
+    closed.tabs.append({tab, m_tabBar->title(index), index, nullptr});
   }
   if (!m_app->closedItems()->keep(closed)) {
     return false;
@@ -569,7 +570,7 @@ MainWindow::TakenTab MainWindow::takeTab(int index) {
   if (tab == nullptr) {
     return {};
   }
-  TakenTab taken = {tab, m_tabBar->tabText(index)};
+  TakenTab taken = {tab, m_tabBar->title(index)};
   m_stack->removeWidget(tab);
   m_tabBar->removeTab(index);
   disconnect(tab, nullptr, this, nullptr);
@@ -800,8 +801,7 @@ void MainWindow::setTabTitle(int index, const QString& title) {
   if (title.isEmpty()) {
     return;
   }
-  m_tabBar->setTabText(index, title);
-  m_tabBar->setTabToolTip(index, title);
+  m_tabBar->setTitle(index, title);
   if (index == m_tabBar->currentIndex()) {
     updateWindowTitle();
   }
@@ -893,7 +893,7 @@ void MainWindow::toggleTabOverview() {
 
   QList<TabOverview::Tab> previews;
   for (int index = 0; index < m_stack->count(); ++index) {
-    previews.append({m_tabBar->tabText(index), m_stack->widget(index)->grab()});
+    previews.append({m_tabBar->title(index), m_stack->widget(index)->grab()});
   }
   m_tabOverview =
       new TabOverview(previews, m_tabBar->currentIndex(), centralWidget());
