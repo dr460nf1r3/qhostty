@@ -17,6 +17,13 @@ constexpr ghostty_point_s bottomRight{.tag = GHOSTTY_POINT_VIEWPORT,
                                       .x = 0,
                                       .y = 0};
 
+// Frees the text of the core.
+QString takeText(ghostty_surface_t surface, ghostty_text_s& text) {
+  QString result = QString::fromUtf8(text.text, qsizetype(text.text_len));
+  ghostty_surface_free_text(surface, &text);
+  return result;
+}
+
 QString readText(ghostty_surface_t surface,
                  const ghostty_point_s& from,
                  const ghostty_point_s& to) {
@@ -29,9 +36,7 @@ QString readText(ghostty_surface_t surface,
   if (!ghostty_surface_read_text(surface, range, &text)) {
     return {};
   }
-  QString result = QString::fromUtf8(text.text, qsizetype(text.text_len));
-  ghostty_surface_free_text(surface, &text);
-  return result;
+  return takeText(surface, text);
 }
 
 }  // namespace
@@ -92,9 +97,7 @@ QString selectionText(ghostty_surface_t surface) {
   if (!ghostty_surface_read_selection(surface, &text)) {
     return {};
   }
-  QString result = QString::fromUtf8(text.text, qsizetype(text.text_len));
-  ghostty_surface_free_text(surface, &text);
-  return result;
+  return takeText(surface, text);
 }
 
 }  // namespace qhostty
