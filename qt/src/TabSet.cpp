@@ -42,6 +42,13 @@ TabSet::TabSet(GhosttyApp* app, TabHost* host, QWidget* window)
 
 void TabSet::attach(TerminalTab* tab) {
   detach(tab);
+  tab->setTabSet(this);
+  if (m_inputShared) {
+    tab->setInputScope(TerminalTab::InputScope::Window);
+  } else if (tab->inputScope() == TerminalTab::InputScope::Window) {
+    // The tab comes from another window.
+    tab->setInputScope(TerminalTab::InputScope::Terminal);
+  }
   connect(tab, &TerminalTab::titleChanged, this,
           [this, tab](const QString& title) {
             const auto index = static_cast<int>(m_host->tabs().indexOf(tab));
@@ -58,6 +65,7 @@ void TabSet::attach(TerminalTab* tab) {
 
 void TabSet::detach(TerminalTab* tab) {
   disconnect(tab, nullptr, this, nullptr);
+  tab->setTabSet(nullptr);
 }
 
 TerminalTab* TabSet::tabFor(const TerminalWidget* source) const {
@@ -179,4 +187,37 @@ void TabSet::closeIfEmpty() {
   if (m_host->tabs().isEmpty()) {
     m_host->closeEmpty();
   }
+}
+
+void TabSet::setInputScope(TerminalTab* tab, TerminalTab::InputScope scope) {
+  using Scope = TerminalTab::InputScope;
+  TabSet* set = tab->tabSet();
+  if (set != nullptr &&
+      (scope == Scope::Window || tab->inputScope() == Scope::Window)) {
+    set->m_inputShared = scope == Scope::Window;
+    for (TerminalTab* other : set->m_host->tabs()) {
+      other->setInputScope(set->m_inputShared ? Scope::Window
+                                              : Scope::Terminal);
+    }
+  }
+  tab->setInputScope(scope);
+}
+
+QList<TerminalWidget*> TabSet::inputPeers(const TerminalWidget* terminal) {
+  using Scope = TerminalTab::InputScope;
+  const TerminalTab* tab = TerminalTab::tabOf(terminal);
+  if (tab == nullptr) {
+    return {};
+  }
+  QList<TerminalWidget*> peers;
+  if (tab->inputScope() == Scope::Tab) {
+    peers = tab->terminals();
+  } else if (tab->inputScope() == Scope::Window && tab->tabSet() != nullptr) {
+    for (const TerminalTab* other : tab->tabSet()->m_host->tabs()) {
+      peers += other->terminals();
+    }
+  }
+  peers.removeIf(
+      [terminal](const TerminalWidget* peer) { return peer == terminal; });
+  return peers;
 }

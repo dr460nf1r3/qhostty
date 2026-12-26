@@ -4,10 +4,10 @@
 #include "ConfigReader.h"
 #include "DragMime.h"
 #include "GhosttyApp.h"
-#include "MainWindow.h"
 #include "OutputMonitor.h"
 #include "SplitPane.h"
 #include "TabColorRules.h"
+#include "TabSet.h"
 #include "TerminalProcess.h"
 #include "TerminalWidget.h"
 
@@ -302,22 +302,12 @@ void TerminalTab::setInputScope(InputScope scope) {
   }
 }
 
-QList<TerminalWidget*> TerminalTab::inputPeers(
-    const TerminalWidget* terminal) const {
-  QList<TerminalWidget*> peers;
-  const MainWindow* window = MainWindow::ownerOf(this);
-  if (m_inputScope == InputScope::Window && window != nullptr) {
-    for (const TerminalTab* tab : window->tabs()) {
-      if (tab->m_inputScope == InputScope::Window) {
-        peers += tab->terminals();
-      }
-    }
-  } else if (m_inputScope == InputScope::Tab) {
-    peers = terminals();
-  }
-  peers.removeIf(
-      [terminal](const TerminalWidget* peer) { return peer == terminal; });
-  return peers;
+TabSet* TerminalTab::tabSet() const {
+  return m_tabSet;
+}
+
+void TerminalTab::setTabSet(TabSet* tabs) {
+  m_tabSet = tabs;
 }
 
 void TerminalTab::showEvent(QShowEvent* event) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "TerminalStart.h"
+#include "TerminalTab.h"
 
 #include <QList>
 #include <QObject>
@@ -12,7 +13,6 @@
 
 class GhosttyApp;
 class QWidget;
-class TerminalTab;
 class TerminalWidget;
 
 // The widget that shows the tabs of a TabSet.
@@ -69,6 +69,13 @@ class TabSet final : public QObject {
   void remove(TerminalTab* tab);
   void closeIfEmpty();
 
+  // The scope for all tabs is for the whole set: it starts in all tabs, and
+  // ends in all tabs.
+  static void setInputScope(TerminalTab* tab, TerminalTab::InputScope scope);
+  // The other terminals that get the keyboard input of the terminal.
+  [[nodiscard]] static QList<TerminalWidget*> inputPeers(
+      const TerminalWidget* terminal);
+
  private:
   bool select(int target);
   bool move(int index, int amount);
@@ -76,4 +83,6 @@ class TabSet final : public QObject {
   GhosttyApp* m_app;
   TabHost* m_host;
   QWidget* m_window;
+  // All tabs have InputScope::Window, also new ones.
+  bool m_inputShared = false;
 };

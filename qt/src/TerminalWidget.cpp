@@ -22,6 +22,7 @@
 #include "OutputMonitor.h"
 #include "SearchBar.h"
 #include "ShortcutTranslation.h"
+#include "TabSet.h"
 #include "TerminalAccessibleText.h"
 #include "TerminalContextMenu.h"
 #include "TerminalOverlays.h"
@@ -1257,10 +1258,8 @@ void TerminalWidget::runKeybind(QKeyEvent* event) {
 
 QList<QPointer<TerminalWidget>> TerminalWidget::inputPeers() const {
   QList<QPointer<TerminalWidget>> peers;
-  if (const TerminalTab* tab = TerminalTab::tabOf(this)) {
-    for (TerminalWidget* peer : tab->inputPeers(this)) {
-      peers.append(peer);
-    }
+  for (TerminalWidget* peer : TabSet::inputPeers(this)) {
+    peers.append(peer);
   }
   return peers;
 }

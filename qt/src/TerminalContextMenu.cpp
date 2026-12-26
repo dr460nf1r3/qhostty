@@ -5,13 +5,13 @@
 #include "EmbeddedTabs.h"
 #include "GhosttyApp.h"
 #include "Layouts.h"
-#include "MainWindow.h"
 #include "OpenWith.h"
 #include "OutputMenu.h"
 #include "OutputMonitor.h"
 #include "Presets.h"
 #include "ShareMenu.h"
 #include "SleepInhibitor.h"
+#include "TabSet.h"
 #include "TerminalTab.h"
 #include "TerminalText.h"
 #include "TerminalWidget.h"
@@ -237,8 +237,11 @@ void TerminalContextMenu::addInputMenu() {
     QAction* action = inputMenu->addAction(label);
     action->setCheckable(true);
     group->addAction(action);
-    connect(action, &QAction::triggered, this,
-            [this, scope] { setInputScope(scope); });
+    connect(action, &QAction::triggered, this, [this, scope] {
+      if (TerminalTab* tab = TerminalTab::tabOf(m_terminal)) {
+        TabSet::setInputScope(tab, scope);
+      }
+    });
     connect(inputMenu, &QMenu::aboutToShow, action, [this, action, scope] {
       const TerminalTab* tab = TerminalTab::tabOf(m_terminal);
       action->setChecked(tab != nullptr && tab->inputScope() == scope);
@@ -249,20 +252,6 @@ void TerminalContextMenu::addInputMenu() {
   if (!m_app->isEmbedded()) {
     add(tr("All Tabs of This Window"), Scope::Window);
   }
-}
-
-void TerminalContextMenu::setInputScope(TerminalTab::InputScope scope) {
-  TerminalTab* tab = TerminalTab::tabOf(m_terminal);
-  if (tab == nullptr) {
-    return;
-  }
-  auto* window = qobject_cast<MainWindow*>(m_terminal->window());
-  if (window != nullptr &&
-      (scope == TerminalTab::InputScope::Window ||
-       tab->inputScope() == TerminalTab::InputScope::Window)) {
-    window->setInputShared(scope == TerminalTab::InputScope::Window);
-  }
-  tab->setInputScope(scope);
 }
 
 void TerminalContextMenu::addConfigMenu() {

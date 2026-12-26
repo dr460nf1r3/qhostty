@@ -60,8 +60,6 @@ class MainWindow final : public QMainWindow, private TabHost {
   void removeTab(TerminalTab* tab);
   // A tab from TerminalTab::saveLayout.
   int openTab(const QJsonObject& state);
-  // Input in one terminal goes to all terminals in all tabs.
-  void setInputShared(bool shared);
   [[nodiscard]] std::optional<bool> handleAction(
       TerminalWidget* source,
       const ghostty_action_s& action);
@@ -182,5 +180,4 @@ class MainWindow final : public QMainWindow, private TabHost {
   bool m_backgroundBlur = false;
   bool m_hidesMaximizedTitleBar = false;
   bool m_newTabAtEnd = false;
-  bool m_inputShared = false;
 };
