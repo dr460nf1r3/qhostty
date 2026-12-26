@@ -100,6 +100,12 @@ qt/dev/kde-container.sh run yakuake 0.7
 
 The `build` command uses libghostty from `build/qt`, so build Qhostty there first. It builds with the KDE libraries of Debian, which are older than those of Arch Linux. The `yakuake` session checks its results and fails if one is wrong. The other sessions only print what reached the terminal. All of them write screenshots to `/opt/qhostty-dev/kde/qhostty/out`, which have to be checked by hand. OpenGL is rendered in software, so problems of a graphics driver do not show up.
 
+The settings window offers the shaders in `qt/settings/shaders.json`. The file contains the commit and the checksums of [ghostty-shaders](https://github.com/hackrdotsh/ghostty-shaders). To update it, run the following command with the path of a clone, then check that each new shader works:
+
+```sh
+qt/dev/update-shaders.py ~/ghostty-shaders
+```
+
 If Zig cannot download its packages behind an HTTP proxy, fetch them with `qt/dev/fetch-zig-packages.sh` and pass the directory to CMake:
 
 ```sh
