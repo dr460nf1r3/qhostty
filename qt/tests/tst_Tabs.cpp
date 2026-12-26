@@ -10,6 +10,7 @@
 #include "TabColorRules.h"
 #include "TabColors.h"
 #include "TabOverview.h"
+#include "TabSet.h"
 #include "TerminalTab.h"
 #include "TerminalText.h"
 #include "TerminalWidget.h"
@@ -62,6 +63,42 @@ ghostty_config_t transparentConfig(const QTemporaryDir& directory) {
   return config;
 }
 
+// Keeps the tabs in a list, without a tab bar.
+class FakeHost final : public TabHost {
+  Q_DISABLE_COPY_MOVE(FakeHost)
+
+ public:
+  FakeHost() = default;
+  ~FakeHost() { qDeleteAll(all); }
+
+  [[nodiscard]] QList<TerminalTab*> tabs() const override { return all; }
+  [[nodiscard]] int currentTabIndex() const override { return current; }
+  void setCurrentTab(int index) override { current = index; }
+  void moveTab(int from, int to) override { all.move(from, to); }
+  void setTabTitle(int index, const QString& title) override {
+    titles.append(QString::number(index) + u':' + title);
+  }
+  void openNewTab(const qhostty::TerminalStart& start) override {
+    contexts.append(start.context);
+  }
+  void moveToNewTab(TerminalWidget* terminal) override { moved = terminal; }
+  void discardTab(TerminalTab* tab) override {
+    all.removeOne(tab);
+    current = 0;
+    tab->deleteLater();
+  }
+  void closeEmpty() override { ++emptied; }
+  void presentCurrentTab() override { ++presented; }
+
+  QList<TerminalTab*> all;
+  QStringList titles;
+  QList<ghostty_surface_context_e> contexts;
+  TerminalWidget* moved = nullptr;
+  int current = 0;
+  int emptied = 0;
+  int presented = 0;
+};
+
 }  // namespace
 
 class TabsTest final : public QObject {
@@ -88,6 +125,8 @@ class TabsTest final : public QObject {
   void makesHostTransparent();
   void restoresLayouts();
   void embedsTabs();
+  void sharesTabActions();
+  void asksOnceForEmbeddedTabs();
   void opensPresets();
 };
 
@@ -554,6 +593,132 @@ void TabsTest::embedsTabs() {
     QCOMPARE(closed.size(), 1);
   }
   QVERIFY(alive == nullptr);
+}
+
+void TabsTest::sharesTabActions() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  FakeHost host;
+  TabSet set(&ghostty, &host, nullptr);
+  for (int added = 0; added < 4; ++added) {
+    host.all.append(new TerminalTab(&ghostty));
+    set.attach(host.all.constLast());
+  }
+  const QList<TerminalTab*> tabs = host.all;
+  const auto perform = [&set](TerminalTab* tab, ghostty_action_tag_e tag,
+                              int value = 0) {
+    ghostty_action_s action = {};
+    action.tag = tag;
+    if (tag == GHOSTTY_ACTION_GOTO_TAB) {
+      action.action.goto_tab = static_cast<ghostty_action_goto_tab_e>(value);
+    } else if (tag == GHOSTTY_ACTION_MOVE_TAB) {
+      action.action.move_tab.amount = value;
+    } else if (tag == GHOSTTY_ACTION_CLOSE_TAB) {
+      action.action.close_tab_mode =
+          static_cast<ghostty_action_close_tab_mode_e>(value);
+    }
+    return set.handleAction(tab == nullptr ? nullptr : tab->activeTerminal(),
+                            action);
+  };
+
+  const auto goTo = [&](int value) {
+    return perform(nullptr, GHOSTTY_ACTION_GOTO_TAB, value).value();
+  };
+  QVERIFY(goTo(GHOSTTY_GOTO_TAB_PREVIOUS));
+  QCOMPARE(host.current, 3);
+  QVERIFY(!goTo(GHOSTTY_GOTO_TAB_LAST));
+  QVERIFY(goTo(GHOSTTY_GOTO_TAB_NEXT));
+  QCOMPARE(host.current, 0);
+  QVERIFY(goTo(2));
+  QCOMPARE(host.current, 1);
+  QVERIFY(!goTo(0));
+  QVERIFY(goTo(9));
+  QCOMPARE(host.current, 3);
+
+  QCOMPARE(perform(tabs.at(0), GHOSTTY_ACTION_MOVE_TAB, -1),
+           std::optional(true));
+  QCOMPARE(host.all.constLast(), tabs.at(0));
+  QCOMPARE(perform(tabs.at(0), GHOSTTY_ACTION_MOVE_TAB, 1),
+           std::optional(true));
+  QCOMPARE(host.all, tabs);
+
+  QCOMPARE(perform(tabs.at(2), GHOSTTY_ACTION_PRESENT_TERMINAL),
+           std::optional(true));
+  QCOMPARE(host.current, 2);
+  QCOMPARE(host.presented, 1);
+  QCOMPARE(perform(tabs.at(2), GHOSTTY_ACTION_TOGGLE_FULLSCREEN), std::nullopt);
+
+  QCOMPARE(perform(tabs.at(1), GHOSTTY_ACTION_NEW_TAB), std::optional(true));
+  QCOMPARE(host.contexts, {GHOSTTY_SURFACE_CONTEXT_TAB});
+  emit tabs.at(1)->newTabRequested(tabs.at(1)->activeTerminal());
+  QCOMPARE(host.moved, tabs.at(1)->activeTerminal());
+
+  tabs.at(1)->setTitleOverride(QStringLiteral("a title"));
+  QCOMPARE(host.titles, {QStringLiteral("1:a title")});
+  set.detach(tabs.at(1));
+  tabs.at(1)->setTitleOverride(QStringLiteral("another title"));
+  QCOMPARE(host.titles.size(), 1);
+
+  QVERIFY(perform(tabs.at(3), GHOSTTY_ACTION_CLOSE_TAB,
+                  GHOSTTY_ACTION_CLOSE_TAB_MODE_RIGHT)
+              .value());
+  QCOMPARE(host.all, tabs);
+  QVERIFY(perform(tabs.at(1), GHOSTTY_ACTION_CLOSE_TAB,
+                  GHOSTTY_ACTION_CLOSE_TAB_MODE_RIGHT)
+              .value());
+  QCOMPARE(host.all, tabs.first(2));
+  QVERIFY(perform(tabs.at(1), GHOSTTY_ACTION_CLOSE_TAB,
+                  GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER)
+              .value());
+  QCOMPARE(host.all, {tabs.at(1)});
+  QCOMPARE(host.emptied, 0);
+  QVERIFY(perform(tabs.at(1), GHOSTTY_ACTION_CLOSE_TAB,
+                  GHOSTTY_ACTION_CLOSE_TAB_MODE_THIS)
+              .value());
+  QVERIFY(host.all.isEmpty());
+  QCOMPARE(host.emptied, 1);
+}
+
+void TabsTest::asksOnceForEmbeddedTabs() {
+  const ConfigHome home("confirm-close-surface = always\n");
+  QVERIFY(home.isValid());
+  auto app = std::make_shared<GhosttyApp>(nullptr, GhosttyApp::Mode::Embedded);
+  QVERIFY(app->initialize());
+  QMainWindow host;
+  auto* tabs = new EmbeddedTabs(std::move(app), &host);
+  host.setCentralWidget(tabs);
+  host.show();
+  const auto current = [tabs] {
+    return qobject_cast<TerminalTab*>(tabs->currentWidget())->activeTerminal();
+  };
+  if (!QTest::qWaitFor([&] { return current()->surface() != nullptr; }, 1000)) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  for (int added = 0; added < 2; ++added) {
+    tabs->openInheritedTab();
+    QTRY_VERIFY(current()->hasRunningProcess());
+  }
+
+  QStringList titles;
+  const auto closeOthers = [&](QMessageBox::StandardButton answer) {
+    QTimer::singleShot(0, qApp, [&titles, answer] {
+      auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+      if (box != nullptr) {
+        titles.append(box->windowTitle());
+        box->button(answer)->click();
+      }
+    });
+    ghostty_action_s action = {};
+    action.tag = GHOSTTY_ACTION_CLOSE_TAB;
+    action.action.close_tab_mode = GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER;
+    return tabs->handleAction(current(), action);
+  };
+  QCOMPARE(closeOthers(QMessageBox::Cancel), std::optional(true));
+  QCOMPARE(titles, {QStringLiteral("Close tabs?")});
+  QCOMPARE(tabs->count(), 3);
+  QCOMPARE(closeOthers(QMessageBox::Close), std::optional(true));
+  QCOMPARE(titles.size(), 2);
+  QCOMPARE(tabs->count(), 1);
 }
 
 void TabsTest::opensPresets() {

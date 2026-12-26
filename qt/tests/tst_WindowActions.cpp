@@ -977,7 +977,7 @@ void WindowActionsTest::asksOnceForAllTabs() {
     window.addTab();
     QTRY_VERIFY(window.currentTab()->activeTerminal()->surface() != nullptr);
   }
-  QTRY_VERIFY(window.hasRunningProcess());
+  QTRY_VERIFY(window.currentTab()->activeTerminal()->hasRunningProcess());
 
   int questions = 0;
   QString title;
@@ -1028,8 +1028,7 @@ void WindowActionsTest::stopsAskingBeforeClose() {
     box->checkBox()->setChecked(true);
     box->button(QMessageBox::Close)->click();
   });
-  QVERIFY(ghostty.confirmClose(nullptr, QStringLiteral("Close?"),
-                               QStringLiteral("Text"), {}));
+  QVERIFY(ghostty.askToClose(nullptr, qhostty::CloseScope::Window, {}));
   QFile file(qhostty::ConfigStore::defaultPath());
   QVERIFY(file.open(QIODevice::ReadOnly));
   const QByteArray text = file.readAll();
@@ -1047,11 +1046,12 @@ void WindowActionsTest::namesRunningPrograms() {
       box->button(QMessageBox::Cancel)->click();
     });
     const qhostty::CloseAnswer answer =
-        qhostty::confirmClose(nullptr, QStringLiteral("Close?"),
-                              QStringLiteral("Fallback"), programs);
+        qhostty::askToClose(nullptr, qhostty::CloseScope::Tab, programs);
     return answer == qhostty::CloseAnswer::Keep ? text : QString();
   };
-  QCOMPARE(question({}), QStringLiteral("Fallback"));
+  QCOMPARE(
+      question({}),
+      QStringLiteral("One or more processes are still running in this tab."));
   QCOMPARE(question({QStringLiteral("vim"), QStringLiteral("vim")}),
            QStringLiteral("vim is still running."));
   QCOMPARE(question({QStringLiteral("vim"), QStringLiteral("make")}),

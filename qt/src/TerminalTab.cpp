@@ -519,27 +519,6 @@ std::optional<bool> TerminalTab::handleAction(TerminalWidget* source,
   }
 }
 
-int TerminalTab::targetIndex(int value, int current, int count) {
-  if (count == 0) {
-    return -1;
-  }
-  switch (value) {
-    case GHOSTTY_GOTO_TAB_PREVIOUS:
-      return (current - 1 + count) % count;
-    case GHOSTTY_GOTO_TAB_NEXT:
-      return (current + 1) % count;
-    case GHOSTTY_GOTO_TAB_LAST:
-      return count - 1;
-    default:
-      return value <= 0 ? -1 : (std::min)(value, count) - 1;
-  }
-}
-
-int TerminalTab::movedIndex(int index, int amount, int count) {
-  const int moved = (index + amount) % count;
-  return moved < 0 ? moved + count : moved;
-}
-
 TerminalTab* TerminalTab::tabOf(const QWidget* widget) {
   for (QWidget* parent = widget != nullptr ? widget->parentWidget() : nullptr;
        parent != nullptr; parent = parent->parentWidget()) {
@@ -709,31 +688,6 @@ void TerminalTab::endZoom() {
   for (QSplitter* splitter : findChildren<QSplitter*>()) {
     splitter->refresh();
   }
-}
-
-bool TerminalTab::hasRunningProcess() const {
-  const QList<TerminalWidget*> all = terminals();
-  return std::any_of(
-      all.cbegin(), all.cend(), [](const TerminalWidget* terminal) {
-        return terminal->surface() != nullptr &&
-               ghostty_surface_needs_confirm_quit(terminal->surface());
-      });
-}
-
-QStringList TerminalTab::runningPrograms() const {
-  QStringList programs;
-  for (const TerminalWidget* terminal : terminals()) {
-    programs += terminal->runningPrograms();
-  }
-  return programs;
-}
-
-bool TerminalTab::canClose() {
-  return !hasRunningProcess() ||
-         m_app->confirmClose(
-             this, tr("Close tab?"),
-             tr("One or more processes are still running in this tab."),
-             runningPrograms());
 }
 
 void TerminalTab::connectTerminal(TerminalWidget* terminal) {

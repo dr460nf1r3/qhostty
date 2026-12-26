@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Notifications.h"
+#include "TabSet.h"
 #include "TerminalStart.h"
 
 #include <QAction>
@@ -21,7 +22,7 @@ class TerminalWidget;
 
 // Terminal tabs in the window of another application, for the KPart. Always
 // has a tab, until the last terminal closes.
-class EmbeddedTabs final : public QTabWidget {
+class EmbeddedTabs final : public QTabWidget, private TabHost {
   Q_OBJECT
 
  public:
@@ -80,19 +81,25 @@ class EmbeddedTabs final : public QTabWidget {
   void lastTabClosed();
 
  private:
+  [[nodiscard]] QList<TerminalTab*> tabs() const override;
+  [[nodiscard]] int currentTabIndex() const override;
+  void setCurrentTab(int index) override;
+  void moveTab(int from, int to) override;
+  void setTabTitle(int index, const QString& title) override;
+  void openNewTab(const qhostty::TerminalStart& start) override;
+  void moveToNewTab(TerminalWidget* terminal) override;
+  void discardTab(TerminalTab* tab) override;
+  void closeEmpty() override;
+  void presentCurrentTab() override;
+
   void addTerminalTab(TerminalTab* tab, const QWidget* host);
-  void openTab(const qhostty::TerminalStart& start);
-  // Asks first if a process still runs.
-  void closeTerminalTab(TerminalTab* tab);
-  void removeTerminalTab(TerminalTab* tab);
-  void closeIfEmpty();
-  void setTitle(TerminalTab* tab, const QString& title);
   [[nodiscard]] bool hasFocusInside() const;
   void updateCurrentTab();
   void applyMonitors();
   [[nodiscard]] TerminalWidget* currentTerminal() const;
 
   std::shared_ptr<GhosttyApp> m_app;
+  TabSet m_tabSet;
   PanelBackground* m_background;
   QList<QPointer<QAction>> m_hostActions;
   bool m_activityMonitored = false;

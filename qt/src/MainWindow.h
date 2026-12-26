@@ -1,5 +1,6 @@
 #pragma once
 
+#include "TabSet.h"
 #include "TerminalStart.h"
 
 #include <QByteArrayView>
@@ -33,7 +34,7 @@ class TerminalTab;
 class TerminalWidget;
 class Toast;
 
-class MainWindow final : public QMainWindow {
+class MainWindow final : public QMainWindow, private TabHost {
   Q_OBJECT
 
  public:
@@ -65,10 +66,9 @@ class MainWindow final : public QMainWindow {
       TerminalWidget* source,
       const ghostty_action_s& action);
   [[nodiscard]] TerminalTab* currentTab() const;
-  [[nodiscard]] QList<TerminalTab*> tabs() const;
-  [[nodiscard]] bool hasRunningProcess() const;
-  // The names of the running programs, as far as they are known.
-  [[nodiscard]] QStringList runningPrograms() const;
+  [[nodiscard]] QList<TerminalTab*> tabs() const override;
+  // In all tabs.
+  [[nodiscard]] QList<TerminalWidget*> terminals() const;
   // Asks once if a process still runs. The window can be deleted during the
   // question; the result is then false.
   [[nodiscard]] bool canClose();
@@ -116,16 +116,22 @@ class MainWindow final : public QMainWindow {
     QString title;
   };
 
-  // Asks first if a process still runs.
-  void closeTab(int index);
-  void closeTabs(ghostty_action_close_tab_mode_e mode, TerminalTab* source);
+  [[nodiscard]] int currentTabIndex() const override;
+  void setCurrentTab(int index) override;
+  void moveTab(int from, int to) override;
+  void setTabTitle(int index, const QString& title) override;
+  void openNewTab(const qhostty::TerminalStart& start) override;
+  void moveToNewTab(TerminalWidget* terminal) override;
+  void discardTab(TerminalTab* tab) override;
+  void closeEmpty() override;
+  void presentCurrentTab() override;
+
   void detachTab(int index, std::optional<QPoint> position = std::nullopt);
   // The new window has the size of this one.
   MainWindow* openInNewWindow(TerminalTab* tab, const QString& title);
   TakenTab takeTab(int index);
   // Keeps the tabs for undo. False if they stay in the window.
   bool keepTabs();
-  void closeIfEmpty();
   void startTabDrag(int index);
   void showTabMenu(const QPoint& position);
   // The tab bar and the New Tab button.
@@ -133,7 +139,6 @@ class MainWindow final : public QMainWindow {
   void connectTab(TerminalTab* tab);
   void addTabColorMenu(QMenu* menu, TerminalTab* tab);
   void updateTabColor(TerminalTab* tab);
-  void updateTabTitle(TerminalTab* tab, const QString& title);
   void updateWindowTitle();
   void applyBackgroundBlur();
   // For gtk-titlebar-hide-when-maximized.
@@ -142,7 +147,6 @@ class MainWindow final : public QMainWindow {
   bool resizeTerminal(TerminalTab* tab,
                       TerminalWidget* terminal,
                       const ghostty_action_resize_window_s& size);
-  void openInheritedTab(TerminalWidget* source);
   void changeWindowFlag(Qt::WindowType flag, bool enabled);
   void promptTitle(ghostty_action_prompt_title_e kind,
                    TerminalTab* tab,
@@ -152,11 +156,12 @@ class MainWindow final : public QMainWindow {
   [[nodiscard]] bool ownsFocus() const;
   // For quick-terminal-autohide.
   void hideOnFocusLoss();
-  bool selectTab(int value);
+  bool selectRecentTab(ghostty_action_goto_tab_e direction);
   void toggleTabOverview();
   void toggleCommandPalette(TerminalWidget* source);
 
   GhosttyApp* m_app;
+  TabSet m_tabSet;
   // The options of this window only, or null.
   qhostty::OwnConfigPointer m_ownConfig;
   TabBar* m_tabBar;

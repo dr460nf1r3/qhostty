@@ -2,6 +2,7 @@
 
 #include "CellGrid.h"
 #include "ClipboardBridge.h"
+#include "CloseQuestion.h"
 #include "CommandNotification.h"
 #include "ConfigReader.h"
 #include "DragMime.h"
@@ -205,27 +206,20 @@ void TerminalWidget::connectSearchBar() {
           &TerminalWidget::runKeybind);
 }
 
-QStringList TerminalWidget::runningPrograms() const {
-  if (m_surface == nullptr || !ghostty_surface_needs_confirm_quit(m_surface)) {
-    return {};
-  }
+bool TerminalWidget::hasRunningProcess() const {
+  return m_surface != nullptr && ghostty_surface_needs_confirm_quit(m_surface);
+}
+
+QString TerminalWidget::foregroundName() const {
   const std::optional<int> pid = qhostty::commandPid(m_surface);
-  const QString name = pid ? qhostty::processName(*pid) : QString();
-  return name.isEmpty() ? QStringList() : QStringList(name);
+  return pid ? qhostty::processName(*pid) : QString();
 }
 
 void TerminalWidget::requestClose(bool processAlive) {
-  if (processAlive && m_surface != nullptr &&
-      ghostty_surface_needs_confirm_quit(m_surface)) {
-    const bool confirmed = m_app->confirmClose(
-        this, tr("Close terminal?"),
-        tr("A process is still running in this terminal."), runningPrograms());
-    if (!confirmed) {
-      return;
-    }
+  if (!processAlive ||
+      m_app->confirmClose(this, qhostty::CloseScope::Terminal, {this})) {
+    emit closeRequested(this);
   }
-
-  emit closeRequested(this);
 }
 
 std::optional<bool> TerminalWidget::handleAction(
