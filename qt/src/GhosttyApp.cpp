@@ -872,6 +872,18 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
             widget != nullptr ? widget->workingDirectory() : QString());
         return true;
       // The windows belong to the host application.
+      case GHOSTTY_ACTION_CLOSE_WINDOW:
+      case GHOSTTY_ACTION_FLOAT_WINDOW:
+      case GHOSTTY_ACTION_MOVE_TAB_TO_NEW_WINDOW:
+      case GHOSTTY_ACTION_PROMPT_TITLE:
+      case GHOSTTY_ACTION_RESET_WINDOW_SIZE:
+      case GHOSTTY_ACTION_RESIZE_WINDOW:
+      case GHOSTTY_ACTION_SET_WINDOW_TITLE:
+      case GHOSTTY_ACTION_TOGGLE_COMMAND_PALETTE:
+      case GHOSTTY_ACTION_TOGGLE_FULLSCREEN:
+      case GHOSTTY_ACTION_TOGGLE_MAXIMIZE:
+      case GHOSTTY_ACTION_TOGGLE_TAB_OVERVIEW:
+      case GHOSTTY_ACTION_TOGGLE_WINDOW_DECORATIONS:
       case GHOSTTY_ACTION_QUIT:
       case GHOSTTY_ACTION_QUIT_TIMER:
       case GHOSTTY_ACTION_CLOSE_ALL_WINDOWS:
@@ -980,11 +992,28 @@ void GhosttyApp::sendNotification(Notifications::Event event,
 }
 
 bool GhosttyApp::confirmClose(QWidget* parent,
-                              const QString& title,
-                              const QString& text,
-                              const QStringList& programs) {
+                              qhostty::CloseScope scope,
+                              const QList<TerminalWidget*>& terminals) {
+  bool running = false;
+  QStringList programs;
+  for (const TerminalWidget* terminal : terminals) {
+    if (!terminal->hasRunningProcess()) {
+      continue;
+    }
+    running = true;
+    if (const QString program = terminal->foregroundName();
+        !program.isEmpty()) {
+      programs.append(program);
+    }
+  }
+  return !running || askToClose(parent, scope, programs);
+}
+
+bool GhosttyApp::askToClose(QWidget* parent,
+                            qhostty::CloseScope scope,
+                            const QStringList& programs) {
   const qhostty::CloseAnswer answer =
-      qhostty::confirmClose(parent, title, text, programs);
+      qhostty::askToClose(parent, scope, programs);
   if (answer == qhostty::CloseAnswer::CloseAndStopAsking) {
     qhostty::ConfigStore store(qhostty::ConfigStore::defaultPath());
     if (store.load() && store.save({{QStringLiteral("confirm-close-surface"),
@@ -1013,16 +1042,12 @@ void GhosttyApp::checkForUpdates(QWidget* parent) {
 }
 
 bool GhosttyApp::closeAllWindows() {
-  const bool running = std::any_of(
-      m_windows.cbegin(), m_windows.cend(),
-      [](const MainWindow* window) { return window->hasRunningProcess(); });
-  QStringList programs;
+  QList<TerminalWidget*> terminals;
   for (const MainWindow* window : std::as_const(m_windows)) {
-    programs += window->runningPrograms();
+    terminals += window->terminals();
   }
-  if (running &&
-      !confirmClose(QApplication::activeWindow(), tr("Close all windows?"),
-                    tr("One or more processes are still running."), programs)) {
+  if (!confirmClose(QApplication::activeWindow(),
+                    qhostty::CloseScope::AllWindows, terminals)) {
     return false;
   }
   const QList<QPointer<MainWindow>> windows = {m_windows.cbegin(),

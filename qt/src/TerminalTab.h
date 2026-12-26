@@ -100,16 +100,6 @@ class TerminalTab final : public QWidget {
   // Handles the split actions.
   std::optional<bool> handleAction(TerminalWidget* source,
                                    const ghostty_action_s& action);
-  // The tab that a goto_tab action selects, or -1.
-  [[nodiscard]] static int targetIndex(int value, int current, int count);
-  // The new index for a move_tab action, which wraps around.
-  [[nodiscard]] static int movedIndex(int index, int amount, int count);
-  // Asks if a process still runs. The tab can be deleted during the question;
-  // the result is then false.
-  [[nodiscard]] bool canClose();
-  [[nodiscard]] bool hasRunningProcess() const;
-  // The names of the running programs, as far as they are known.
-  [[nodiscard]] QStringList runningPrograms() const;
   void applyConfig(ghostty_config_t config);
 
  signals:

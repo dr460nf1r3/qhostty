@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include "BackgroundBlur.h"
+#include "CloseQuestion.h"
 #include "ClosedItems.h"
 #include "CommandPalette.h"
 #include "ConfigReader.h"
@@ -65,6 +66,7 @@ MainWindow::MainWindow(GhosttyApp* app,
                        Role role)
     : QMainWindow(parent),
       m_app(app),
+      m_tabSet(app, this, this),
       m_ownConfig(start.ownConfig),
       m_tabBar(new TabBar(this)),
       m_stack(new QStackedWidget(this)),
@@ -100,7 +102,8 @@ MainWindow::MainWindow(GhosttyApp* app,
     }
     focusCurrentTerminal();
   });
-  connect(m_tabBar, &QTabBar::tabCloseRequested, this, &MainWindow::closeTab);
+  connect(m_tabBar, &QTabBar::tabCloseRequested, this,
+          [this](int index) { m_tabSet.close(tabs().value(index)); });
   connect(m_tabBar, &QTabBar::tabMoved, this, [this](int from, int to) {
     if (QWidget* page = m_stack->widget(from)) {
       m_stack->removeWidget(page);
@@ -111,7 +114,7 @@ MainWindow::MainWindow(GhosttyApp* app,
   connect(m_tabBar, &TabBar::tabDraggedOut, this, &MainWindow::startTabDrag);
   connect(m_tabBar, &TabBar::newTabRequested, this, [this] {
     const TerminalTab* tab = currentTab();
-    openInheritedTab(tab == nullptr ? nullptr : tab->activeTerminal());
+    m_tabSet.openInheritedTab(tab == nullptr ? nullptr : tab->activeTerminal());
   });
   connect(m_tabBar, &QTabBar::customContextMenuRequested, this,
           &MainWindow::showTabMenu);
@@ -274,51 +277,19 @@ void MainWindow::setInputShared(bool shared) {
 
 std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
                                              const ghostty_action_s& action) {
-  TerminalTab* tab =
-      source != nullptr ? TerminalTab::tabOf(source) : currentTab();
-  const int targetIndex =
-      tab != nullptr ? m_stack->indexOf(tab) : m_tabBar->currentIndex();
-  if (tab != nullptr) {
-    if (const std::optional<bool> result = tab->handleAction(source, action)) {
-      return result;
-    }
+  if (action.tag == GHOSTTY_ACTION_GOTO_TAB &&
+      (action.action.goto_tab == GHOSTTY_GOTO_TAB_NEXT ||
+       action.action.goto_tab == GHOSTTY_GOTO_TAB_PREVIOUS) &&
+      source != nullptr && source->handlesCtrlTab() &&
+      GhosttyApp::lastUsedTabOrder()) {
+    return selectRecentTab(action.action.goto_tab);
   }
+  if (const std::optional<bool> result =
+          m_tabSet.handleAction(source, action)) {
+    return result;
+  }
+  TerminalTab* tab = m_tabSet.tabFor(source);
   switch (action.tag) {
-    case GHOSTTY_ACTION_NEW_TAB:
-      openInheritedTab(source);
-      return true;
-    case GHOSTTY_ACTION_CLOSE_TAB:
-      closeTabs(action.action.close_tab_mode, tab);
-      return true;
-    case GHOSTTY_ACTION_MOVE_TAB: {
-      const int count = m_tabBar->count();
-      if (targetIndex < 0 || count < 2) {
-        return false;
-      }
-      m_tabBar->moveTab(
-          targetIndex,
-          TerminalTab::movedIndex(
-              targetIndex, static_cast<int>(action.action.move_tab.amount),
-              count));
-      return true;
-    }
-    case GHOSTTY_ACTION_GOTO_TAB:
-      if (const auto target = action.action.goto_tab;
-          (target == GHOSTTY_GOTO_TAB_NEXT ||
-           target == GHOSTTY_GOTO_TAB_PREVIOUS) &&
-          source != nullptr && source->handlesCtrlTab() &&
-          GhosttyApp::lastUsedTabOrder()) {
-        QWidget* page =
-            m_recentTabs->next(target == GHOSTTY_GOTO_TAB_NEXT
-                                   ? RecentTabSwitcher::Direction::Forward
-                                   : RecentTabSwitcher::Direction::Backward);
-        if (page == nullptr) {
-          return false;
-        }
-        m_tabBar->setCurrentIndex(m_stack->indexOf(page));
-        return true;
-      }
-      return selectTab(static_cast<int>(action.action.goto_tab));
     case GHOSTTY_ACTION_TOGGLE_MAXIMIZE:
       setWindowState(windowState() ^ Qt::WindowMaximized);
       return true;
@@ -344,15 +315,6 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
     case GHOSTTY_ACTION_TOGGLE_TAB_OVERVIEW:
       toggleTabOverview();
       return true;
-    case GHOSTTY_ACTION_PRESENT_TERMINAL:
-      if (tab == nullptr || !tab->present(source)) {
-        return false;
-      }
-      m_tabBar->setCurrentIndex(targetIndex);
-      show();
-      raise();
-      activateWindow();
-      return true;
     case GHOSTTY_ACTION_RESET_WINDOW_SIZE:
       resize(m_initialSize.value_or(defaultSize));
       return true;
@@ -366,10 +328,10 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
       setTitleOverride(QString::fromUtf8(action.action.set_title.title));
       return true;
     case GHOSTTY_ACTION_MOVE_TAB_TO_NEW_WINDOW:
-      if (targetIndex < 0 || isQuickTerminal()) {
+      if (!tabs().contains(tab) || isQuickTerminal()) {
         return false;
       }
-      detachTab(targetIndex);
+      detachTab(m_stack->indexOf(tab));
       return true;
     case GHOSTTY_ACTION_RESIZE_WINDOW:
       return resizeTerminal(tab, source, action.action.resize_window);
@@ -395,13 +357,41 @@ QList<TerminalTab*> MainWindow::tabs() const {
   return result;
 }
 
-void MainWindow::openInheritedTab(TerminalWidget* source) {
-  if (source == nullptr) {
-    addTab();
-    return;
+QList<TerminalWidget*> MainWindow::terminals() const {
+  QList<TerminalWidget*> result;
+  for (const TerminalTab* tab : tabs()) {
+    result += tab->terminals();
   }
-  addTab(
-      qhostty::TerminalStart::inheriting(source, GHOSTTY_SURFACE_CONTEXT_TAB));
+  return result;
+}
+
+int MainWindow::currentTabIndex() const {
+  return m_tabBar->currentIndex();
+}
+
+void MainWindow::setCurrentTab(int index) {
+  m_tabBar->setCurrentIndex(index);
+}
+
+void MainWindow::moveTab(int from, int to) {
+  m_tabBar->moveTab(from, to);
+}
+
+void MainWindow::openNewTab(const qhostty::TerminalStart& start) {
+  addTab(start);
+}
+
+void MainWindow::moveToNewTab(TerminalWidget* terminal) {
+  if (TerminalTab* moved =
+          TerminalTab::moveToNewTab(m_app, terminal, m_stack)) {
+    adoptTab(moved, moved->title());
+  }
+}
+
+void MainWindow::presentCurrentTab() {
+  show();
+  raise();
+  activateWindow();
 }
 
 void MainWindow::changeWindowFlag(Qt::WindowType flag, bool enabled) {
@@ -461,27 +451,8 @@ void MainWindow::focusCurrentTerminal() {
   }
 }
 
-bool MainWindow::hasRunningProcess() const {
-  const QList<TerminalTab*> all = tabs();
-  return std::any_of(all.cbegin(), all.cend(), [](const TerminalTab* tab) {
-    return tab->hasRunningProcess();
-  });
-}
-
-QStringList MainWindow::runningPrograms() const {
-  QStringList programs;
-  for (const TerminalTab* tab : tabs()) {
-    programs += tab->runningPrograms();
-  }
-  return programs;
-}
-
 bool MainWindow::canClose() {
-  return !hasRunningProcess() ||
-         m_app->confirmClose(
-             this, tr("Close window?"),
-             tr("One or more processes are still running in this window."),
-             runningPrograms());
+  return m_app->confirmClose(this, qhostty::CloseScope::Window, terminals());
 }
 
 void MainWindow::closeConfirmed() {
@@ -557,59 +528,12 @@ void MainWindow::closeEvent(QCloseEvent* event) {
   event->accept();
 }
 
-void MainWindow::closeTab(int index) {
-  auto* tab = qobject_cast<TerminalTab*>(m_stack->widget(index));
-  const QPointer<MainWindow> self = this;
-  if (tab != nullptr && tab->canClose() && self != nullptr) {
-    removeTab(tab);
-  }
-}
-
-void MainWindow::closeTabs(ghostty_action_close_tab_mode_e mode,
-                           TerminalTab* source) {
-  const int sourceIndex = m_stack->indexOf(source);
-  // Tabs can close during the question.
-  QList<QPointer<TerminalTab>> closing;
-  for (TerminalTab* tab : tabs()) {
-    const bool other = tab != source;
-    if (mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER ? other
-        : mode == GHOSTTY_ACTION_CLOSE_TAB_MODE_RIGHT
-            ? m_stack->indexOf(tab) > sourceIndex
-            : !other) {
-      closing.prepend(tab);
-    }
-  }
-  if (closing.size() == 1) {
-    // Has the question for one tab.
-    closeTab(m_stack->indexOf(closing.constFirst()));
-    return;
-  }
-  const bool running = std::any_of(
-      closing.cbegin(), closing.cend(),
-      [](const TerminalTab* tab) { return tab->hasRunningProcess(); });
-  QStringList programs;
-  for (const QPointer<TerminalTab>& tab : std::as_const(closing)) {
-    programs += tab->runningPrograms();
-  }
-  if (running &&
-      !m_app->confirmClose(
-          this, tr("Close tabs?"),
-          tr("One or more processes are still running in these tabs."),
-          programs)) {
-    return;
-  }
-  for (const QPointer<TerminalTab>& tab : std::as_const(closing)) {
-    if (tab != nullptr) {
-      removeTab(tab);
-    }
-  }
-}
-
 void MainWindow::removeTab(TerminalTab* tab) {
+  m_tabSet.remove(tab);
+}
+
+void MainWindow::discardTab(TerminalTab* tab) {
   const int index = m_stack->indexOf(tab);
-  if (index < 0) {
-    return;
-  }
   // The window closes with its last tab.
   if (m_stack->count() > 1 || !keepTabs()) {
     const TakenTab taken = takeTab(index);
@@ -620,7 +544,6 @@ void MainWindow::removeTab(TerminalTab* tab) {
       taken.tab->deleteLater();
     }
   }
-  closeIfEmpty();
 }
 
 bool MainWindow::keepTabs() {
@@ -652,15 +575,14 @@ MainWindow::TakenTab MainWindow::takeTab(int index) {
   m_stack->removeWidget(tab);
   m_tabBar->removeTab(index);
   disconnect(tab, nullptr, this, nullptr);
+  m_tabSet.detach(tab);
   tab->setParent(nullptr);
   return taken;
 }
 
-void MainWindow::closeIfEmpty() {
-  if (m_tabBar->count() == 0) {
-    m_closeState = CloseState::Empty;
-    close();
-  }
+void MainWindow::closeEmpty() {
+  m_closeState = CloseState::Empty;
+  close();
 }
 
 void MainWindow::detachTab(int index, std::optional<QPoint> position) {
@@ -673,7 +595,7 @@ void MainWindow::detachTab(int index, std::optional<QPoint> position) {
   if (position.has_value()) {
     detached->move(*position);
   }
-  closeIfEmpty();
+  m_tabSet.closeIfEmpty();
 }
 
 MainWindow* MainWindow::openInNewWindow(TerminalTab* tab,
@@ -751,9 +673,9 @@ void MainWindow::showTabMenu(const QPoint& position) {
       [this, tab] { detachTab(m_stack->indexOf(tab)); });
   menu->addSeparator();
   add(QStringLiteral("tab-close"), tr("Close Tab"),
-      [this, tab] { closeTab(m_stack->indexOf(tab)); });
+      [this, tab] { m_tabSet.close(tab); });
   add(QStringLiteral("tab-close-other"), tr("Close Other Tabs"), [this, tab] {
-    closeTabs(GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER, tab);
+    m_tabSet.close(GHOSTTY_ACTION_CLOSE_TAB_MODE_OTHER, tab);
   })->setEnabled(m_tabBar->count() > 1);
   menu->popup(m_tabBar->mapToGlobal(position));
 }
@@ -785,7 +707,7 @@ void MainWindow::startTabDrag(int index) {
   }
   // The drop target took the tab. Close this window here, not during the
   // drop, because the drag still uses it.
-  closeIfEmpty();
+  m_tabSet.closeIfEmpty();
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
@@ -830,31 +752,22 @@ void MainWindow::dropEvent(QDropEvent* event) {
 
 void MainWindow::connectTab(TerminalTab* tab) {
   disconnect(tab, nullptr, this, nullptr);
+  m_tabSet.attach(tab);
   if (m_inputShared) {
     tab->setInputScope(TerminalTab::InputScope::Window);
   } else if (tab->inputScope() == TerminalTab::InputScope::Window) {
     // The tab comes from another window.
     tab->setInputScope(TerminalTab::InputScope::Terminal);
   }
-  connect(tab, &TerminalTab::titleChanged, this,
-          [this, tab](const QString& title) { updateTabTitle(tab, title); });
   connect(tab, &TerminalTab::colorRoleChanged, this,
           [this, tab] { updateTabColor(tab); });
   connect(tab, &TerminalTab::outputAlertChanged, this,
           [this, tab] { updateTabColor(tab); });
-  connect(tab, &TerminalTab::closeRequested, this, &MainWindow::removeTab);
   connect(tab, &TerminalTab::configChanged, this,
           [this, tab](ghostty_config_t config) {
             // A tab can have options that are not for the window.
             if (tab->activeTerminal()->ownConfig() == m_ownConfig) {
               applyConfig(config);
-            }
-          });
-  connect(tab, &TerminalTab::newTabRequested, this,
-          [this](TerminalWidget* terminal) {
-            if (TerminalTab* moved =
-                    TerminalTab::moveToNewTab(m_app, terminal, m_stack)) {
-              adoptTab(moved, moved->title());
             }
           });
   connect(tab, &TerminalTab::newWindowRequested, this,
@@ -864,8 +777,6 @@ void MainWindow::connectTab(TerminalTab* tab) {
               openInNewWindow(moved, moved->title());
             }
           });
-  // The last split moved to another tab.
-  connect(tab, &TerminalTab::emptied, this, &MainWindow::removeTab);
 }
 
 void MainWindow::addTabColorMenu(QMenu* menu, TerminalTab* tab) {
@@ -893,9 +804,8 @@ void MainWindow::updateTabColor(TerminalTab* tab) {
   }
 }
 
-void MainWindow::updateTabTitle(TerminalTab* tab, const QString& title) {
-  const int index = m_stack->indexOf(tab);
-  if (index < 0 || title.isEmpty()) {
+void MainWindow::setTabTitle(int index, const QString& title) {
+  if (title.isEmpty()) {
     return;
   }
   m_tabBar->setTabText(index, title);
@@ -1035,12 +945,14 @@ void MainWindow::toggleCommandPalette(TerminalWidget* source) {
   m_commandPalette->show();
 }
 
-bool MainWindow::selectTab(int value) {
-  const int index = TerminalTab::targetIndex(value, m_tabBar->currentIndex(),
-                                             m_tabBar->count());
-  if (index < 0 || index == m_tabBar->currentIndex()) {
+bool MainWindow::selectRecentTab(ghostty_action_goto_tab_e direction) {
+  QWidget* page =
+      m_recentTabs->next(direction == GHOSTTY_GOTO_TAB_NEXT
+                             ? RecentTabSwitcher::Direction::Forward
+                             : RecentTabSwitcher::Direction::Backward);
+  if (page == nullptr) {
     return false;
   }
-  m_tabBar->setCurrentIndex(index);
+  m_tabBar->setCurrentIndex(m_stack->indexOf(page));
   return true;
 }

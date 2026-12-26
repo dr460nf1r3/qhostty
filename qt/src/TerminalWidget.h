@@ -85,9 +85,12 @@ class TerminalWidget final : public QOpenGLWidget {
   [[nodiscard]] static QSurfaceFormat surfaceFormat();
 
   [[nodiscard]] ClipboardBridge* clipboard() const { return m_clipboard; }
-  // The name of the program that would end when the terminal closes. Empty if
-  // there is none, or if it is not known.
-  [[nodiscard]] QStringList runningPrograms() const;
+  // True if a process would end when the terminal closes, and the user wants a
+  // question first.
+  [[nodiscard]] bool hasRunningProcess() const;
+  // The name of the program that runs in the shell. Empty if there is none, or
+  // if it is not known.
+  [[nodiscard]] QString foregroundName() const;
   void requestClose(bool processAlive);
   [[nodiscard]] std::optional<bool> handleAction(
       const ghostty_action_s& action);
