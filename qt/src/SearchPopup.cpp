@@ -1,5 +1,6 @@
 #include "SearchPopup.h"
 
+#include "ListKeys.h"
 #include "TerminalWidget.h"
 
 #include <QApplication>
@@ -123,18 +124,13 @@ void SearchPopup::executeItem(const QTreeWidgetItem* item) {
 
 bool SearchPopup::eventFilter(QObject* watched, QEvent* event) {
   if (watched == m_search && event->type() == QEvent::KeyPress) {
-    switch (static_cast<QKeyEvent*>(event)->key()) {
-      case Qt::Key_Up:
-      case Qt::Key_Down:
-      case Qt::Key_PageUp:
-      case Qt::Key_PageDown:
-        QCoreApplication::sendEvent(m_list, event);
-        return true;
-      case Qt::Key_Escape:
-        close();
-        return true;
-      default:
-        break;
+    auto* keyEvent = static_cast<QKeyEvent*>(event);
+    if (keyEvent->key() == Qt::Key_Escape) {
+      close();
+      return true;
+    }
+    if (qhostty::forwardListKey(keyEvent, m_list)) {
+      return true;
     }
   }
   if (watched == parent() && event->type() == QEvent::Resize) {
