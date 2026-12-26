@@ -229,6 +229,8 @@ qt_add_library(qhostty_frontend STATIC
   src/TerminalOverlays.h
   src/TerminalProcess.cpp
   src/TerminalProcess.h
+  src/TerminalStart.cpp
+  src/TerminalStart.h
   src/TerminalTab.cpp
   src/TerminalTab.h
   src/TerminalText.cpp
@@ -573,6 +575,12 @@ if(BUILD_TESTING)
   qhostty_add_test(desktop
     SOURCES
       tests/tst_Desktop.cpp
+    LIBRARIES
+      qhostty_test_support
+  )
+  qhostty_add_test(terminal_start
+    SOURCES
+      tests/tst_TerminalStart.cpp
     LIBRARIES
       qhostty_test_support
   )

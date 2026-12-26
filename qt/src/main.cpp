@@ -123,14 +123,14 @@ QString takePreset(int& argc, char** argv) {
 
 // The folder in which a launcher starts Qhostty, for example "Open Terminal"
 // in Dolphin. Ghostty itself then uses the home folder.
-QByteArray launchFolder(ghostty_config_t config) {
+QString launchFolder(ghostty_config_t config) {
   const bool configured = ghostty_config_has_working_directory(config);
   const QString folder = QDir::currentPath();
   const bool useFolder = !configured && isatty(STDIN_FILENO) == 0 &&
                          QCoreApplication::arguments().size() == 1 &&
                          folder != QDir::homePath() &&
                          folder != QDir::rootPath();
-  return useFolder ? folder.toUtf8() : QByteArray();
+  return useFolder ? folder : QString();
 }
 
 constexpr auto newSplitUsage =
@@ -370,11 +370,9 @@ int main(int argc, char** argv) {
     ghostty.toggleQuickTerminal();
   } else if (!preset.isNull()) {
     ghostty.activate(arguments, QDir::currentPath());
-  } else if (const QByteArray folder = launchFolder(ghostty.config());
+  } else if (const QString folder = launchFolder(ghostty.config());
              initialWindow && !folder.isEmpty()) {
-    ghostty_surface_config_s config = ghostty_surface_config_new();
-    config.working_directory = folder.constData();
-    ghostty.createWindow(&config);
+    ghostty.createWindow({.directory = folder});
   } else if (initialWindow && application.arguments().size() == 1) {
     ghostty.openFirstWindow();
   } else if (initialWindow) {

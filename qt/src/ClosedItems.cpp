@@ -237,7 +237,7 @@ void ClosedItems::reopen(const ClosedSplit& split) {
     // The rest of the tab is gone.
     MainWindow* window = m_app->windowForNewTab();
     if (window == nullptr) {
-      window = new MainWindow(m_app, nullptr, nullptr, false);
+      window = new MainWindow(m_app, nullptr, {}, false);
     }
     TerminalTab* tab = TerminalTab::fromTerminal(m_app, split.terminal, window);
     window->adoptTab(tab, tab->title());
@@ -250,7 +250,7 @@ void ClosedItems::reopen(const ClosedSplit& split) {
 void ClosedItems::reopen(const ClosedTab& tab) {
   MainWindow* window = tab.window;
   if (window == nullptr) {
-    window = new MainWindow(m_app, nullptr, nullptr, false);
+    window = new MainWindow(m_app, nullptr, {}, false);
   }
   window->adoptTab(tab.tab, tab.title, tab.index);
   window->show();
@@ -259,7 +259,7 @@ void ClosedItems::reopen(const ClosedTab& tab) {
 }
 
 void ClosedItems::reopen(const ClosedWindow& closed) {
-  auto* window = new MainWindow(m_app, nullptr, nullptr, false);
+  auto* window = new MainWindow(m_app, nullptr, {}, false);
   window->restoreGeometry(closed.geometry);
   TerminalTab* current = nullptr;
   for (const ClosedTab& tab : closed.tabs) {

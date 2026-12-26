@@ -1,6 +1,6 @@
 #pragma once
 
-#include "OwnConfig.h"
+#include "TerminalStart.h"
 
 #include <QByteArrayView>
 #include <QJsonObject>
@@ -44,15 +44,13 @@ class MainWindow final : public QMainWindow {
 
   explicit MainWindow(GhosttyApp* app,
                       QWidget* parent = nullptr,
-                      const ghostty_surface_config_s* baseConfig = nullptr,
+                      const qhostty::TerminalStart& start = {},
                       bool createInitialTab = true,
-                      Role role = Role::Normal,
-                      qhostty::OwnConfigPointer ownConfig = nullptr);
+                      Role role = Role::Normal);
   ~MainWindow() override;
 
   // Without options of its own, the tab has those of the window.
-  int addTab(const ghostty_surface_config_s* baseConfig = nullptr,
-             const qhostty::OwnConfigPointer& ownConfig = nullptr);
+  int addTab(qhostty::TerminalStart start = {});
   // Without an index, window-new-tab-position decides.
   int adoptTab(TerminalTab* tab,
                const QString& title,

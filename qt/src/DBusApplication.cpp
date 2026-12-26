@@ -63,12 +63,9 @@ void DBusApplication::Open(const QStringList& uris,
     }
     // Open a window in the directory, or in the directory of the file.
     const QFileInfo info(url.toLocalFile());
-    const QByteArray directory =
-        (info.isDir() ? info.absoluteFilePath() : info.absolutePath()).toUtf8();
-    ghostty_surface_config_s config = ghostty_surface_config_new();
-    config.context = GHOSTTY_SURFACE_CONTEXT_WINDOW;
-    config.working_directory = directory.constData();
-    MainWindow* window = m_app->createWindow(&config);
+    MainWindow* window =
+        m_app->createWindow({.directory = info.isDir() ? info.absoluteFilePath()
+                                                       : info.absolutePath()});
     window->raise();
     window->activateWindow();
   }

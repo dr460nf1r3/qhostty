@@ -5,9 +5,11 @@
 #include "ConfigReader.h"
 #include "GhosttyApp.h"
 #include "MainWindow.h"
+#include "Presets.h"
 #include "ShortcutTranslation.h"
 #include "SplitHandle.h"
 #include "SplitPane.h"
+#include "TabBar.h"
 #include "TabColors.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
@@ -191,6 +193,15 @@ void WindowActionsTest::appliesOptionsToOneWindow() {
                         QStringLiteral("--background=#303030")},
                        directory.path());
   QCOMPARE(backgroundOf(tabbed), "#303030");
+  // A split and an inherited tab keep them. A preset does not.
+  tab = tabbed->currentTab();
+  tab->newSplit(tab->activeTerminal(), GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  QCOMPARE(backgroundOf(tabbed), "#303030");
+  emit tabbed->findChild<TabBar*>()->newTabRequested();
+  QVERIFY(tabbed->currentTab() != tab);
+  QCOMPARE(backgroundOf(tabbed), "#303030");
+  qhostty::openPreset(tabbed, {});
+  QVERIFY(backgroundOf(tabbed) != "#303030");
   tabbed->addTab();
   QVERIFY(backgroundOf(tabbed) != "#303030");
 }
@@ -226,7 +237,7 @@ void WindowActionsTest::restoresOptionsOfWindow() {
   QVERIFY(ghostty.initialize());
   const MainWindow* own = ghostty.activate(
       newWindow({QStringLiteral("--background=#202020")}), QDir::currentPath());
-  auto* restored = new MainWindow(&ghostty, nullptr, nullptr, false);
+  auto* restored = new MainWindow(&ghostty, nullptr, {}, false);
   restored->restoreState(own->saveState());
   QCOMPARE(backgroundOf(restored), "#202020");
   QCOMPARE(qhostty::configColor(restored->config(), "background"),
@@ -419,7 +430,7 @@ void WindowActionsTest::routesWindowActions() {
   action.action.resize_window = {400, 300};
   QVERIFY(!window.handleAction(source, action).value_or(true));
   {
-    MainWindow quickTerminal(&ghostty, nullptr, nullptr, true,
+    MainWindow quickTerminal(&ghostty, nullptr, {}, true,
                              MainWindow::Role::QuickTerminal);
     QVERIFY(
         !quickTerminal
@@ -690,16 +701,13 @@ void WindowActionsTest::showsSplitHeaders() {
 
 void WindowActionsTest::restoresWindows() {
   QTemporaryDir directory;
-  const QByteArray path = directory.path().toUtf8();
   GhosttyApp ghostty;
   QVERIFY(ghostty.initialize());
   QJsonObject state;
   {
     MainWindow window(&ghostty);
     window.resize(700, 500);
-    ghostty_surface_config_s config = ghostty_surface_config_new();
-    config.working_directory = path.constData();
-    window.addTab(&config);
+    window.addTab({.directory = directory.path()});
     TerminalTab* tab = window.currentTab();
     TerminalWidget* first = tab->activeTerminal();
     tab->newSplit(first, GHOSTTY_SPLIT_DIRECTION_RIGHT);
@@ -715,7 +723,7 @@ void WindowActionsTest::restoresWindows() {
   QVERIFY(MainWindow::hasTabs(state));
   QVERIFY(!MainWindow::hasTabs({}));
 
-  MainWindow window(&ghostty, nullptr, nullptr, false);
+  MainWindow window(&ghostty, nullptr, {}, false);
   window.restoreState(
       QJsonDocument::fromJson(QJsonDocument(state).toJson()).object());
   auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));

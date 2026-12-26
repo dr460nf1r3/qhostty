@@ -1,8 +1,7 @@
 #pragma once
 
-#include "OwnConfig.h"
-
 #include "TabColors.h"
+#include "TerminalStart.h"
 
 #include <QJsonObject>
 #include <QList>
@@ -28,8 +27,7 @@ class TerminalTab final : public QWidget {
  public:
   explicit TerminalTab(GhosttyApp* app,
                        QWidget* parent = nullptr,
-                       const ghostty_surface_config_s* baseConfig = nullptr,
-                       const qhostty::OwnConfigPointer& ownConfig = nullptr);
+                       const qhostty::TerminalStart& start = {});
   // Moves the terminal from its tab to a new tab. Returns null for the only
   // terminal of a tab.
   static TerminalTab* moveToNewTab(GhosttyApp* app,
@@ -77,8 +75,7 @@ class TerminalTab final : public QWidget {
   // The new terminal inherits from the source what the start does not set.
   TerminalWidget* newSplit(TerminalWidget* source,
                            ghostty_action_split_direction_e direction,
-                           const ghostty_surface_config_s* start = nullptr,
-                           qhostty::OwnConfigPointer ownConfig = nullptr);
+                           const qhostty::TerminalStart& start = {});
   bool moveTerminal(TerminalWidget* terminal,
                     TerminalWidget* target,
                     ghostty_action_split_direction_e direction);
