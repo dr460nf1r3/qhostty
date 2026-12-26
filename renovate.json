@@ -38,7 +38,7 @@
   },
   "packageRules": [
     {
-      "description": "All updates in one pull request",
+      "description": "All updates in one commit",
       "matchPackageNames": ["*"],
       "groupName": "Qhostty CI"
     },
@@ -57,8 +57,7 @@
   "schedule": ["* 5-23 * * 1"],
   "timezone": "Etc/UTC",
   "automerge": true,
-  "automergeStrategy": "rebase",
-  "platformAutomerge": false,
+  "automergeType": "branch",
   "dependencyDashboard": { "enabled": false },
   "semanticCommits": "disabled",
   "commitMessagePrefix": "ci:",

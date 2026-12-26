@@ -4,7 +4,8 @@ name: Qhostty packages
 # hide the result of the main build.
 on:
   push:
-    branches: [main, 'release/**']
+    # Renovate only merges a branch when these jobs pass.
+    branches: [main, 'release/**', 'renovate/**']
   pull_request:
     paths:
       - '.github/workflows/qhostty-packages.yml'

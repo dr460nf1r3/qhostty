@@ -106,7 +106,7 @@ The settings window offers the shaders in `qt/settings/shaders.json`. The file c
 qt/dev/update-shaders.py ~/ghostty-shaders
 ```
 
-Renovate updates the GitHub actions and the Qt version of the CI jobs once a week, in one pull request that is merged when its checks pass. `renovate.json` lists the files it may change. These are only files that Ghostty does not have, because changes to the files of Ghostty would conflict with the daily rebase. Qt stays on 6.8, as the Arch Linux and Nix jobs already build with a newer version. When you add a workflow, add it to `includePaths` in `renovate.json` and to the paths in `qhostty.yml`. Without the second entry, a pull request for it can be merged without a test.
+Renovate updates the GitHub actions and the Qt version of the CI jobs once a week, in one commit on the branch `renovate/qhostty-ci`. When the checks of the branch pass, `main` is fast-forwarded to it. If a check fails, Renovate opens a pull request. `renovate.json` lists the files it may change. These are only files that Ghostty does not have, because changes to the files of Ghostty would conflict with the daily rebase. Qt stays on 6.8, as the Arch Linux and Nix jobs already build with a newer version. When you add a workflow, add it to `includePaths` in `renovate.json`.
 
 If Zig cannot download its packages behind an HTTP proxy, fetch them with `qt/dev/fetch-zig-packages.sh` and pass the directory to CMake:
 
