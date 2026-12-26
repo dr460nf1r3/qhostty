@@ -248,7 +248,10 @@ void EmbeddedTabs::addTerminalTab(TerminalTab* tab, const QWidget* host) {
   constexpr auto noNativeSiblings = Qt::AA_DontCreateNativeWidgetSiblings;
   const bool hadAttribute = QCoreApplication::testAttribute(noNativeSiblings);
   QCoreApplication::setAttribute(noNativeSiblings);
-  const int index = insertTab(currentIndex() + 1, tab, QString());
+  const bool atEnd =
+      qhostty::configText(m_app->config(), "window-new-tab-position") == "end";
+  const int index =
+      insertTab(atEnd ? count() : currentIndex() + 1, tab, QString());
   QCoreApplication::setAttribute(noNativeSiblings, hadAttribute);
   setTabTitle(index, tab->title());
   setCurrentIndex(index);
