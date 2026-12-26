@@ -1,6 +1,6 @@
 #include "TerminalContextMenu.h"
 
-#include "ActionIcons.h"
+#include "BindingActions.h"
 #include "ClosedItems.h"
 #include "EmbeddedTabs.h"
 #include "GhosttyApp.h"
@@ -11,7 +11,6 @@
 #include "OutputMonitor.h"
 #include "Presets.h"
 #include "ShareMenu.h"
-#include "ShortcutTranslation.h"
 #include "SleepInhibitor.h"
 #include "TerminalTab.h"
 #include "TerminalText.h"
@@ -23,17 +22,16 @@
 #include <QIcon>
 #include <QKeySequence>
 
-#include <utility>
-
 TerminalContextMenu::TerminalContextMenu(GhosttyApp* app,
                                          TerminalWidget* terminal,
                                          OutputMonitor* monitor)
     : QMenu(terminal), m_app(app), m_terminal(terminal) {
   setObjectName(QStringLiteral("qhostty-context-menu"));
 
-  m_copyAction =
-      addBindingAction(this, tr("Copy"), QStringLiteral("copy_to_clipboard"));
-  addBindingAction(this, tr("Paste"), QStringLiteral("paste_from_clipboard"));
+  m_copyAction = qhostty::addBindingAction(this, m_terminal,
+                                           QStringLiteral("copy_to_clipboard"));
+  qhostty::addBindingAction(this, m_terminal,
+                            QStringLiteral("paste_from_clipboard"));
   addSeparator();
   QAction* openLink =
       addAction(QIcon::fromTheme(QStringLiteral("internet-services")),
@@ -46,8 +44,8 @@ TerminalContextMenu::TerminalContextMenu(GhosttyApp* app,
           &TerminalWidget::showLinkPicker, Qt::QueuedConnection);
   addFileActions();
   m_fileActionsEnd = addSeparator();
-  addBindingAction(this, tr("Clear"), QStringLiteral("clear_screen"));
-  addBindingAction(this, tr("Reset"), QStringLiteral("reset"));
+  qhostty::addBindingAction(this, m_terminal, QStringLiteral("clear_screen"));
+  qhostty::addBindingAction(this, m_terminal, QStringLiteral("reset"));
 
   addSeparator();
   if (!m_app->isEmbedded()) {
@@ -58,17 +56,17 @@ TerminalContextMenu::TerminalContextMenu(GhosttyApp* app,
   addWindowMenu();
   if (!m_app->isEmbedded()) {
     m_undoAction =
-        addBindingAction(this, tr("Undo Close"), QStringLiteral("undo"));
+        qhostty::addBindingAction(this, m_terminal, QStringLiteral("undo"));
     m_redoAction =
-        addBindingAction(this, tr("Redo Close"), QStringLiteral("redo"));
+        qhostty::addBindingAction(this, m_terminal, QStringLiteral("redo"));
   }
   addInputMenu();
   qhostty::addOutputMenu(this, m_terminal);
   addMonitorMenu(monitor);
   addSeparator();
   addConfigMenu();
-  addBindingAction(this, tr("Settings…"),
-                   QStringLiteral("open_config:settings"));
+  qhostty::addBindingAction(this, m_terminal,
+                            QStringLiteral("open_config:settings"));
 
   connect(this, &QMenu::aboutToShow, this, &TerminalContextMenu::updateActions);
   connect(this, &QMenu::aboutToHide, m_terminal,
@@ -139,17 +137,18 @@ void TerminalContextMenu::addSplitMenu() {
   QMenu* splitMenu = addMenu(tr("Split"));
   splitMenu->setIcon(QIcon::fromTheme(QStringLiteral("view-split-left-right")));
   splitMenu->setObjectName(QStringLiteral("qhostty-context-split-menu"));
-  addBindingAction(splitMenu, tr("Change Title…"),
-                   QStringLiteral("prompt_surface_title"));
-  addBindingAction(splitMenu, tr("Split Up"), QStringLiteral("new_split:up"));
-  addBindingAction(splitMenu, tr("Split Down"),
-                   QStringLiteral("new_split:down"));
-  addBindingAction(splitMenu, tr("Split Left"),
-                   QStringLiteral("new_split:left"));
-  addBindingAction(splitMenu, tr("Split Right"),
-                   QStringLiteral("new_split:right"));
-  addBindingAction(splitMenu, tr("Split Automatically"),
-                   QStringLiteral("new_split:auto"));
+  qhostty::addBindingAction(splitMenu, m_terminal,
+                            QStringLiteral("prompt_surface_title"));
+  qhostty::addBindingAction(splitMenu, m_terminal,
+                            QStringLiteral("new_split:up"));
+  qhostty::addBindingAction(splitMenu, m_terminal,
+                            QStringLiteral("new_split:down"));
+  qhostty::addBindingAction(splitMenu, m_terminal,
+                            QStringLiteral("new_split:left"));
+  qhostty::addBindingAction(splitMenu, m_terminal,
+                            QStringLiteral("new_split:right"));
+  qhostty::addBindingAction(splitMenu, m_terminal,
+                            QStringLiteral("new_split:auto"));
   QAction* moveToTab =
       splitMenu->addAction(QIcon::fromTheme(QStringLiteral("tab-detach")),
                            tr("Move Split to New Tab"));
@@ -172,8 +171,8 @@ void TerminalContextMenu::addSplitMenu() {
       action->setEnabled(m_terminal->splitCount() > 1);
     }
   });
-  addBindingAction(splitMenu, tr("Close Split"),
-                   QStringLiteral("close_surface"));
+  qhostty::addBindingAction(splitMenu, m_terminal,
+                            QStringLiteral("close_surface"));
   splitMenu->addSeparator();
   QAction* headers = splitMenu->addAction(tr("Show Split Headers"));
   headers->setObjectName(QStringLiteral("qhostty-split-headers"));
@@ -190,19 +189,19 @@ void TerminalContextMenu::addTabMenu() {
   // Some actions need a window of Qhostty.
   const bool standalone = !m_app->isEmbedded();
   if (standalone) {
-    addBindingAction(tabMenu, tr("Rename Tab…"),
-                     QStringLiteral("prompt_tab_title"));
+    qhostty::addBindingAction(tabMenu, m_terminal,
+                              QStringLiteral("prompt_tab_title"));
   }
-  addBindingAction(tabMenu, tr("New Tab"), QStringLiteral("new_tab"));
+  qhostty::addBindingAction(tabMenu, m_terminal, QStringLiteral("new_tab"));
   if (standalone) {
     qhostty::addPlacesMenu(tabMenu, m_terminal);
     qhostty::addSshMenu(tabMenu, m_terminal);
     qhostty::addLayoutMenu(tabMenu, m_terminal);
   }
-  addBindingAction(tabMenu, tr("Close Tab"), QStringLiteral("close_tab"));
+  qhostty::addBindingAction(tabMenu, m_terminal, QStringLiteral("close_tab"));
   if (standalone) {
-    addBindingAction(tabMenu, tr("Tab Overview"),
-                     QStringLiteral("toggle_tab_overview"));
+    qhostty::addBindingAction(tabMenu, m_terminal,
+                              QStringLiteral("toggle_tab_overview"));
     tabMenu->addSeparator();
     QAction* lastUsed =
         tabMenu->addAction(tr("Ctrl+Tab Switches in Last-Used Order"));
@@ -220,10 +219,11 @@ void TerminalContextMenu::addWindowMenu() {
   QMenu* windowMenu = addMenu(tr("Window"));
   windowMenu->setIcon(QIcon::fromTheme(QStringLiteral("window")));
   windowMenu->setObjectName(QStringLiteral("qhostty-context-window-menu"));
-  addBindingAction(windowMenu, tr("New Window"), QStringLiteral("new_window"));
+  qhostty::addBindingAction(windowMenu, m_terminal,
+                            QStringLiteral("new_window"));
   if (!m_app->isEmbedded()) {
-    addBindingAction(windowMenu, tr("Close Window"),
-                     QStringLiteral("close_window"));
+    qhostty::addBindingAction(windowMenu, m_terminal,
+                              QStringLiteral("close_window"));
   }
 }
 
@@ -303,10 +303,10 @@ void TerminalContextMenu::addConfigMenu() {
         &QAction::triggered, this,
         [this] { m_app->editTabTitles(m_terminal->window()); });
   }
-  addBindingAction(configMenu, tr("Open Configuration"),
-                   QStringLiteral("open_config"));
-  addBindingAction(configMenu, tr("Reload Configuration"),
-                   QStringLiteral("reload_config"));
+  qhostty::addBindingAction(configMenu, m_terminal,
+                            QStringLiteral("open_config"));
+  qhostty::addBindingAction(configMenu, m_terminal,
+                            QStringLiteral("reload_config"));
   configMenu->addSeparator();
   connect(configMenu->addAction(QIcon::fromTheme(QStringLiteral("help-about")),
                                 tr("About Qhostty")),
@@ -314,33 +314,7 @@ void TerminalContextMenu::addConfigMenu() {
           [this] { m_app->showAbout(m_terminal->window()); });
 }
 
-QAction* TerminalContextMenu::addBindingAction(QMenu* menu,
-                                               const QString& label,
-                                               const QString& binding) {
-  QAction* action = menu->addAction(qhostty::iconForAction(binding), label);
-  action->setData(binding);
-  m_bindingActions.append(action);
-  connect(action, &QAction::triggered, m_terminal,
-          [this, binding] { m_terminal->runBindingAction(binding); });
-  return action;
-}
-
-void TerminalContextMenu::updateShortcuts() {
-  for (QAction* action : std::as_const(m_bindingActions)) {
-    // Only the text: a shortcut of the action would conflict with the keybind
-    // of Ghostty.
-    QString text = action->text().section(u'\t', 0, 0);
-    const QKeySequence shortcut = qhostty::shortcutForAction(
-        m_terminal->config(), action->data().toString());
-    if (!shortcut.isEmpty()) {
-      text += u'\t' + shortcut.toString(QKeySequence::NativeText);
-    }
-    action->setText(text);
-  }
-}
-
 void TerminalContextMenu::updateActions() {
-  updateShortcuts();
   // The host of the panel can also change these.
   const OutputMonitor* monitor = m_terminal->outputMonitor();
   m_monitorActivityAction->setChecked(monitor->isActivityEnabled());

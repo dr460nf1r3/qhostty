@@ -1,9 +1,11 @@
 #include "AboutDialog.h"
+#include "BindingActions.h"
 #include "CloseQuestion.h"
 #include "ClosedItems.h"
 #include "CommandPalette.h"
 #include "ConfigReader.h"
 #include "GhosttyApp.h"
+#include "GlobalMenu.h"
 #include "MainWindow.h"
 #include "Presets.h"
 #include "ShortcutTranslation.h"
@@ -27,6 +29,8 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
@@ -83,6 +87,8 @@ class WindowActionsTest final : public QObject {
   void stopsAskingBeforeClose();
   void namesRunningPrograms();
   void showsCommandPalette();
+  void fillsGlobalMenu();
+  void showsKeybindsInMenu();
   void listsVersions();
   void hidesQuickTerminalOnFocusLoss();
   void fadesSplitHandle();
@@ -1073,6 +1079,73 @@ void WindowActionsTest::showsCommandPalette() {
   QVERIFY(palette->parentWidget()->rect().contains(palette->geometry()));
   QTest::keyClick(palette->findChild<QLineEdit*>(), Qt::Key_Escape);
   QTRY_VERIFY(palette == nullptr);
+}
+
+void WindowActionsTest::fillsGlobalMenu() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  QMenuBar bar;
+  qhostty::fillMenuBar(&bar, &window, &ghostty);
+  QStringList titles;
+  for (const QAction* action : bar.actions()) {
+    titles.append(action->text());
+  }
+  QCOMPARE(titles,
+           QStringList({QStringLiteral("File"), QStringLiteral("Edit"),
+                        QStringLiteral("View"), QStringLiteral("Split"),
+                        QStringLiteral("Settings"), QStringLiteral("Help")}));
+
+  // The entries of both menus have a text, but no shortcut that takes the key
+  // from the terminal.
+  const auto* contextMenu = window.activeTerminal()->findChild<QMenu*>(
+      QStringLiteral("qhostty-context-menu"), Qt::FindDirectChildrenOnly);
+  QVERIFY(contextMenu != nullptr);
+  const QList<QAction*> actions =
+      bar.findChildren<QAction*>() + contextMenu->findChildren<QAction*>();
+  int entries = 0;
+  for (const QAction* action : actions) {
+    if (!action->data().toString().isEmpty()) {
+      ++entries;
+      QVERIFY2(!action->text().isEmpty(),
+               qUtf8Printable(action->data().toString()));
+      QVERIFY(action->shortcut().isEmpty());
+    }
+  }
+  // 25 in the global menu and 22 in the context menu.
+  QCOMPARE(entries, 47);
+}
+
+void WindowActionsTest::showsKeybindsInMenu() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  const auto apply = [&window](const QByteArray& text) {
+    ghostty_config_t config = configFromText(text);
+    ghostty_action_s action = {};
+    action.tag = GHOSTTY_ACTION_CONFIG_CHANGE;
+    action.action.config_change.config = config;
+    const bool applied =
+        window.activeTerminal()->handleAction(action).value_or(false);
+    ghostty_config_free(config);
+    return applied;
+  };
+  QMenu menu;
+  const QAction* entry =
+      qhostty::addBindingAction(&menu, &window, QStringLiteral("new_tab"));
+
+  QVERIFY(apply("keybind = clear\nkeybind = ctrl+shift+f9=new_tab\n"));
+  emit menu.aboutToShow();
+  QCOMPARE(entry->text(), QStringLiteral("New Tab\tCtrl+Shift+F9"));
+  QVERIFY(apply("keybind = clear\n"));
+  emit menu.aboutToShow();
+  QCOMPARE(entry->text(), QStringLiteral("New Tab"));
+
+  // The entry follows the current tab.
+  window.addTab();
+  QVERIFY(apply("keybind = clear\nkeybind = ctrl+f8=new_tab\n"));
+  emit menu.aboutToShow();
+  QCOMPARE(entry->text(), QStringLiteral("New Tab\tCtrl+F8"));
 }
 
 void WindowActionsTest::listsVersions() {

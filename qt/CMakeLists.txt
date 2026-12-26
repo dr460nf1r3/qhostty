@@ -68,6 +68,8 @@ set_source_files_properties(src/AboutDialog.cpp PROPERTIES
 
 qt_add_library(qhostty_frontend STATIC
   src/BackgroundBlur.h
+  src/BindingActions.cpp
+  src/BindingActions.h
   src/AboutDialog.cpp
   src/AboutDialog.h
   src/ActivityTracker.cpp
@@ -120,8 +122,6 @@ qt_add_library(qhostty_frontend STATIC
   src/OwnConfig.h
   src/GlobalMenu.cpp
   src/GlobalMenu.h
-  src/ActionIcons.cpp
-  src/ActionIcons.h
   src/ActivationToken.cpp
   src/ActivationToken.h
   src/GlobalShortcuts.cpp
