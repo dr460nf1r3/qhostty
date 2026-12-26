@@ -775,6 +775,10 @@
         <source>Resource Limits</source>
         <translation>Ressourcengrenzen</translation>
     </message>
+    <message>
+        <source>Shaders</source>
+        <translation>Shader</translation>
+    </message>
 </context>
 <context>
     <name>ShareMenu</name>
@@ -1470,6 +1474,63 @@
     <message>
         <source>Search Results</source>
         <translation>Suchergebnisse</translation>
+    </message>
+</context>
+<context>
+    <name>qhostty::ShaderDownload</name>
+    <message>
+        <source>The checksum is wrong.</source>
+        <translation>Die Prüfsumme ist falsch.</translation>
+    </message>
+    <message>
+        <source>Could not create the folder %1.</source>
+        <translation>Der Ordner %1 konnte nicht erstellt werden.</translation>
+    </message>
+</context>
+<context>
+    <name>qhostty::ShaderEditor</name>
+    <message>
+        <source>Add Shader</source>
+        <translation>Shader hinzufügen</translation>
+    </message>
+    <message>
+        <source>The shaders run in this order</source>
+        <translation>Die Shader werden in dieser Reihenfolge ausgeführt</translation>
+    </message>
+    <message>
+        <source>The shaders in the list are from &lt;a href=&quot;%1&quot;&gt;ghostty-shaders&lt;/a&gt;. When you choose one, it is downloaded from GitHub. Each shader has its own license.</source>
+        <translation>Die Shader in der Liste stammen aus &lt;a href=&quot;%1&quot;&gt;ghostty-shaders&lt;/a&gt;. Bei der Auswahl wird der Shader von GitHub heruntergeladen. Jeder Shader hat eine eigene Lizenz.</translation>
+    </message>
+</context>
+<context>
+    <name>qhostty::ShaderRow</name>
+    <message>
+        <source>Choose a shader or enter a path</source>
+        <translation>Shader wählen oder Pfad eingeben</translation>
+    </message>
+    <message>
+        <source>Choose a file</source>
+        <translation>Datei auswählen</translation>
+    </message>
+    <message>
+        <source>Remove this shader</source>
+        <translation>Diesen Shader entfernen</translation>
+    </message>
+    <message>
+        <source>Downloading %1…</source>
+        <translation>%1 wird heruntergeladen …</translation>
+    </message>
+    <message>
+        <source>Could not download %1: %2</source>
+        <translation>%1 konnte nicht heruntergeladen werden: %2</translation>
+    </message>
+    <message>
+        <source>Shaders (%1)</source>
+        <translation>Shader (%1)</translation>
+    </message>
+    <message>
+        <source>All files (%1)</source>
+        <translation>Alle Dateien (%1)</translation>
     </message>
 </context>
 <context>
