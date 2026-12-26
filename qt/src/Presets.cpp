@@ -4,6 +4,7 @@
 #include "MainWindow.h"
 #include "Places.h"
 #include "PresetDialog.h"
+#include "SettingsArray.h"
 #include "SshHosts.h"
 #include "SshLink.h"
 #include "TerminalTab.h"
@@ -13,7 +14,6 @@
 #include <QDir>
 #include <QIcon>
 #include <QMenu>
-#include <QSettings>
 #include <QShortcut>
 
 #include <algorithm>
@@ -132,41 +132,27 @@ void fillPresetMenu(QMenu* menu, const QWidget* owner) {
 }  // namespace
 
 QList<Preset> loadPresets() {
-  QList<Preset> presets;
-  QSettings settings;
-  const int count = settings.beginReadArray(arrayKey);
-  for (int index = 0; index < count; ++index) {
-    settings.setArrayIndex(index);
-    presets.append(
-        {settings.value(nameKey).toString(),
-         settings.value(commandKey).toString(),
-         settings.value(directoryKey).toString(),
-         tabColorRoleFromId(settings.value(colorKey).toString()),
-         QKeySequence::fromString(settings.value(shortcutKey).toString(),
-                                  QKeySequence::PortableText)});
-  }
-  settings.endArray();
-  return presets;
+  return readSettingsArray(arrayKey, [](const QSettings& settings) {
+    return Preset{
+        settings.value(nameKey).toString(),
+        settings.value(commandKey).toString(),
+        settings.value(directoryKey).toString(),
+        tabColorRoleFromId(settings.value(colorKey).toString()),
+        QKeySequence::fromString(settings.value(shortcutKey).toString(),
+                                 QKeySequence::PortableText)};
+  });
 }
 
 bool savePresets(const QList<Preset>& presets) {
-  QSettings settings;
-  // A shorter array leaves old entries behind.
-  settings.remove(arrayKey);
-  settings.beginWriteArray(arrayKey, int(presets.size()));
-  for (int index = 0; index < presets.size(); ++index) {
-    const Preset& preset = presets.at(index);
-    settings.setArrayIndex(index);
-    settings.setValue(nameKey, preset.name);
-    settings.setValue(commandKey, preset.command);
-    settings.setValue(directoryKey, preset.directory);
-    settings.setValue(colorKey, tabColorId(preset.colorRole));
-    settings.setValue(shortcutKey,
-                      preset.shortcut.toString(QKeySequence::PortableText));
-  }
-  settings.endArray();
-  settings.sync();
-  return settings.status() == QSettings::NoError;
+  return writeSettingsArray(
+      arrayKey, presets, [](QSettings& settings, const Preset& preset) {
+        settings.setValue(nameKey, preset.name);
+        settings.setValue(commandKey, preset.command);
+        settings.setValue(directoryKey, preset.directory);
+        settings.setValue(colorKey, tabColorId(preset.colorRole));
+        settings.setValue(shortcutKey,
+                          preset.shortcut.toString(QKeySequence::PortableText));
+      });
 }
 
 std::optional<Preset> findPreset(const QString& name) {
