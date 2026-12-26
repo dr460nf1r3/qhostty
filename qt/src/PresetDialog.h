@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Presets.h"
+#include "RowButtons.h"
 
 #include <QDialog>
 
@@ -8,7 +9,6 @@ class QComboBox;
 class QKeySequenceEdit;
 class QLineEdit;
 class QListWidget;
-class QPushButton;
 
 namespace qhostty {
 
@@ -38,9 +38,7 @@ class PresetDialog final : public QDialog {
   QLineEdit* m_directory;
   QComboBox* m_color;
   QKeySequenceEdit* m_shortcut;
-  QPushButton* m_remove;
-  QPushButton* m_up;
-  QPushButton* m_down;
+  RowButtons m_rowButtons;
 };
 
 }  // namespace qhostty

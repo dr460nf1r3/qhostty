@@ -1,10 +1,10 @@
 #pragma once
 
+#include "RowButtons.h"
 #include "TabColorRules.h"
 
 #include <QDialog>
 
-class QPushButton;
 class QTableWidget;
 
 namespace qhostty {
@@ -26,9 +26,7 @@ class TabColorRulesDialog final : public QDialog {
   void updateButtons();
 
   QTableWidget* m_table;
-  QPushButton* m_remove;
-  QPushButton* m_up;
-  QPushButton* m_down;
+  RowButtons m_rowButtons;
 };
 
 }  // namespace qhostty
