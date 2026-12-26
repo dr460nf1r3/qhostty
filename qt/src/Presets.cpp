@@ -201,8 +201,6 @@ void openPreset(MainWindow* window, const Preset& preset) {
   TerminalStart start = TerminalStart::inheriting(window->activeTerminal(),
                                                   GHOSTTY_SURFACE_CONTEXT_TAB)
                             .overriddenBy(terminalStart(preset));
-  // The tab gets the options of the window, not those of the current tab.
-  start.ownConfig = nullptr;
   window->addTab(std::move(start));
   window->currentTab()->setColorRole(preset.colorRole);
 }

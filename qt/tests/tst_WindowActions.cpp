@@ -198,7 +198,7 @@ void WindowActionsTest::appliesOptionsToOneWindow() {
                         QStringLiteral("--background=#303030")},
                        directory.path());
   QCOMPARE(backgroundOf(tabbed), "#303030");
-  // A split and an inherited tab keep them. A preset does not.
+  // A split, an inherited tab, a preset and a new window keep them.
   tab = tabbed->currentTab();
   tab->newSplit(tab->activeTerminal(), GHOSTTY_SPLIT_DIRECTION_RIGHT);
   QCOMPARE(backgroundOf(tabbed), "#303030");
@@ -206,7 +206,15 @@ void WindowActionsTest::appliesOptionsToOneWindow() {
   QVERIFY(tabbed->currentTab() != tab);
   QCOMPARE(backgroundOf(tabbed), "#303030");
   qhostty::openPreset(tabbed, {});
-  QVERIFY(backgroundOf(tabbed) != "#303030");
+  QCOMPARE(backgroundOf(tabbed), "#303030");
+  if (QGuiApplication::platformName() != QStringLiteral("offscreen")) {
+    TerminalWidget* source = tabbed->currentTab()->activeTerminal();
+    QTRY_VERIFY(source->surface() != nullptr);
+    const qsizetype windows = ghostty.windows().size();
+    source->runBindingAction(QStringLiteral("new_window"));
+    QTRY_COMPARE(ghostty.windows().size(), windows + 1);
+    QCOMPARE(backgroundOf(ghostty.windows().constLast()), "#303030");
+  }
   tabbed->addTab();
   QVERIFY(backgroundOf(tabbed) != "#303030");
 }
