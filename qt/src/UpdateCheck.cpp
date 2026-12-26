@@ -1,5 +1,7 @@
 #include "UpdateCheck.h"
 
+#include "LimitedDownload.h"
+
 #include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QIcon>
@@ -14,16 +16,12 @@
 #include <QVBoxLayout>
 
 #include <array>
-#include <chrono>
 #include <optional>
 #include <utility>
 
 namespace qhostty {
 
 namespace {
-using namespace std::chrono_literals;
-
-constexpr std::chrono::milliseconds transferTimeout = 15s;
 // The description of a release has a few kilobytes.
 constexpr qint64 longestReply = 1024 * 1024;
 constexpr int textColumns = 50;
@@ -95,17 +93,9 @@ UpdateCheck::UpdateCheck(QString currentVersion,
   layout->setSizeConstraint(QLayout::SetFixedSize);
 
   QNetworkRequest request(source);
-  request.setHeader(QNetworkRequest::UserAgentHeader,
-                    QStringLiteral("Qhostty"));
   request.setRawHeader("Accept", "application/vnd.github+json");
-  request.setTransferTimeout(static_cast<int>(transferTimeout.count()));
-  QNetworkReply* reply = m_network->get(request);
-  connect(reply, &QNetworkReply::downloadProgress, reply,
-          [reply](qint64 received) {
-            if (received > longestReply) {
-              reply->abort();
-            }
-          });
+  QNetworkReply* reply =
+      startLimitedDownload(*m_network, request, longestReply);
   connect(reply, &QNetworkReply::finished, this,
           [this, reply] { showResult(reply); });
 }
