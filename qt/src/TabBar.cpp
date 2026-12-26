@@ -72,6 +72,16 @@ void TabBar::applyColors(ghostty_config_t config, bool useTerminalColors) {
                       background));
 }
 
+void TabBar::setTitle(int index, const QString& title) {
+  QString text = title;
+  setTabText(index, text.replace(u'&', QStringLiteral("&&")));
+  setTabToolTip(index, title);
+}
+
+QString TabBar::title(int index) const {
+  return tabText(index).replace(QStringLiteral("&&"), QStringLiteral("&"));
+}
+
 void TabBar::setTabColor(int index, qhostty::TabColorRole role, bool alert) {
   setTabIcon(index, qhostty::tabColorIcon(role));
   setTabTextColor(index, alert ? qhostty::tabAlertColor(

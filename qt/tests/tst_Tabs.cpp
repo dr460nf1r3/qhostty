@@ -7,6 +7,7 @@
 #include "PanelBackground.h"
 #include "PresetDialog.h"
 #include "Presets.h"
+#include "TabBar.h"
 #include "TabColorRules.h"
 #include "TabColors.h"
 #include "TabOverview.h"
@@ -135,6 +136,8 @@ class TabsTest final : public QObject {
   void preparesHiddenHost();
   void makesHostTransparent();
   void restoresLayouts();
+  void keepsAmpersandInTitle();
+  void putsEmbeddedTabAtEnd();
   void embedsTabs();
   void sharesTabActions();
   void asksOnceForEmbeddedTabs();
@@ -506,6 +509,35 @@ void TabsTest::switchesTabsInLastUsedOrder() {
   ctrlTab();
   QCOMPARE(tabBar->currentIndex(), 2);
   releaseCtrl();
+}
+
+void TabsTest::keepsAmpersandInTitle() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  auto* tabBar = window.findChild<TabBar*>();
+  const QString title = QStringLiteral("a & b");
+  window.currentTab()->setTitleOverride(title);
+  // Qt takes one "&" as the mark of a shortcut.
+  QCOMPARE(tabBar->tabText(0), QStringLiteral("a && b"));
+  QCOMPARE(tabBar->title(0), title);
+  QCOMPARE(tabBar->tabToolTip(0), title);
+}
+
+void TabsTest::putsEmbeddedTabAtEnd() {
+  const ConfigHome home("window-new-tab-position = end\n");
+  QVERIFY(home.isValid());
+  auto app = std::make_shared<GhosttyApp>(nullptr, GhosttyApp::Mode::Embedded);
+  QVERIFY(app->initialize());
+  QMainWindow host;
+  auto* tabs = new EmbeddedTabs(std::move(app), &host);
+  host.setCentralWidget(tabs);
+  tabs->openTab(QString());
+  tabs->openTab(QString());
+  tabs->setCurrentIndex(0);
+  tabs->openTab(QString());
+  QCOMPARE(tabs->count(), 4);
+  QCOMPARE(tabs->currentIndex(), 3);
 }
 
 void TabsTest::embedsTabs() {

@@ -22,6 +22,9 @@ class TabBar final : public QTabBar {
   void applyConfig(ghostty_config_t config, bool useTerminalColors);
   [[nodiscard]] bool isAtBottom() const { return shape() == RoundedSouth; }
   void setTabColor(int index, qhostty::TabColorRole role, bool alert);
+  // The text as it is, also with "&". Use these, not setTabText and tabText.
+  void setTitle(int index, const QString& title);
+  [[nodiscard]] QString title(int index) const;
 
  signals:
   // The mouse moved a tab away from the bar.
