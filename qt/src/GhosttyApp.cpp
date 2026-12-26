@@ -903,11 +903,8 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
       createWindow();
       return true;
     case GHOSTTY_ACTION_NEW_WINDOW: {
-      auto start = qhostty::TerminalStart::inheriting(
-          widget, GHOSTTY_SURFACE_CONTEXT_WINDOW);
-      // A new window does not get the options of the terminal.
-      start.ownConfig = nullptr;
-      createWindow(start);
+      createWindow(qhostty::TerminalStart::inheriting(
+          widget, GHOSTTY_SURFACE_CONTEXT_WINDOW));
       return true;
     }
     case GHOSTTY_ACTION_GOTO_WINDOW:
