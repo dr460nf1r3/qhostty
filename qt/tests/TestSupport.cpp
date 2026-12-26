@@ -1,10 +1,14 @@
 #include "TestSupport.h"
 
+#include "TerminalWidget.h"
+
+#include <QAbstractButton>
 #include <QApplication>
 #include <QDir>
 #include <QFile>
 #include <QSettings>
 #include <QTemporaryFile>
+#include <QTimer>
 
 #include <cstdlib>
 #include <memory>
@@ -32,6 +36,29 @@ ghostty_config_t configFromText(const QByteArray& contents) {
     ghostty_config_finalize(config);
   }
   return config;
+}
+
+bool changeConfig(TerminalWidget* terminal, const QByteArray& contents) {
+  ghostty_config_t config = configFromText(contents);
+  if (config == nullptr) {
+    return false;
+  }
+  ghostty_action_s action = {};
+  action.tag = GHOSTTY_ACTION_CONFIG_CHANGE;
+  action.action.config_change.config = config;
+  const bool changed = terminal->handleAction(action).value_or(false);
+  ghostty_config_free(config);
+  return changed;
+}
+
+void answerNextQuestion(QMessageBox::StandardButton answer,
+                        const std::function<void(const QMessageBox&)>& look) {
+  QTimer::singleShot(0, qApp, [answer, look] {
+    auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+    QVERIFY(box != nullptr);
+    look(*box);
+    box->button(answer)->click();
+  });
 }
 
 ConfigHome::ConfigHome(const QByteArray& contents)
