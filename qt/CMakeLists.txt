@@ -148,6 +148,7 @@ qt_add_library(qhostty_frontend STATIC
   src/LimitedDownload.h
   src/LinkPicker.cpp
   src/LinkPicker.h
+  src/ListKeys.h
   src/LayoutDialog.cpp
   src/LayoutDialog.h
   src/Layouts.cpp

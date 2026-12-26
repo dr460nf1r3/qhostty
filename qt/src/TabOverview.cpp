@@ -1,5 +1,7 @@
 #include "TabOverview.h"
 
+#include "ListKeys.h"
+
 #include <QCloseEvent>
 #include <QCoreApplication>
 #include <QIcon>
@@ -84,7 +86,8 @@ TabOverview::TabOverview(const QList<Tab>& tabs, int current, QWidget* parent)
 
 bool TabOverview::eventFilter(QObject* watched, QEvent* event) {
   if (watched == m_search && event->type() == QEvent::KeyPress) {
-    switch (static_cast<QKeyEvent*>(event)->key()) {
+    auto* keyEvent = static_cast<QKeyEvent*>(event);
+    switch (keyEvent->key()) {
       case Qt::Key_Escape:
         close();
         return true;
@@ -94,14 +97,12 @@ bool TabOverview::eventFilter(QObject* watched, QEvent* event) {
         if (!m_search->text().isEmpty()) {
           break;
         }
-        [[fallthrough]];
-      case Qt::Key_Up:
-      case Qt::Key_Down:
-      case Qt::Key_PageUp:
-      case Qt::Key_PageDown:
         QCoreApplication::sendEvent(m_list, event);
         return true;
       default:
+        if (qhostty::forwardListKey(keyEvent, m_list)) {
+          return true;
+        }
         break;
     }
   }
