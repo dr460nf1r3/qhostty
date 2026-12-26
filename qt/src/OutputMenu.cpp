@@ -1,7 +1,7 @@
 #include "OutputMenu.h"
 
+#include "BindingActions.h"
 #include "MainWindow.h"
-#include "TerminalTab.h"
 #include "TerminalText.h"
 #include "TerminalWidget.h"
 
@@ -24,15 +24,6 @@ namespace {
 
 QString label(const char* text) {
   return QCoreApplication::translate("OutputMenu", text);
-}
-
-TerminalWidget* terminalOf(QWidget* owner) {
-  if (auto* terminal = qobject_cast<TerminalWidget*>(owner)) {
-    return terminal;
-  }
-  const auto* window = qobject_cast<MainWindow*>(owner);
-  const TerminalTab* tab = window != nullptr ? window->currentTab() : nullptr;
-  return tab != nullptr ? tab->activeTerminal() : nullptr;
 }
 
 void report(const QWidget* source, const QString& message) {

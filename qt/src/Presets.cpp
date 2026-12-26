@@ -198,10 +198,8 @@ void updatePresetShortcuts(MainWindow* window) {
 }
 
 void openPreset(MainWindow* window, const Preset& preset) {
-  const TerminalTab* tab = window->currentTab();
-  TerminalStart start = TerminalStart::inheriting(
-                            tab != nullptr ? tab->activeTerminal() : nullptr,
-                            GHOSTTY_SURFACE_CONTEXT_TAB)
+  TerminalStart start = TerminalStart::inheriting(window->activeTerminal(),
+                                                  GHOSTTY_SURFACE_CONTEXT_TAB)
                             .overriddenBy(terminalStart(preset));
   // The tab gets the options of the window, not those of the current tab.
   start.ownConfig = nullptr;

@@ -1,6 +1,6 @@
 #include "CommandPalette.h"
 
-#include "ActionIcons.h"
+#include "BindingActions.h"
 #include "ShortcutTranslation.h"
 #include "TerminalWidget.h"
 
