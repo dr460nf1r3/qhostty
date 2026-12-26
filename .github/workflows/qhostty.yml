@@ -2,15 +2,11 @@ name: Qhostty
 
 on:
   push:
-    branches: [main, 'release/**']
+    # Renovate only merges a branch when these jobs pass.
+    branches: [main, 'release/**', 'renovate/**']
   pull_request:
     paths:
-      # Renovate merges a pull request when its checks pass, so each of our
-      # workflows has to start this one.
-      - '.github/workflows/ci-failure.yml'
-      - '.github/workflows/pages.yml'
-      - '.github/workflows/qhostty*.yml'
-      - '.github/workflows/upstream-rebase.yml'
+      - '.github/workflows/qhostty.yml'
       - '.github/actions/qhostty-build/**'
       - 'include/ghostty.h'
       - 'include/ghostty_ext.h'
