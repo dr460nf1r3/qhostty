@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SplitTree.h"
 #include "TabColors.h"
 #include "TerminalStart.h"
 
@@ -10,16 +11,14 @@
 #include <QWidget>
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 
 #include <ghostty_ext.h>
 
 class GhosttyApp;
-class QBoxLayout;
-class QSplitter;
 class QTimer;
 class TerminalWidget;
-struct SplitPlace;
 
 class TerminalTab final : public QWidget {
   Q_OBJECT
@@ -82,7 +81,7 @@ class TerminalTab final : public QWidget {
   // Closes without a question. The tab closes with its last terminal.
   void closeTerminal(TerminalWidget* terminal);
   // Puts a closed split back.
-  void reopenTerminal(TerminalWidget* terminal, const SplitPlace& place);
+  void reopenTerminal(TerminalWidget* terminal, const SplitTree::Place& place);
   [[nodiscard]] static TerminalTab* tabOf(const QWidget* widget);
   // Which terminals get the keyboard input of a terminal in this tab.
   enum class InputScope : std::uint8_t {
@@ -122,8 +121,10 @@ class TerminalTab final : public QWidget {
  private:
   // Looks for output in the terminals while another tab is shown.
   void setBackground(bool background);
-  // The content is a SplitPane or a splitter with panes.
-  TerminalTab(GhosttyApp* app, QWidget* parent, QWidget* content);
+  // The function puts the first panes into the tree.
+  TerminalTab(GhosttyApp* app,
+              QWidget* parent,
+              const std::function<void(SplitTree&)>& fill);
 
   void schedulePlaceUpdate();
   // Applies the color rules and the title format.
@@ -132,24 +133,18 @@ class TerminalTab final : public QWidget {
   void placeTerminal(TerminalWidget* terminal,
                      TerminalWidget* target,
                      ghostty_action_split_direction_e direction);
-  void releaseTerminal(TerminalWidget* terminal);
-  [[nodiscard]] SplitPlace placeOf(TerminalWidget* terminal);
+  SplitTree::Place releaseTerminal(TerminalWidget* terminal);
   bool focusSplit(ghostty_action_goto_split_e direction);
   bool resizeSplit(const ghostty_action_resize_split_s& resize);
-  void equalizeSplits();
   void toggleZoom();
-  void endZoom();
   void startDrag(TerminalWidget* terminal);
   void setActive(TerminalWidget* terminal);
-  void collapseSplitter(QSplitter* splitter);
-  // Replaces a direct child of this tab or of a splitter.
-  void replaceContent(QWidget* current, QWidget* replacement);
-  void updateZoomVisibility();
   void keepZoomForNavigation();
   void updateSplitState();
 
   GhosttyApp* m_app;
-  QBoxLayout* m_layout;
+  // The leaves are SplitPanes.
+  SplitTree m_splits;
   TerminalWidget* m_active = nullptr;
   QString m_titleOverride;
   // From the format for titles, or empty.
@@ -159,5 +154,4 @@ class TerminalTab final : public QWidget {
   QTimer* m_placeTimer;
   InputScope m_inputScope = InputScope::Terminal;
   bool m_outputAlert = false;
-  bool m_zoomed = false;
 };

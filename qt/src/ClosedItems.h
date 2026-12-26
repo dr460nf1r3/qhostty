@@ -1,5 +1,7 @@
 #pragma once
 
+#include "SplitTree.h"
+
 #include <QByteArray>
 #include <QList>
 #include <QObject>
@@ -15,20 +17,10 @@ class MainWindow;
 class TerminalTab;
 class TerminalWidget;
 
-// Where a split was before it closed.
-struct SplitPlace {
-  QPointer<TerminalTab> tab;
-  // The terminal or the splitter next to it.
-  QPointer<QWidget> neighbor;
-  Qt::Orientation orientation = Qt::Horizontal;
-  bool beforeNeighbor = false;
-  // Of the splitter, with the closed split.
-  QList<int> sizes;
-};
-
 struct ClosedSplit {
   QPointer<TerminalWidget> terminal;
-  SplitPlace place;
+  QPointer<TerminalTab> tab;
+  SplitTree::Place place;
 };
 
 struct ClosedTab {

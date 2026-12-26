@@ -58,7 +58,8 @@ class SplitPane final : public QWidget {
   [[nodiscard]] TerminalWidget* terminal() const { return m_terminal; }
   [[nodiscard]] SplitHeader* header() const { return m_header; }
   void setHeaderVisible(bool visible);
-  // Removes the terminal and deletes this pane later.
+  // Removes the terminal and deletes this pane later. The pane stays in its
+  // tree until the caller takes it.
   void release();
 
  private:
