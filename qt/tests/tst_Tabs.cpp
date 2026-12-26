@@ -128,6 +128,7 @@ class TabsTest final : public QObject {
   void sharesTabActions();
   void asksOnceForEmbeddedTabs();
   void opensPresets();
+  void findsInputPeers();
 };
 
 void TabsTest::initTestCase() {
@@ -834,7 +835,7 @@ void TabsTest::sharesInput() {
     return !terminal->findChild<QLabel*>(QStringLiteral("qhostty-input"))
                 ->isHidden();
   };
-  QVERIFY(tab->inputPeers(first).isEmpty());
+  QVERIFY(TabSet::inputPeers(first).isEmpty());
   QVERIFY(!marked(second));
 
   const QList<QAction*> scopes =
@@ -843,22 +844,20 @@ void TabsTest::sharesInput() {
   QCOMPARE(scopes.size(), 3);
   scopes.at(1)->trigger();
   QCOMPARE(tab->inputScope(), Scope::Tab);
-  QCOMPARE(tab->inputPeers(first), QList<TerminalWidget*>{second});
+  QCOMPARE(TabSet::inputPeers(first), QList<TerminalWidget*>{second});
   QVERIFY(marked(first) && marked(second));
   TerminalWidget* third = tab->newSplit(second, GHOSTTY_SPLIT_DIRECTION_DOWN);
   QVERIFY(marked(third));
-  QCOMPARE(tab->inputPeers(third).size(), 2);
+  QCOMPARE(TabSet::inputPeers(third).size(), 2);
 
   window.addTab();
-  QVERIFY(window.currentTab()
-              ->inputPeers(window.currentTab()->activeTerminal())
-              .isEmpty());
-  window.setInputShared(true);
-  QCOMPARE(tab->inputPeers(first).size(), 3);
+  QVERIFY(TabSet::inputPeers(window.currentTab()->activeTerminal()).isEmpty());
+  TabSet::setInputScope(tab, Scope::Window);
+  QCOMPARE(TabSet::inputPeers(first).size(), 3);
   window.addTab();
-  QCOMPARE(tab->inputPeers(first).size(), 4);
-  window.setInputShared(false);
-  QVERIFY(tab->inputPeers(first).isEmpty());
+  QCOMPARE(TabSet::inputPeers(first).size(), 4);
+  TabSet::setInputScope(tab, Scope::Terminal);
+  QVERIFY(TabSet::inputPeers(first).isEmpty());
   QVERIFY(!marked(first));
 }
 
@@ -890,7 +889,7 @@ void TabsTest::typesInAllTabs() {
   QTRY_VERIFY(shows(first, QStringLiteral("j")));
   QVERIFY(!shows(second, QStringLiteral("j")));
 
-  window.setInputShared(true);
+  TabSet::setInputScope(window.currentTab(), TerminalTab::InputScope::Window);
   type(Qt::Key_K, 45, QStringLiteral("k"));
   QTRY_VERIFY(shows(first, QStringLiteral("jk")));
   QTRY_VERIFY(shows(second, QStringLiteral("k")));
@@ -1076,6 +1075,65 @@ void TabsTest::makesHostTransparent() {
   dock->setFloating(true);
   QTRY_VERIFY(dock->windowHandle() != nullptr);
   QVERIFY(dock->windowHandle()->requestedFormat().hasAlpha());
+}
+
+void TabsTest::findsInputPeers() {
+  using Scope = TerminalTab::InputScope;
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  FakeHost host;
+  FakeHost otherHost;
+  TabSet set(&ghostty, &host, nullptr);
+  TabSet otherSet(&ghostty, &otherHost, nullptr);
+  const auto add = [&ghostty](FakeHost& to, TabSet& tabs) {
+    to.all.append(new TerminalTab(&ghostty));
+    tabs.attach(to.all.constLast());
+    return to.all.constLast();
+  };
+  const auto move = [](TerminalTab* tab, FakeHost& from, TabSet& fromSet,
+                       FakeHost& to, TabSet& toSet) {
+    from.all.removeOne(tab);
+    fromSet.detach(tab);
+    to.all.append(tab);
+    toSet.attach(tab);
+  };
+  using Peers = QList<TerminalWidget*>;
+  TerminalTab* tab = add(host, set);
+  TerminalTab* second = add(host, set);
+  TerminalTab* other = add(otherHost, otherSet);
+  TerminalWidget* left = tab->activeTerminal();
+  TerminalWidget* right = tab->newSplit(left, GHOSTTY_SPLIT_DIRECTION_RIGHT);
+  QCOMPARE(TabSet::inputPeers(left), Peers());
+
+  TabSet::setInputScope(tab, Scope::Tab);
+  QCOMPARE(TabSet::inputPeers(left), Peers{right});
+  QCOMPARE(TabSet::inputPeers(right), Peers{left});
+  QCOMPARE(TabSet::inputPeers(second->activeTerminal()), Peers());
+
+  TabSet::setInputScope(second, Scope::Window);
+  TerminalTab* added = add(host, set);
+  QCOMPARE(TabSet::inputPeers(left),
+           (Peers{right, second->activeTerminal(), added->activeTerminal()}));
+  QCOMPARE(TabSet::inputPeers(other->activeTerminal()), Peers());
+
+  // The scope for all tabs stays with the window.
+  move(added, host, set, otherHost, otherSet);
+  QCOMPARE(added->inputScope(), Scope::Terminal);
+  QCOMPARE(TabSet::inputPeers(left), (Peers{right, second->activeTerminal()}));
+  TabSet::setInputScope(other, Scope::Tab);
+  move(other, otherHost, otherSet, host, set);
+  QCOMPARE(other->inputScope(), Scope::Window);
+
+  // The end of the scope in one tab ends it in all tabs.
+  TabSet::setInputScope(tab, Scope::Tab);
+  QCOMPARE(TabSet::inputPeers(left), Peers{right});
+  QCOMPARE(second->inputScope(), Scope::Terminal);
+  QCOMPARE(other->inputScope(), Scope::Terminal);
+
+  // The scope of a tab moves with it.
+  move(tab, host, set, otherHost, otherSet);
+  QCOMPARE(tab->inputScope(), Scope::Tab);
+  QCOMPARE(TabSet::inputPeers(left), Peers{right});
 }
 
 QHOSTTY_TEST_MAIN(TabsTest)

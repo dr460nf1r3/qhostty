@@ -6,6 +6,7 @@
 
 #include <QJsonObject>
 #include <QList>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
@@ -18,6 +19,7 @@
 
 class GhosttyApp;
 class QTimer;
+class TabSet;
 class TerminalWidget;
 
 class TerminalTab final : public QWidget {
@@ -91,10 +93,12 @@ class TerminalTab final : public QWidget {
     Window,
   };
   [[nodiscard]] InputScope inputScope() const { return m_inputScope; }
+  // Only for the TabSet. The scope of one tab can change the other tabs, so
+  // use TabSet::setInputScope.
   void setInputScope(InputScope scope);
-  // The other terminals that get the input of the terminal.
-  [[nodiscard]] QList<TerminalWidget*> inputPeers(
-      const TerminalWidget* terminal) const;
+  // The tabs that contain this one, or null.
+  [[nodiscard]] TabSet* tabSet() const;
+  void setTabSet(TabSet* tabs);
 
   // Handles the split actions.
   std::optional<bool> handleAction(TerminalWidget* source,
@@ -152,6 +156,7 @@ class TerminalTab final : public QWidget {
   qhostty::TabColorRole m_colorRole = qhostty::TabColorRole::None;
   qhostty::TabColorRole m_ruleColorRole = qhostty::TabColorRole::None;
   QTimer* m_placeTimer;
+  QPointer<TabSet> m_tabSet;
   InputScope m_inputScope = InputScope::Terminal;
   bool m_outputAlert = false;
 };
