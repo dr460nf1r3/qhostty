@@ -144,6 +144,8 @@ qt_add_library(qhostty_frontend STATIC
   src/KRunnerPlugin.h
   src/LaunchRequest.cpp
   src/LaunchRequest.h
+  src/LimitedDownload.cpp
+  src/LimitedDownload.h
   src/LinkPicker.cpp
   src/LinkPicker.h
   src/LayoutDialog.cpp

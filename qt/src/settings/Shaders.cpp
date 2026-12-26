@@ -1,5 +1,7 @@
 #include "settings/Shaders.h"
 
+#include "LimitedDownload.h"
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -13,15 +15,11 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 
-#include <chrono>
 #include <utility>
 
 namespace qhostty {
 
 namespace {
-using namespace std::chrono_literals;
-
-constexpr std::chrono::milliseconds transferTimeout = 15s;
 // The largest shader has less than 30 kilobytes.
 constexpr qint64 largestShader = 1024 * 1024;
 }  // namespace
@@ -66,17 +64,8 @@ ShaderDownload::ShaderDownload(const QUrl& source,
       m_sha256(std::move(sha256)),
       m_path(std::move(path)),
       m_network(new QNetworkAccessManager(this)) {
-  QNetworkRequest request(source);
-  request.setHeader(QNetworkRequest::UserAgentHeader,
-                    QStringLiteral("Qhostty"));
-  request.setTransferTimeout(static_cast<int>(transferTimeout.count()));
-  QNetworkReply* reply = m_network->get(request);
-  connect(reply, &QNetworkReply::downloadProgress, reply,
-          [reply](qint64 received) {
-            if (received > largestShader) {
-              reply->abort();
-            }
-          });
+  QNetworkReply* reply =
+      startLimitedDownload(*m_network, QNetworkRequest(source), largestShader);
   connect(reply, &QNetworkReply::finished, this,
           [this, reply] { save(reply); });
 }
