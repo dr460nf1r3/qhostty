@@ -199,12 +199,12 @@ qt_add_library(qhostty_frontend STATIC
   src/SingleInstance.h
   src/SleepInhibitor.cpp
   src/SleepInhibitor.h
-  src/SplitAlgorithms.cpp
-  src/SplitAlgorithms.h
   src/SplitHandle.cpp
   src/SplitHandle.h
   src/SplitPane.cpp
   src/SplitPane.h
+  src/SplitTree.cpp
+  src/SplitTree.h
   src/SshHosts.cpp
   src/SshHosts.h
   src/SshLink.cpp
@@ -530,15 +530,16 @@ if(BUILD_TESTING)
     src/SshLink.cpp
     src/SshLink.h
   )
-  qhostty_add_test(split_algorithms
+  qhostty_add_test(split_tree
     SOURCES
-      tests/tst_SplitAlgorithms.cpp
-      src/SplitAlgorithms.cpp
-      src/SplitAlgorithms.h
+      tests/tst_SplitTree.cpp
+      src/SplitTree.cpp
+      src/SplitTree.h
     LIBRARIES
-      Ghostty::Core
+      Qt6::Widgets
   )
-  add_dependencies(qhostty_split_algorithms_test qhostty_libghostty)
+  set_tests_properties(qhostty_split_tree PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
   qhostty_add_test(key_event_translation
     SOURCES
       tests/tst_KeyEventTranslation.cpp

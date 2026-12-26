@@ -231,8 +231,8 @@ bool ClosedItems::redo() {
 }
 
 void ClosedItems::reopen(const ClosedSplit& split) {
-  if (split.place.tab != nullptr) {
-    split.place.tab->reopenTerminal(split.terminal, split.place);
+  if (split.tab != nullptr) {
+    split.tab->reopenTerminal(split.terminal, split.place);
   } else {
     // The rest of the tab is gone.
     MainWindow* window = m_app->windowForNewTab();
