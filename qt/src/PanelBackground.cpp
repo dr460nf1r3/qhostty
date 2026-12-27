@@ -7,6 +7,7 @@
 #include <QDockWidget>
 #include <QEvent>
 #include <QRegion>
+#include <QScopedValueRollback>
 #include <QWidget>
 #include <QWindow>
 
@@ -33,6 +34,7 @@ QList<PanelBackground*>& allPanels() {
 PanelBackground::PanelBackground(EmbeddedTabs* tabs)
     : QObject(tabs), m_tabs(tabs) {
   allPanels().append(this);
+  watchAncestors();
 }
 
 PanelBackground::~PanelBackground() {
@@ -61,11 +63,29 @@ void PanelBackground::scheduleUpdate() {
 
 bool PanelBackground::eventFilter(QObject* watched, QEvent* event) {
   switch (event->type()) {
-    case QEvent::Move:
-    case QEvent::Resize:
     case QEvent::Show:
     case QEvent::Hide:
+      if (const auto* widget = qobject_cast<QWidget*>(watched);
+          widget != nullptr && widget != m_tabs) {
+        if (m_recreatingHost && !widget->isWindow()) {
+          // The panel did not change. Dolphin would connect to the part again.
+          return true;
+        }
+        if (event->type() == QEvent::Show && widget->isWindow() &&
+            !event->spontaneous() && !m_recreatingHost) {
+          // The window is not on the screen yet, so nobody sees a new one.
+          update();
+          break;
+        }
+      }
+      scheduleUpdate();
+      break;
     case QEvent::ParentChange:
+      watchAncestors();
+      scheduleUpdate();
+      break;
+    case QEvent::Move:
+    case QEvent::Resize:
       scheduleUpdate();
       break;
     default:
@@ -78,9 +98,11 @@ void PanelBackground::update() {
   m_updatePending = false;
   watchAncestors();
   // Not later than necessary: Yakuake sets the position of its window when it
-  // shows the window, and a new native window would lose it.
-  if (m_transparent &&
-      (m_tabs->isVisible() || !m_tabs->window()->isVisible())) {
+  // shows the window, and a new native window would lose it. Qt shows the tabs
+  // later than the panel if the host creates them while it appears.
+  const QWidget* panel = m_tabs->parentWidget();
+  if (m_transparent && panel != nullptr &&
+      (panel->isVisible() || !m_tabs->window()->isVisible())) {
     prepareHost();
   }
   updateBlur();
@@ -115,6 +137,7 @@ void PanelBackground::prepareHost() {
     // Something else in the host uses OpenGL. The terminals stay opaque.
     return;
   }
+  const QScopedValueRollback<bool> recreating(m_recreatingHost, true);
   makeTransparent(host);
   qhostty::forgetBackgroundBlur(host->windowHandle());
   // Qt recreates the window of the host for OpenGL, now with transparency.

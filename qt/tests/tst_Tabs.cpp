@@ -46,6 +46,7 @@
 #include <QTemporaryDir>
 #include <QToolButton>
 #include <QTreeWidget>
+#include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QWindow>
 #include <QtTest>
@@ -83,6 +84,32 @@ EmbeddedTabs* addDockedTabs(QMainWindow* host, QDockWidget* dock) {
   host->addDockWidget(Qt::BottomDockWidgetArea, dock);
   return tabs;
 }
+
+// Creates transparent tabs when it is shown, as the panel of Dolphin does.
+class LazyPanel final : public QWidget {
+ public:
+  using QWidget::QWidget;
+
+  EmbeddedTabs* tabs = nullptr;
+  int shown = 0;
+
+ protected:
+  void showEvent(QShowEvent* event) override {
+    ++shown;
+    if (tabs == nullptr) {
+      auto app =
+          std::make_shared<GhosttyApp>(nullptr, GhosttyApp::Mode::Embedded);
+      ghostty_config_t config = configFromText(transparentConfig);
+      if (app->initialize() && config != nullptr) {
+        tabs = new EmbeddedTabs(std::move(app), this);
+        tabs->findChild<PanelBackground*>()->applyConfig(config);
+        (new QVBoxLayout(this))->addWidget(tabs);
+      }
+      ghostty_config_free(config);
+    }
+    QWidget::showEvent(event);
+  }
+};
 
 // Keeps the tabs in a list, without a tab bar.
 class FakeHost final : public TabHost {
@@ -148,6 +175,7 @@ class TabsTest final : public QObject {
   void sendsDroppedFiles();
   void keepsHostWindow();
   void preparesHiddenHost();
+  void preparesHostBeforeItAppears();
   void makesHostTransparent();
   void restoresLayouts();
   void keepsAmpersandInTitle();
@@ -1377,6 +1405,28 @@ void TabsTest::preparesHiddenHost() {
   QCoreApplication::processEvents();
   QVERIFY(window != nullptr);
   QCOMPARE(host.windowHandle(), window);
+}
+
+void TabsTest::preparesHostBeforeItAppears() {
+  if (QGuiApplication::platformName() == QStringLiteral("offscreen")) {
+    QSKIP("The platform has no OpenGL widgets");
+  }
+  QMainWindow host;
+  auto* dock = new QDockWidget(&host);
+  auto* panel = new LazyPanel(dock);
+  dock->setWidget(panel);
+  host.addDockWidget(Qt::BottomDockWidgetArea, dock);
+
+  host.show();
+  QVERIFY(panel->tabs != nullptr);
+  QVERIFY(!panel->tabs->hasNativeTabs());
+  const QPointer<QWindow> window = host.windowHandle();
+  QVERIFY(window != nullptr);
+  QVERIFY(window->requestedFormat().hasAlpha());
+  QVERIFY(QTest::qWaitForWindowExposed(&host));
+  QCoreApplication::processEvents();
+  QCOMPARE(host.windowHandle(), window);
+  QCOMPARE(panel->shown, 1);
 }
 
 void TabsTest::makesHostTransparent() {
