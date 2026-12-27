@@ -28,6 +28,8 @@ constexpr int maximumPreviewWidth = 240;
 constexpr auto placeDelay = 300ms;
 // Programs such as ssh and sudo can start and end without a new title.
 constexpr auto placeInterval = 2s;
+// A new program can start others first, for example a shell before podman.
+constexpr int placeChecks = 3;
 
 using Direction = SplitTree::Direction;
 
@@ -101,8 +103,10 @@ TerminalTab::TerminalTab(GhosttyApp* app,
           &TerminalTab::updatePlace);
   connect(app, &GhosttyApp::tabTitleFormatChanged, this,
           &TerminalTab::updatePlace);
-  connect(app, &GhosttyApp::splitHeadersChanged, this,
-          &TerminalTab::updateSplitState);
+  connect(app, &GhosttyApp::preferenceChanged, this, [this] {
+    updateSplitState();
+    updatePlace();
+  });
 
   fill(m_splits);
   const QList<TerminalWidget*> all = terminals();
@@ -261,11 +265,12 @@ void TerminalTab::setColorRole(qhostty::TabColorRole role) {
   const qhostty::TabColorRole before = colorRole();
   m_colorRole = role;
   if (colorRole() != before) {
-    emit colorRoleChanged(colorRole());
+    emit markChanged();
   }
 }
 
 void TerminalTab::schedulePlaceUpdate() {
+  m_placeChecks = placeChecks;
   // Do not start again: some programs change the title all the time.
   if (!m_placeTimer->isActive() ||
       m_placeTimer->remainingTimeAsDuration() > placeDelay) {
@@ -274,20 +279,42 @@ void TerminalTab::schedulePlaceUpdate() {
 }
 
 void TerminalTab::updatePlace() {
+  // The shell also sets a title when a command starts.
+  updateCommandStatus();
   const qhostty::TabColorRole before = colorRole();
   const qhostty::TabColorRules& rules = *m_app->tabColorRules();
   const qhostty::TabTitleFormat& format = m_app->tabTitleFormat();
   m_ruleColorRole = qhostty::TabColorRole::None;
+  const bool marksContainers =
+      m_app->isEnabled(GhosttyApp::Preference::ContainerMarks);
+  bool isWatched = !rules.rules().isEmpty() || !format.isEmpty();
   QString formatted;
-  if (m_active != nullptr && (!rules.rules().isEmpty() || !format.isEmpty())) {
-    qhostty::TabPlace place = qhostty::foregroundPlace(m_active->surface());
-    place.directory = m_active->currentDirectory();
-    m_ruleColorRole = rules.colorFor(place);
-    formatted = format.format(place, m_active->title());
+  for (TerminalWidget* terminal : terminals()) {
+    qhostty::TabPlace place;
+    if (isWatched || marksContainers) {
+      place = qhostty::foregroundPlace(terminal->surface());
+    }
+    const bool isMarked = marksContainers && place.container;
+    terminal->setContainerMark(isMarked ? place.container->displayName()
+                                        : QString());
+    isWatched = isWatched || isMarked || place.startsContainer;
+    if (terminal == m_active) {
+      place.directory = terminal->currentDirectory();
+      m_ruleColorRole = rules.colorFor(place);
+      if (isMarked && m_ruleColorRole == qhostty::TabColorRole::None) {
+        m_ruleColorRole = place.container->colorRole();
+      }
+      formatted = format.format(place, terminal->title());
+    }
+  }
+  // Without rules and a format, only a container is of interest. It is rare, so
+  // the timer stops if there is none.
+  m_placeChecks = (std::max)(m_placeChecks - 1, 0);
+  if (isWatched || (marksContainers && m_placeChecks > 0)) {
     m_placeTimer->start(placeInterval);
   }
   if (colorRole() != before) {
-    emit colorRoleChanged(colorRole());
+    emit markChanged();
   }
   if (m_formattedTitle != formatted) {
     m_formattedTitle = formatted;
@@ -323,13 +350,34 @@ void TerminalTab::hideEvent(QHideEvent* event) {
 void TerminalTab::setBackground(bool background) {
   for (TerminalWidget* terminal : terminals()) {
     terminal->outputMonitor()->setBackground(background);
+    // The user sees or saw it.
+    terminal->clearCommandResult();
+  }
+  updateCommandStatus();
+}
+
+void TerminalTab::updateCommandStatus() {
+  using qhostty::CommandStatus;
+  CommandStatus status = CommandStatus::None;
+  if (isHidden() && m_app->isEnabled(GhosttyApp::Preference::CommandStatus)) {
+    for (const TerminalWidget* terminal : terminals()) {
+      const CommandStatus current = terminal->commandStatus();
+      if (current != CommandStatus::Running ||
+          !qhostty::foregroundPlace(terminal->surface()).isRemote()) {
+        status = (std::max)(status, current);
+      }
+    }
+  }
+  if (m_commandStatus != status) {
+    m_commandStatus = status;
+    emit markChanged();
   }
 }
 
 void TerminalTab::setOutputAlert(bool alert) {
   if (m_outputAlert != alert) {
     m_outputAlert = alert;
-    emit outputAlertChanged(alert);
+    emit markChanged();
   }
 }
 
@@ -549,9 +597,7 @@ void TerminalTab::connectTerminal(TerminalWidget* terminal) {
           [this, terminal] { setActive(terminal); });
   connect(terminal, &TerminalWidget::titleChanged, this,
           [this, terminal](const QString&) {
-            if (terminal == m_active) {
-              schedulePlaceUpdate();
-            }
+            schedulePlaceUpdate();
             if (terminal == m_active && m_titleOverride.isEmpty()) {
               emit titleChanged(title());
             }
@@ -565,6 +611,8 @@ void TerminalTab::connectTerminal(TerminalWidget* terminal) {
       setOutputAlert(true);
     }
   });
+  connect(terminal, &TerminalWidget::commandStatusChanged, this,
+          &TerminalTab::updateCommandStatus);
   connect(terminal, &TerminalWidget::tabTitleChanged, this,
           [this](const QString& title) { setTitleOverride(title); });
   connect(terminal, &TerminalWidget::closeRequested, this,
@@ -606,7 +654,9 @@ void TerminalTab::updateSplitState() {
     terminal->setSplitDimmed(all.size() > 1 && terminal != m_active);
     terminal->setSplitCount(static_cast<int>(all.size()));
     SplitPane* pane = SplitPane::of(terminal);
-    pane->setHeaderVisible(all.size() > 1 && m_app->splitHeaders());
+    pane->setHeaderVisible(
+        all.size() > 1 &&
+        m_app->isEnabled(GhosttyApp::Preference::SplitHeaders));
     pane->header()->setActive(terminal == m_active);
     pane->header()->setZoomed(m_splits.zoomed() != nullptr);
   }

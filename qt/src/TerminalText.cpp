@@ -76,6 +76,19 @@ QStringList viewportLinks(ghostty_surface_t surface, const QString& directory) {
   return found;
 }
 
+QList<TextLine> textLines(ghostty_surface_t surface, TextArea area) {
+  QList<TextLine> lines;
+  if (surface != nullptr) {
+    ghostty_surface_enumerate_lines(
+        surface, area == TextArea::Viewport, &lines,
+        [](void* userdata, uint64_t row, const char* text, uintptr_t length) {
+          static_cast<QList<TextLine>*>(userdata)->append(
+              {row, QString::fromUtf8(text, static_cast<qsizetype>(length))});
+        });
+  }
+  return lines;
+}
+
 QByteArray exportText(ghostty_surface_t surface,
                       ghostty_export_content_e content,
                       ghostty_export_format_e format) {

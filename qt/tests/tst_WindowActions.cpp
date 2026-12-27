@@ -672,12 +672,12 @@ void WindowActionsTest::movesSplitToNewWindow() {
 void WindowActionsTest::showsSplitHeaders() {
   GhosttyApp ghostty;
   QVERIFY(ghostty.initialize());
-  QVERIFY(!ghostty.splitHeaders());
+  QVERIFY(!ghostty.isEnabled(GhosttyApp::Preference::SplitHeaders));
   MainWindow window(&ghostty);
   window.show();
   TerminalTab* tab = window.currentTab();
   TerminalWidget* first = tab->activeTerminal();
-  ghostty.setSplitHeaders(true);
+  ghostty.setEnabled(GhosttyApp::Preference::SplitHeaders, true);
   const auto header = [](const TerminalWidget* terminal) {
     return SplitPane::of(terminal)->header();
   };
@@ -708,7 +708,7 @@ void WindowActionsTest::showsSplitHeaders() {
   emit second->newTabRequested();
   QVERIFY(header(first)->isHidden());
   QVERIFY(header(second)->isHidden());
-  ghostty.setSplitHeaders(false);
+  ghostty.setEnabled(GhosttyApp::Preference::SplitHeaders, false);
   tab->newSplit(first, GHOSTTY_SPLIT_DIRECTION_DOWN);
   QVERIFY(header(first)->isHidden());
 }

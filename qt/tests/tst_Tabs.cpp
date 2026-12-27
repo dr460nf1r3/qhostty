@@ -1,3 +1,4 @@
+#include "Containers.h"
 #include "EmbeddedTabs.h"
 #include "GhosttyApp.h"
 #include "Layouts.h"
@@ -11,6 +12,7 @@
 #include "TabColorRules.h"
 #include "TabColors.h"
 #include "TabOverview.h"
+#include "TabSearch.h"
 #include "TabSet.h"
 #include "TerminalTab.h"
 #include "TerminalText.h"
@@ -20,7 +22,9 @@
 #include <QClipboard>
 #include <QDir>
 #include <QDockWidget>
+#include <QDropEvent>
 #include <QFileInfo>
+#include <QInputDialog>
 #include <QKeyEvent>
 #include <QKeySequenceEdit>
 #include <QLabel>
@@ -29,6 +33,7 @@
 #include <QMainWindow>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QPalette>
 #include <QPointer>
 #include <QPushButton>
@@ -38,6 +43,7 @@
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QToolButton>
+#include <QTreeWidget>
 #include <QWheelEvent>
 #include <QWindow>
 #include <QtTest>
@@ -125,6 +131,7 @@ class TabsTest final : public QObject {
   void showsTabMenu();
   void stylesTabBar();
   void colorsTabsWithOutputAlerts();
+  void showsCommandStatus();
   void switchesTabsByHorizontalScroll();
   void insertsNewTabs();
   void focusesTabAfterClose();
@@ -132,6 +139,9 @@ class TabsTest final : public QObject {
   void sharesInput();
   void typesInAllTabs();
   void colorsTabsByRules();
+  void marksContainers();
+  void searchesAllTabs();
+  void sendsDroppedFiles();
   void keepsHostWindow();
   void preparesHiddenHost();
   void makesHostTransparent();
@@ -280,7 +290,9 @@ void TabsTest::handlesTabBarClicks() {
   QCOMPARE(tabBar->count(), 3);
   auto* newTab =
       window.findChild<QToolButton*>(QStringLiteral("qhostty-new-tab"));
-  QCOMPARE(newTab->menu()->actions().size(), 4);
+  // Presets, places, SSH hosts and layouts.
+  QCOMPARE(newTab->menu()->actions().size(),
+           qhostty::ContainerList::isAvailable() ? 5 : 4);
   newTab->click();
   QCOMPARE(tabBar->count(), 4);
 }
@@ -363,6 +375,51 @@ void TabsTest::colorsTabsWithOutputAlerts() {
   QVERIFY(!tabBar->tabTextColor(0).isValid());
 }
 
+void TabsTest::showsCommandStatus() {
+  using qhostty::CommandStatus;
+  constexpr auto preference = GhosttyApp::Preference::CommandStatus;
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  const auto restore =
+      qScopeGuard([&] { ghostty.setEnabled(preference, true); });
+  // As the shell integration reports a command.
+  MainWindow window(
+      &ghostty, nullptr,
+      {.command = QStringLiteral(
+           R"(sh -c 'while read code; do printf "\033]133;A\007\033]133;C\007"; read end; printf "\033]133;D;$code\007"; done')")});
+  window.show();
+  auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
+  TerminalTab* first = window.currentTab();
+  TerminalWidget* terminal = first->activeTerminal();
+  if (terminal->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  terminal->writeInput(QStringLiteral("3\r"));
+  QTRY_COMPARE(terminal->commandStatus(), CommandStatus::Running);
+  // The user sees the current tab.
+  QCOMPARE(first->commandStatus(), CommandStatus::None);
+
+  window.addTab();
+  QCOMPARE(first->commandStatus(), CommandStatus::Running);
+  QVERIFY(!tabBar->tabIcon(0).isNull());
+  QVERIFY(tabBar->tabToolTip(0).endsWith(QStringLiteral("\nCommand Running")));
+  terminal->writeInput(QStringLiteral("\r"));
+  QTRY_COMPARE(first->commandStatus(), CommandStatus::Failed);
+
+  ghostty.setEnabled(preference, false);
+  QCOMPARE(first->commandStatus(), CommandStatus::None);
+  ghostty.setEnabled(preference, true);
+  QCOMPARE(first->commandStatus(), CommandStatus::Failed);
+
+  // The result is gone after the user saw the tab.
+  tabBar->setCurrentIndex(0);
+  QVERIFY(tabBar->tabIcon(0).isNull());
+  tabBar->setCurrentIndex(1);
+  QCOMPARE(first->commandStatus(), CommandStatus::None);
+  terminal->writeInput(QStringLiteral("0\r\r"));
+  QTRY_COMPARE(first->commandStatus(), CommandStatus::Succeeded);
+}
+
 void TabsTest::switchesTabsByHorizontalScroll() {
   GhosttyApp ghostty;
   QVERIFY(ghostty.initialize());
@@ -442,9 +499,10 @@ void TabsTest::focusesTabAfterClose() {
 }
 
 void TabsTest::switchesTabsInLastUsedOrder() {
-  const auto restore =
-      qScopeGuard([] { GhosttyApp::setLastUsedTabOrder(false); });
+  constexpr auto lastUsedOrder = GhosttyApp::Preference::LastUsedTabOrder;
   GhosttyApp ghostty;
+  const auto restore =
+      qScopeGuard([&] { ghostty.setEnabled(lastUsedOrder, false); });
   QVERIFY(ghostty.initialize());
   MainWindow window(&ghostty);
   window.show();
@@ -468,13 +526,13 @@ void TabsTest::switchesTabsInLastUsedOrder() {
   };
 
   // Off by default: the order of the tab bar.
-  QVERIFY(!GhosttyApp::lastUsedTabOrder());
+  QVERIFY(!ghostty.isEnabled(lastUsedOrder));
   tabBar->setCurrentIndex(0);
   ctrlTab();
   QCOMPARE(tabBar->currentIndex(), 1);
   releaseCtrl();
 
-  GhosttyApp::setLastUsedTabOrder(true);
+  ghostty.setEnabled(lastUsedOrder, true);
   tabBar->setCurrentIndex(2);
   tabBar->setCurrentIndex(0);  // Last used: 0, 2, 1.
   ctrlTab();
@@ -998,6 +1056,168 @@ void TabsTest::colorsTabsByRules() {
   QCOMPARE(tab->userColorRole(), qhostty::TabColorRole::None);
   QVERIFY(ghostty.tabColorRules()->save({}));
   QCOMPARE(tab->colorRole(), qhostty::TabColorRole::None);
+}
+
+void TabsTest::marksContainers() {
+  constexpr auto preference = GhosttyApp::Preference::ContainerMarks;
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  const auto restore =
+      qScopeGuard([&] { ghostty.setEnabled(preference, true); });
+  // A shell with the name of podman that runs the script "exec".
+  QTemporaryDir directory;
+  QVERIFY(QFile::link(QStringLiteral("/bin/sh"),
+                      directory.filePath(QStringLiteral("podman"))));
+  QFile script(directory.filePath(QStringLiteral("exec")));
+  QVERIFY(script.open(QIODevice::WriteOnly));
+  // Marks the start of a command.
+  script.write("printf '\\033]133;C\\007'; read line; exit 0\n");
+  script.close();
+  MainWindow window(&ghostty, nullptr,
+                    {.directory = directory.path(),
+                     .command = QStringLiteral(
+                         "sh -c './podman exec -it web sh; sleep 30'")});
+  window.show();
+  TerminalTab* tab = window.currentTab();
+  TerminalWidget* terminal = tab->activeTerminal();
+  if (terminal->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  const auto* badge =
+      terminal->findChild<QLabel*>(QStringLiteral("qhostty-container"));
+  QTRY_COMPARE(badge->text(), QStringLiteral("Podman: web"));
+  QVERIFY(tab->colorRole() != qhostty::TabColorRole::None);
+
+  ghostty.setEnabled(preference, false);
+  QVERIFY(badge->isHidden());
+  QCOMPARE(tab->colorRole(), qhostty::TabColorRole::None);
+  ghostty.setEnabled(preference, true);
+  QVERIFY(!badge->isHidden());
+
+  // The shell in the container is not shown as a running command.
+  QCOMPARE(terminal->commandStatus(), qhostty::CommandStatus::Running);
+  window.addTab({});
+  QCOMPARE(tab->commandStatus(), qhostty::CommandStatus::None);
+
+  // The user leaves the container.
+  terminal->writeInput(QStringLiteral("\r"));
+  QTRY_COMPARE(tab->commandStatus(), qhostty::CommandStatus::Running);
+  QTRY_VERIFY(badge->isHidden());
+  QCOMPARE(tab->colorRole(), qhostty::TabColorRole::None);
+}
+
+void TabsTest::searchesAllTabs() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty, nullptr,
+                    {.command = QStringLiteral(
+                         "sh -c 'echo Needle one; seq 2000; exec sleep 30'")});
+  window.show();
+  TerminalWidget* first = window.currentTab()->activeTerminal();
+  if (first->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  window.addTab(
+      {.command = QStringLiteral("sh -c 'echo a needle; exec sleep 30'")});
+  TerminalWidget* second = window.currentTab()->activeTerminal();
+  QTRY_VERIFY(
+      qhostty::viewportText(first->surface()).contains(QStringLiteral("2000")));
+  QTRY_VERIFY(qhostty::viewportText(second->surface())
+                  .contains(QStringLiteral("needle")));
+
+  second->togglePopup(TerminalWidget::Popup::TabSearch);
+  auto* popup = window.findChild<TabSearch*>();
+  QVERIFY(popup != nullptr);
+  auto* list = popup->findChild<QTreeWidget*>();
+  auto* search = popup->findChild<QLineEdit*>();
+  search->setText(QStringLiteral("n"));
+  QCOMPARE(list->topLevelItemCount(), 0);
+  search->setText(QStringLiteral("NEEDLE"));
+  QCOMPARE(list->topLevelItemCount(), 2);
+  QCOMPARE(list->topLevelItem(0)->text(0), QStringLiteral("a needle"));
+  QCOMPARE(list->topLevelItem(1)->text(0), QStringLiteral("Needle one"));
+
+  QTest::keyClick(search, Qt::Key_Down);
+  QTest::keyClick(search, Qt::Key_Return);
+  QCOMPARE(window.currentTab()->activeTerminal(), first);
+  QTRY_VERIFY(qhostty::viewportText(first->surface())
+                  .startsWith(QStringLiteral("Needle one")));
+}
+
+void TabsTest::sendsDroppedFiles() {
+  QTemporaryDir directory;
+  const auto write = [&directory](const char* name, const QByteArray& text) {
+    QFile file(directory.filePath(QString::fromLatin1(name)));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(text);
+    file.setPermissions(file.permissions() | QFile::ExeOwner);
+  };
+  // A shell with the name of ssh that runs the script "host".
+  QVERIFY(QFile::link(QStringLiteral("/bin/sh"),
+                      directory.filePath(QStringLiteral("ssh"))));
+  write("host", "printf '\\033]0;me@host: ~/in box\\007'; read line; exit 0\n");
+  write("scp",
+        "#!/bin/sh\nfor last; do :; done; echo \"$last\" > ${0%scp}target\n"
+        "test \"$last\" = 'host:in box/'\n");
+  const QByteArray path = qgetenv("PATH");
+  const auto restore = qScopeGuard([&path] { qputenv("PATH", path); });
+  qputenv("PATH", directory.path().toLocal8Bit() + ':' + path);
+
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty, nullptr,
+                    {.directory = directory.path(),
+                     .command = QStringLiteral("sh -c './ssh host; exit'")});
+  window.show();
+  TerminalTab* tab = window.currentTab();
+  TerminalWidget* terminal = tab->activeTerminal();
+  if (terminal->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  QTRY_COMPARE(terminal->title(), QStringLiteral("me@host: ~/in box"));
+
+  QMimeData mime;
+  mime.setUrls(
+      {QUrl::fromLocalFile(directory.filePath(QStringLiteral("scp")))});
+  const auto openDialog = [&]() -> QInputDialog* {
+    // Qt sends a drop only to the widget that accepted the drag.
+    QDragEnterEvent enter({5, 5}, Qt::CopyAction, &mime, Qt::LeftButton, {});
+    QCoreApplication::sendEvent(terminal, &enter);
+    QDropEvent drop({5, 5}, Qt::CopyAction, &mime, Qt::LeftButton, {});
+    QCoreApplication::sendEvent(terminal, &drop);
+    for (QMenu* menu : terminal->findChildren<QMenu*>()) {
+      for (QAction* action : menu->actions()) {
+        if (action->text() == QStringLiteral("Send to host…")) {
+          action->trigger();
+          menu->close();
+          return terminal->findChild<QInputDialog*>();
+        }
+      }
+    }
+    return nullptr;
+  };
+  QPointer<QInputDialog> dialog = openDialog();
+  QVERIFY(dialog != nullptr);
+  QCOMPARE(dialog->textValue(), QStringLiteral("~/in box"));
+  dialog->accept();
+  QCOMPARE(tab->terminals().size(), 2);
+  // The split closes after the copy.
+  QTRY_COMPARE_WITH_TIMEOUT(tab->terminals().size(), 1, 10000);
+  QFile target(directory.filePath(QStringLiteral("target")));
+  QVERIFY(target.open(QIODevice::ReadOnly));
+  QCOMPARE(target.readAll(), QByteArray("host:in box/\n"));
+
+  // After an error, it stays open.
+  QTRY_VERIFY(dialog == nullptr);
+  dialog = openDialog();
+  QVERIFY(dialog != nullptr);
+  dialog->setTextValue({});
+  dialog->accept();
+  QCOMPARE(tab->terminals().size(), 2);
+  const auto* status = tab->terminals().constLast()->findChild<QLabel*>(
+      QStringLiteral("qhostty-status"));
+  QTRY_VERIFY(status->text().contains(u'1'));
+  QCOMPARE(tab->terminals().size(), 2);
 }
 
 void TabsTest::keepsHostWindow() {

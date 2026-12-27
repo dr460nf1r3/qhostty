@@ -21,6 +21,7 @@ class tst_SshLink final : public QObject {
   void readsArguments_data();
   void readsArguments();
   void opensFolder();
+  void copiesFiles();
 };
 
 void tst_SshLink::makesCommand_data() {
@@ -101,8 +102,9 @@ void tst_SshLink::readsArguments_data() {
                         << QString::fromLatin1(target);
   };
   row("ssh host", "host");
-  row("/usr/bin/ssh -vp 22 root@host uptime", "root@host");
-  row("ssh -p22 -l me -- host", "me@host");
+  row("/usr/bin/ssh -vp 22 root@host uptime", "root@host (22)");
+  row("ssh -p22 -l me -- host", "me@host (22)");
+  row("ssh host -p 22", "host (22)");
   row("ssh -oUser=x -i key host", "host");
   row("ssh ssh://me@host:22", "me@host (22)");
   row("ssh -V", "");
@@ -114,6 +116,27 @@ void tst_SshLink::readsArguments() {
   QFETCH(const QString, target);
   const auto link = qhostty::SshLink::fromArguments(arguments);
   QCOMPARE(link ? link->displayName() : QString(), target);
+}
+
+void tst_SshLink::copiesFiles() {
+  const auto command = [](const char* line, const QString& directory) {
+    const auto link =
+        SshLink::fromArguments(QString::fromLatin1(line).split(u' '));
+    return link ? link->copyCommand(
+                      {QStringLiteral("/tmp/it's"), QStringLiteral("/tmp/b")},
+                      directory)
+                : QString();
+  };
+  QCOMPARE(command("ssh host", {}),
+           QStringLiteral(R"(scp -r -- '/tmp/it'\''s' '/tmp/b' 'host:')"));
+  QCOMPARE(
+      command("ssh -tvp 22 -i key -L 1:a:2 -J jump me@host",
+              QStringLiteral("~/a b")),
+      QStringLiteral(
+          R"(scp -r -P 22 -i 'key' -J 'jump' -- '/tmp/it'\''s' '/tmp/b' 'me@host:a b/')"));
+  QCOMPARE(command("ssh -4C ::1", QStringLiteral("/srv/")),
+           QStringLiteral(
+               R"(scp -r -4 -C -- '/tmp/it'\''s' '/tmp/b' '[::1]:/srv/')"));
 }
 
 void tst_SshLink::opensFolder() {

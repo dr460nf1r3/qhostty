@@ -218,6 +218,22 @@
         <source>Change to This Folder</source>
         <translation>In diesen Ordner wechseln</translation>
     </message>
+    <message>
+        <source>Send to %1</source>
+        <translation>An %1 senden</translation>
+    </message>
+    <message>
+        <source>Folder on %1 (empty for the home folder):</source>
+        <translation>Ordner auf %1 (leer für den persönlichen Ordner):</translation>
+    </message>
+    <message>
+        <source>Sent to %1</source>
+        <translation>An %1 gesendet</translation>
+    </message>
+    <message>
+        <source>Send to %1…</source>
+        <translation>An %1 senden …</translation>
+    </message>
 </context>
 <context>
     <name>GhosttyApp</name>
@@ -257,6 +273,10 @@
         <source>Cannot save the tab titles</source>
         <translation>Tab-Titel können nicht gespeichert werden</translation>
     </message>
+    <message>
+        <source>Cannot save the text patterns</source>
+        <translation>Die Textmuster können nicht gespeichert werden</translation>
+    </message>
 </context>
 <context>
     <name>GlobalMenu</name>
@@ -287,6 +307,10 @@
     <message>
         <source>About Qhostty</source>
         <translation>Über Qhostty</translation>
+    </message>
+    <message>
+        <source>Find in All Tabs…</source>
+        <translation>In allen Tabs suchen …</translation>
     </message>
 </context>
 <context>
@@ -350,29 +374,6 @@
     <message>
         <source>One value per line</source>
         <translation>Ein Wert pro Zeile</translation>
-    </message>
-</context>
-<context>
-    <name>LinkPicker</name>
-    <message>
-        <source>Open Link</source>
-        <translation>Link öffnen</translation>
-    </message>
-    <message>
-        <source>Search links on the screen</source>
-        <translation>Links auf dem Bildschirm suchen</translation>
-    </message>
-    <message>
-        <source>There are no links on the screen.</source>
-        <translation>Auf dem Bildschirm sind keine Links.</translation>
-    </message>
-    <message>
-        <source>No link matches.</source>
-        <translation>Kein passender Link.</translation>
-    </message>
-    <message>
-        <source>Enter opens the link. %1 copies it.</source>
-        <translation>Eingabe öffnet den Link. %1 kopiert ihn.</translation>
     </message>
 </context>
 <context>
@@ -502,12 +503,43 @@
         <source>New Tab in Place</source>
         <translation>Neuer Tab an Ort</translation>
     </message>
+    <message>
+        <source>No Containers</source>
+        <translation>Keine Container</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Suche läuft …</translation>
+    </message>
+    <message>
+        <source>New Container Tab</source>
+        <translation>Neuer Container-Tab</translation>
+    </message>
 </context>
 <context>
     <name>QhosttyPart</name>
     <message>
         <source>Ghostty cannot start.</source>
         <translation>Ghostty kann nicht starten.</translation>
+    </message>
+</context>
+<context>
+    <name>ScreenTexts</name>
+    <message>
+        <source>Link</source>
+        <translation>Link</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Datei</translation>
+    </message>
+    <message>
+        <source>Hash</source>
+        <translation>Hash</translation>
+    </message>
+    <message>
+        <source>IP Address</source>
+        <translation>IP-Adresse</translation>
     </message>
 </context>
 <context>
@@ -737,12 +769,39 @@
         <source>Visited</source>
         <translation>Besucht</translation>
     </message>
+    <message>
+        <source>Command Running</source>
+        <translation>Befehl läuft</translation>
+    </message>
 </context>
 <context>
     <name>TabOverview</name>
     <message>
         <source>Search tabs</source>
         <translation>Tabs suchen</translation>
+    </message>
+</context>
+<context>
+    <name>TabSearch</name>
+    <message>
+        <source>Find in All Tabs</source>
+        <translation>In allen Tabs suchen</translation>
+    </message>
+    <message>
+        <source>Search the text of all tabs</source>
+        <translation>Text aller Tabs durchsuchen</translation>
+    </message>
+    <message>
+        <source>No line matches.</source>
+        <translation>Keine Zeile passt.</translation>
+    </message>
+    <message>
+        <source>Enter shows the line.</source>
+        <translation>Eingabe zeigt die Zeile.</translation>
+    </message>
+    <message>
+        <source>Type at least %1 characters.</source>
+        <translation>Mindestens %1 Zeichen eingeben.</translation>
     </message>
 </context>
 <context>
@@ -770,6 +829,10 @@
     <message>
         <source>Title from the Program</source>
         <translation>Titel des Programms</translation>
+    </message>
+    <message>
+        <source>Container</source>
+        <translation>Container</translation>
     </message>
 </context>
 <context>
@@ -951,10 +1014,6 @@
         <translation>Über Qhostty</translation>
     </message>
     <message>
-        <source>Open Link…</source>
-        <translation>Link öffnen …</translation>
-    </message>
-    <message>
         <source>Move Split to New Window</source>
         <translation>Bereich in neues Fenster verschieben</translation>
     </message>
@@ -1013,6 +1072,26 @@
     <message>
         <source>Close Other Tabs</source>
         <translation>Andere Tabs schließen</translation>
+    </message>
+    <message>
+        <source>Pick Link or Text…</source>
+        <translation>Link oder Text auswählen …</translation>
+    </message>
+    <message>
+        <source>Find in All Tabs…</source>
+        <translation>In allen Tabs suchen …</translation>
+    </message>
+    <message>
+        <source>Show Command Status in Background Tabs</source>
+        <translation>Befehlsstatus in Hintergrund-Tabs anzeigen</translation>
+    </message>
+    <message>
+        <source>Mark Tabs in Containers</source>
+        <translation>Tabs in Containern markieren</translation>
+    </message>
+    <message>
+        <source>Text Patterns…</source>
+        <translation>Textmuster …</translation>
     </message>
 </context>
 <context>
@@ -1121,6 +1200,33 @@
     <message>
         <source>Choose a file</source>
         <translation>Datei auswählen</translation>
+    </message>
+</context>
+<context>
+    <name>TextPicker</name>
+    <message>
+        <source>Pick Link or Text</source>
+        <translation>Link oder Text auswählen</translation>
+    </message>
+    <message>
+        <source>Search links, files, hashes and addresses on the screen</source>
+        <translation>Links, Dateien, Hashes und Adressen auf dem Bildschirm suchen</translation>
+    </message>
+    <message>
+        <source>There is no link, file, hash or address on the screen.</source>
+        <translation>Auf dem Bildschirm ist kein Link, keine Datei, kein Hash und keine Adresse.</translation>
+    </message>
+    <message>
+        <source>No text matches.</source>
+        <translation>Kein Text passt.</translation>
+    </message>
+    <message>
+        <source>Enter opens it. %1 inserts it. %2 copies it.</source>
+        <translation>Eingabe öffnet den Eintrag, %1 fügt ihn ein, %2 kopiert ihn.</translation>
+    </message>
+    <message>
+        <source>Enter inserts it. %1 copies it.</source>
+        <translation>Eingabe fügt den Eintrag ein, %1 kopiert ihn.</translation>
     </message>
 </context>
 <context>
@@ -1346,6 +1452,25 @@
     </message>
 </context>
 <context>
+    <name>qhostty::RowsDialog</name>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>Nach oben</translation>
+    </message>
+    <message>
+        <source>Down</source>
+        <translation>Nach unten</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Hinzufügen</translation>
+    </message>
+</context>
+<context>
     <name>qhostty::SettingsWindow</name>
     <message>
         <source>Settings</source>
@@ -1464,20 +1589,28 @@
 <context>
     <name>qhostty::TabColorRulesDialog</name>
     <message>
-        <source>Remove</source>
-        <translation>Entfernen</translation>
+        <source>SSH Host</source>
+        <translation>SSH-Host</translation>
     </message>
     <message>
-        <source>Up</source>
-        <translation>Nach oben</translation>
+        <source>Folder</source>
+        <translation>Ordner</translation>
     </message>
     <message>
-        <source>Down</source>
-        <translation>Nach unten</translation>
+        <source>Root User</source>
+        <translation>Benutzer root</translation>
+    </message>
+    <message>
+        <source>Container</source>
+        <translation>Container</translation>
     </message>
     <message>
         <source>Tab Color Rules</source>
         <translation>Regeln für Tab-Farben</translation>
+    </message>
+    <message>
+        <source>The first rule that matches colors the tab. * matches any text. A color from the tab menu comes first.</source>
+        <translation>Die erste passende Regel färbt den Tab. * steht für beliebigen Text. Eine Farbe aus dem Tab-Menü hat Vorrang.</translation>
     </message>
     <message>
         <source>When</source>
@@ -1490,26 +1623,6 @@
     <message>
         <source>Tab Color</source>
         <translation>Tab-Farbe</translation>
-    </message>
-    <message>
-        <source>The first rule that matches colors the tab. * matches any text. A color from the tab menu comes first.</source>
-        <translation>Die erste passende Regel färbt den Tab. * steht für beliebigen Text. Eine Farbe aus dem Tab-Menü hat Vorrang.</translation>
-    </message>
-    <message>
-        <source>Add</source>
-        <translation>Hinzufügen</translation>
-    </message>
-    <message>
-        <source>SSH Host</source>
-        <translation>SSH-Host</translation>
-    </message>
-    <message>
-        <source>Folder</source>
-        <translation>Ordner</translation>
-    </message>
-    <message>
-        <source>Root User</source>
-        <translation>Benutzer root</translation>
     </message>
 </context>
 <context>
@@ -1533,6 +1646,33 @@
     <message>
         <source>Title from the Program</source>
         <translation>Titel des Programms</translation>
+    </message>
+</context>
+<context>
+    <name>qhostty::TextPatternsDialog</name>
+    <message>
+        <source>Ticket</source>
+        <translation>Ticket</translation>
+    </message>
+    <message>
+        <source>%1 is not valid: %2</source>
+        <translation>%1 ist ungültig: %2</translation>
+    </message>
+    <message>
+        <source>Text Patterns</source>
+        <translation>Textmuster</translation>
+    </message>
+    <message>
+        <source>Pick Link or Text also lists the texts that match these regular expressions. With a group in parentheses, only the text of the first group is used.</source>
+        <translation>„Link oder Text auswählen“ listet auch die Texte auf, die zu diesen regulären Ausdrücken passen. Mit einer Gruppe in Klammern wird nur der Text der ersten Gruppe verwendet.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Name</translation>
+    </message>
+    <message>
+        <source>Regular Expression</source>
+        <translation>Regulärer Ausdruck</translation>
     </message>
 </context>
 <context>

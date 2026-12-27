@@ -1,15 +1,14 @@
 #pragma once
 
+#include "ScreenTexts.h"
 #include "SearchPopup.h"
 
-#include <QStringList>
-
-// Opens or copies a link that is on the screen of a terminal.
-class LinkPicker final : public SearchPopup {
+// Opens, inserts or copies a text that is on the screen of a terminal.
+class TextPicker final : public SearchPopup {
   Q_OBJECT
 
  public:
-  LinkPicker(TerminalWidget* source, QWidget* parent);
+  TextPicker(TerminalWidget* source, QWidget* parent);
 
  protected:
   void addRows(const QString& text) override;
@@ -18,5 +17,7 @@ class LinkPicker final : public SearchPopup {
   bool eventFilter(QObject* watched, QEvent* event) override;
 
  private:
-  QStringList m_links;
+  void insert(qsizetype index);
+
+  QList<qhostty::ScreenText> m_texts;
 };

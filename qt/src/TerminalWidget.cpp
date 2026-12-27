@@ -15,13 +15,13 @@
 #include "InspectorWindow.h"
 #include "KeyEventTranslation.h"
 #include "LauncherProgress.h"
-#include "LinkPicker.h"
 #include "MainWindow.h"
 #include "MouseCursor.h"
 #include "OpenWith.h"
 #include "OutputMonitor.h"
 #include "SearchBar.h"
 #include "ShortcutTranslation.h"
+#include "TabSearch.h"
 #include "TabSet.h"
 #include "TerminalAccessibleText.h"
 #include "TerminalContextMenu.h"
@@ -29,6 +29,7 @@
 #include "TerminalProcess.h"
 #include "TerminalTab.h"
 #include "TerminalText.h"
+#include "TextPicker.h"
 #include "TouchInput.h"
 
 #include <QApplication>
@@ -60,6 +61,7 @@
 #include <QWindow>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -68,6 +70,43 @@
 
 namespace {
 using namespace std::chrono_literals;
+
+struct PopupInfo {
+  TerminalWidget::Popup popup;
+  QKeyCombination shortcut;
+  const QMetaObject* metaObject;
+  SearchPopup* (*create)(TerminalWidget* terminal, TerminalTab* tab);
+};
+
+const std::array popupInfos{
+    PopupInfo{TerminalWidget::Popup::TextPicker,
+              Qt::CTRL | Qt::SHIFT | Qt::Key_L, &TextPicker::staticMetaObject,
+              [](TerminalWidget* terminal, TerminalTab* tab) -> SearchPopup* {
+                return new TextPicker(terminal, tab);
+              }},
+    PopupInfo{
+        TerminalWidget::Popup::TabSearch,
+        Qt::CTRL | Qt::ALT | Qt::SHIFT | Qt::Key_F,
+        &TabSearch::staticMetaObject,
+        [](TerminalWidget* terminal, TerminalTab* tab) -> SearchPopup* {
+          const auto* window = qobject_cast<MainWindow*>(terminal->window());
+          return new TabSearch(
+              terminal,
+              window != nullptr ? window->terminals() : tab->terminals(), tab);
+        }},
+};
+
+const PopupInfo& popupInfo(TerminalWidget::Popup popup) {
+  return *std::find_if(
+      popupInfos.cbegin(), popupInfos.cend(),
+      [popup](const PopupInfo& info) { return info.popup == popup; });
+}
+
+bool isPopupShortcut(QKeyCombination key) {
+  return std::any_of(
+      popupInfos.cbegin(), popupInfos.cend(),
+      [key](const PopupInfo& info) { return info.shortcut == key; });
+}
 
 constexpr auto imagePreviewDelay = 250ms;
 
@@ -137,11 +176,13 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
     m_imagePreview->show(fileUnder(mapFromGlobal(position)).path, position);
   });
 
-  auto* linkShortcut = new QShortcut(linkPickerShortcut(), this);
-  linkShortcut->setContext(Qt::WidgetShortcut);
-  linkShortcut->setAutoRepeat(false);
-  connect(linkShortcut, &QShortcut::activated, this,
-          &TerminalWidget::showLinkPicker);
+  for (const PopupInfo& info : popupInfos) {
+    auto* shortcut = new QShortcut(info.shortcut, this);
+    shortcut->setContext(Qt::WidgetShortcut);
+    shortcut->setAutoRepeat(false);
+    connect(shortcut, &QShortcut::activated, this,
+            [this, popup = info.popup] { togglePopup(popup); });
+  }
 
   m_overlays->setScrollbarEnabled(showsScrollbar());
   connectTouchInput();
@@ -214,6 +255,29 @@ bool TerminalWidget::hasRunningProcess() const {
 QString TerminalWidget::foregroundName() const {
   const std::optional<int> pid = qhostty::commandPid(m_surface);
   return pid ? qhostty::processName(*pid) : QString();
+}
+
+qhostty::CommandStatus TerminalWidget::commandStatus() const {
+  return m_surface != nullptr && ghostty_surface_command_runs(m_surface)
+             ? qhostty::CommandStatus::Running
+             : m_commandResult;
+}
+
+void TerminalWidget::clearCommandResult() {
+  m_commandResult = qhostty::CommandStatus::None;
+}
+
+void TerminalWidget::showChildExited(uint32_t exitCode) {
+  if (exitCode != 0 || m_start.successText.isEmpty()) {
+    m_overlays->setExitCode(exitCode);
+    return;
+  }
+  if (auto* owner = qobject_cast<MainWindow*>(window())) {
+    owner->showToast(m_start.successText);
+  }
+  // Not now, because Ghostty still uses the surface.
+  QMetaObject::invokeMethod(
+      this, [this] { emit closeRequested(this); }, Qt::QueuedConnection);
 }
 
 void TerminalWidget::requestClose(bool processAlive) {
@@ -310,7 +374,7 @@ std::optional<bool> TerminalWidget::handleAction(
                                     GHOSTTY_RENDERER_HEALTH_HEALTHY);
       return true;
     case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
-      m_overlays->setExitCode(action.action.child_exited.exit_code);
+      showChildExited(action.action.child_exited.exit_code);
       return true;
     case GHOSTTY_ACTION_INSPECTOR:
       toggleInspector(action.action.inspector);
@@ -1000,8 +1064,7 @@ bool TerminalWidget::event(QEvent* event) {
   if (event->type() == QEvent::ShortcutOverride) {
     // A keybind of the user has priority.
     if (const auto* key = static_cast<QKeyEvent*>(event);
-        QKeySequence(key->keyCombination()) == linkPickerShortcut() &&
-        hasKeybind(*key)) {
+        isPopupShortcut(key->keyCombination()) && hasKeybind(*key)) {
       event->accept();
       return true;
     }
@@ -1043,7 +1106,8 @@ void TerminalWidget::createSurface() {
       m_commandUtf8.isEmpty() ? nullptr : m_commandUtf8.constData();
   config.initial_input =
       initialInput.isEmpty() ? nullptr : initialInput.constData();
-  config.wait_after_command = m_start.waitAfterCommand;
+  config.wait_after_command =
+      m_start.waitAfterCommand || !m_start.successText.isEmpty();
   config.context = m_start.context;
 
   // Qt can change the environment, for example when it activates a window.
@@ -1285,6 +1349,10 @@ void TerminalWidget::sharePaste(const QString& text) {
   }
 }
 
+void TerminalWidget::setContainerMark(const QString& text) {
+  m_overlays->setContainerMark(text);
+}
+
 void TerminalWidget::setInputScope(TerminalTab::InputScope scope) {
   switch (scope) {
     case TerminalTab::InputScope::Terminal:
@@ -1377,6 +1445,11 @@ bool TerminalWidget::runBindingAction(const QString& action) {
 
 void TerminalWidget::commandFinished(
     const ghostty_action_command_finished_s& command) {
+  // Negative means that the shell did not report the code.
+  m_commandResult = command.exit_code < 0    ? qhostty::CommandStatus::None
+                    : command.exit_code == 0 ? qhostty::CommandStatus::Succeeded
+                                             : qhostty::CommandStatus::Failed;
+  emit commandStatusChanged();
   const bool notifyNext = m_contextMenu->takeNotifyNextCommand();
   const QByteArrayView mode =
       qhostty::configText(config(), "notify-on-command-finish");
@@ -1544,18 +1617,30 @@ void TerminalWidget::setHeaderVisible(bool visible) {
   updateDragHandle();
 }
 
-QKeySequence TerminalWidget::linkPickerShortcut() {
-  return {Qt::CTRL | Qt::SHIFT | Qt::Key_L};
+QKeySequence TerminalWidget::popupShortcut(Popup popup) {
+  return popupInfo(popup).shortcut;
 }
 
-void TerminalWidget::showLinkPicker() {
-  if (m_linkPicker != nullptr) {
-    m_linkPicker->close();
+void TerminalWidget::togglePopup(Popup popup) {
+  const PopupInfo& info = popupInfo(popup);
+  const bool isOpen =
+      m_popup != nullptr && m_popup->metaObject() == info.metaObject;
+  if (m_popup != nullptr) {
+    m_popup->close();
+  }
+  TerminalTab* tab = TerminalTab::tabOf(this);
+  if (isOpen || tab == nullptr) {
     return;
   }
-  m_linkPicker = new LinkPicker(this, TerminalTab::tabOf(this));
-  m_linkPicker->raise();
-  m_linkPicker->show();
+  m_popup = info.create(this, tab);
+  m_popup->raise();
+  m_popup->show();
+}
+
+void TerminalWidget::showMatch(const QString& text, quint64 row) {
+  m_overlays->searchBar()->open(text);
+  runBindingAction(QStringLiteral("search:") + text);
+  runBindingAction(QStringLiteral("scroll_to_row:") + QString::number(row));
 }
 
 bool TerminalWidget::openLink(const QString& link) {

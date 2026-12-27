@@ -1,7 +1,9 @@
 #include "FileDrop.h"
 
 #include "DropText.h"
+#include "SshLink.h"
 #include "TerminalProcess.h"
+#include "TerminalTab.h"
 #include "TerminalWidget.h"
 
 #include <QAction>
@@ -9,12 +11,16 @@
 #include <QDropEvent>
 #include <QFileInfo>
 #include <QIcon>
+#include <QInputDialog>
 #include <QList>
 #include <QMenu>
 #include <QMimeData>
+#include <QRegularExpression>
+#include <QStringList>
 #include <QUrl>
 
 #include <algorithm>
+#include <optional>
 
 #if defined(QHOSTTY_HAS_KIO)
 #include <KIO/DropJob>
@@ -63,6 +69,64 @@ QList<QAction*> terminalActions(TerminalWidget* terminal,
   return actions;
 }
 
+// Shells and tmux put "user@host: folder" in the title.
+QString directoryInTitle(const QString& title) {
+  static const QRegularExpression pattern(
+      QStringLiteral(R"(\A[^\s@:]+@[^\s:]+:\s*([~/].*)\z)"));
+  return pattern.match(title).captured(1);
+}
+
+QStringList localPaths(const QMimeData& mime) {
+  QStringList paths;
+  for (const QUrl& url : mime.urls()) {
+    paths.append(url.toLocalFile());
+  }
+  return paths;
+}
+
+void askAndSend(TerminalWidget* terminal,
+                const SshLink& link,
+                const QStringList& files) {
+  auto* dialog = new QInputDialog(terminal);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->setObjectName(QStringLiteral("qhostty-send-files"));
+  dialog->setWindowTitle(
+      label(QT_TRANSLATE_NOOP("FileDrop", "Send to %1")).arg(link.host));
+  dialog->setLabelText(
+      label(QT_TRANSLATE_NOOP("FileDrop",
+                              "Folder on %1 (empty for the home folder):"))
+          .arg(link.displayName()));
+  dialog->setTextValue(directoryInTitle(terminal->title()));
+  // In a split, so that scp can ask for a password and show its progress.
+  QObject::connect(
+      dialog, &QInputDialog::textValueSelected, terminal,
+      [terminal, link, files](const QString& directory) {
+        if (TerminalTab* tab = TerminalTab::tabOf(terminal)) {
+          tab->newSplit(
+              terminal, GHOSTTY_SPLIT_DIRECTION_DOWN,
+              {.command = link.copyCommand(files, directory.trimmed()),
+               .successText = label(QT_TRANSLATE_NOOP("FileDrop", "Sent to %1"))
+                                  .arg(link.displayName())});
+        }
+      });
+  dialog->open();
+}
+
+QAction* sendAction(TerminalWidget* terminal,
+                    const SshLink& link,
+                    const QMimeData& mime,
+                    QObject* parent) {
+  auto* send = new QAction(
+      QIcon::fromTheme(QStringLiteral("document-send")),
+      label(QT_TRANSLATE_NOOP("FileDrop", "Send to %1…")).arg(link.host),
+      parent);
+  QObject::connect(send, &QAction::triggered, terminal,
+                   [terminal, link, files = localPaths(mime)] {
+                     askAndSend(terminal, link, files);
+                   });
+  return send;
+}
+
 }  // namespace
 
 QString changeDirectoryInput(const QString& path) {
@@ -88,9 +152,11 @@ bool hasOnlyLocalFiles(const QMimeData& mime) {
 }
 
 void showFileDropMenu(TerminalWidget* terminal, const QDropEvent& event) {
+  const std::optional<SshLink> link = foregroundSsh(terminal->surface());
 #if defined(QHOSTTY_HAS_KIO)
+  // The folder that the user sees over SSH is not on this computer.
   if (const QString directory = terminal->currentDirectory();
-      !directory.isEmpty()) {
+      !link && !directory.isEmpty()) {
     KIO::DropJob* job = KIO::drop(&event, QUrl::fromLocalFile(directory));
     KJobWidgets::setWindow(job, terminal);
     job->uiDelegate()->setAutoErrorHandlingEnabled(true);
@@ -102,6 +168,9 @@ void showFileDropMenu(TerminalWidget* terminal, const QDropEvent& event) {
   auto* menu = new QMenu(terminal);
   menu->setAttribute(Qt::WA_DeleteOnClose);
   menu->addActions(terminalActions(terminal, *event.mimeData(), menu));
+  if (link) {
+    menu->addAction(sendAction(terminal, *link, *event.mimeData(), menu));
+  }
   menu->popup(terminal->mapToGlobal(event.position().toPoint()));
 }
 

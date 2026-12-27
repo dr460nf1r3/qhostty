@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SshLink.h"
 #include "TabColorRules.h"
 
 #include <QString>
@@ -25,6 +26,9 @@ namespace qhostty {
 // The command line that runs in the shell, quoted for a shell. Empty if only
 // the shell runs.
 [[nodiscard]] QString runningCommand(ghostty_surface_t surface);
+
+// The connection, if the program in the foreground is ssh.
+[[nodiscard]] std::optional<SshLink> foregroundSsh(ghostty_surface_t surface);
 
 // Where the program in the foreground runs. The directory is empty.
 [[nodiscard]] TabPlace foregroundPlace(ghostty_surface_t surface);

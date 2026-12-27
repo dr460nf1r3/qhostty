@@ -41,6 +41,9 @@ TerminalStart TerminalStart::overriddenBy(const TerminalStart& other) const {
   if (other.waitAfterCommand) {
     result.waitAfterCommand = true;
   }
+  if (!other.successText.isEmpty()) {
+    result.successText = other.successText;
+  }
   if (other.ownConfig != nullptr) {
     result.ownConfig = other.ownConfig;
   }

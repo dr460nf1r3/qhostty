@@ -26,6 +26,7 @@
 #include "TabTitleDialog.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
+#include "TextPatternsDialog.h"
 #include "UpdateCheck.h"
 #include "settings/ConfigStore.h"
 #include "settings/SettingsWindow.h"
@@ -56,6 +57,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <optional>
 #include <utility>
@@ -65,10 +67,24 @@
 #endif
 
 namespace {
-const QString lastUsedTabOrderKey = QStringLiteral("LastUsedTabOrder");
 const QString desktopColorsKey = QStringLiteral("ColorsFromDesktop");
-const QString splitHeadersKey = QStringLiteral("SplitHeaders");
 const QString desktopFontKey = QStringLiteral("FontFromDesktop");
+
+struct PreferenceSetting {
+  const char* key;
+  bool isDefault;
+};
+
+// In the order of GhosttyApp::Preference.
+constexpr std::array preferenceSettings{
+    PreferenceSetting{"LastUsedTabOrder", false},
+    PreferenceSetting{"SplitHeaders", false},
+    PreferenceSetting{"CommandStatus", true},
+    PreferenceSetting{"ContainerMarks", true},
+};
+static_assert(preferenceSettings.size() ==
+              static_cast<size_t>(GhosttyApp::Preference::Count));
+
 constexpr auto desktopStyleDelay = std::chrono::milliseconds(200);
 // The windows and tabs that close together must be gone.
 constexpr auto freeMemoryDelay = std::chrono::seconds(2);
@@ -107,7 +123,12 @@ GhosttyApp::GhosttyApp(QObject* parent, Mode mode)
   }
   QSettings settings = openSettings();
   m_tabTitleFormat = qhostty::TabTitleFormat::load(settings);
-  m_splitHeaders = settings.value(splitHeadersKey, false).toBool();
+  for (size_t index = 0; index < preferenceSettings.size(); ++index) {
+    const PreferenceSetting& setting = preferenceSettings.at(index);
+    m_preferences.at(index) =
+        settings.value(QLatin1StringView(setting.key), setting.isDefault)
+            .toBool();
+  }
   m_paletteTimer->setSingleShot(true);
   connect(m_paletteTimer, &QTimer::timeout, this,
           &GhosttyApp::updateDesktopConfig);
@@ -458,18 +479,16 @@ void GhosttyApp::toggleQuickTerminal() {
                     QuickTerminalSettings::fromConfig(config()));
 }
 
-bool GhosttyApp::lastUsedTabOrder() {
-  return QSettings().value(lastUsedTabOrderKey, false).toBool();
+bool GhosttyApp::isEnabled(Preference preference) const {
+  return m_preferences.at(static_cast<size_t>(preference));
 }
 
-void GhosttyApp::setLastUsedTabOrder(bool enabled) {
-  QSettings().setValue(lastUsedTabOrderKey, enabled);
-}
-
-void GhosttyApp::setSplitHeaders(bool enabled) {
-  openSettings().setValue(splitHeadersKey, enabled);
-  m_splitHeaders = enabled;
-  emit splitHeadersChanged();
+void GhosttyApp::setEnabled(Preference preference, bool enabled) {
+  const auto index = static_cast<size_t>(preference);
+  openSettings().setValue(QLatin1StringView(preferenceSettings.at(index).key),
+                          enabled);
+  m_preferences.at(index) = enabled;
+  emit preferenceChanged(preference);
 }
 
 bool GhosttyApp::performBindingAction(const QString& action) {
@@ -703,20 +722,6 @@ MainWindow* GhosttyApp::openTab(qhostty::TerminalStart start) {
   return window;
 }
 
-void GhosttyApp::editTabColorRules(QWidget* parent) {
-  auto* dialog =
-      new qhostty::TabColorRulesDialog(m_tabColorRules->rules(), parent);
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
-  connect(dialog, &QDialog::accepted, this, [this, dialog] {
-    if (!m_tabColorRules->save(dialog->rules())) {
-      if (auto* window = qobject_cast<MainWindow*>(dialog->parentWidget())) {
-        window->showToast(tr("Cannot save the tab color rules"));
-      }
-    }
-  });
-  dialog->open();
-}
-
 bool GhosttyApp::setTabTitleFormat(const qhostty::TabTitleFormat& format) {
   QSettings settings = openSettings();
   const bool saved = format.save(settings);
@@ -725,17 +730,42 @@ bool GhosttyApp::setTabTitleFormat(const qhostty::TabTitleFormat& format) {
   return saved;
 }
 
-void GhosttyApp::editTabTitles(QWidget* parent) {
-  auto* dialog = new qhostty::TabTitleDialog(m_tabTitleFormat, parent);
+void GhosttyApp::openEditor(QDialog* dialog,
+                            const std::function<bool()>& save,
+                            const QString& failure) {
   dialog->setAttribute(Qt::WA_DeleteOnClose);
-  connect(dialog, &QDialog::accepted, this, [this, dialog] {
-    if (!setTabTitleFormat(dialog->format())) {
+  connect(dialog, &QDialog::accepted, this, [dialog, save, failure] {
+    if (!save()) {
       if (auto* window = qobject_cast<MainWindow*>(dialog->parentWidget())) {
-        window->showToast(tr("Cannot save the tab titles"));
+        window->showToast(failure);
       }
     }
   });
   dialog->open();
+}
+
+void GhosttyApp::editTabColorRules(QWidget* parent) {
+  auto* dialog =
+      new qhostty::TabColorRulesDialog(m_tabColorRules->rules(), parent);
+  openEditor(
+      dialog, [this, dialog] { return m_tabColorRules->save(dialog->rules()); },
+      tr("Cannot save the tab color rules"));
+}
+
+void GhosttyApp::editTabTitles(QWidget* parent) {
+  auto* dialog = new qhostty::TabTitleDialog(m_tabTitleFormat, parent);
+  openEditor(
+      dialog, [this, dialog] { return setTabTitleFormat(dialog->format()); },
+      tr("Cannot save the tab titles"));
+}
+
+void GhosttyApp::editTextPatterns(QWidget* parent) {
+  auto* dialog =
+      new qhostty::TextPatternsDialog(qhostty::loadTextPatterns(), parent);
+  openEditor(
+      dialog,
+      [dialog] { return qhostty::saveTextPatterns(dialog->patterns()); },
+      tr("Cannot save the text patterns"));
 }
 
 void GhosttyApp::registerWindow(MainWindow* window) {

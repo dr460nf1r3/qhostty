@@ -1,6 +1,9 @@
 #include "Presets.h"
 
+#include "Containers.h"
+#include "FilledMenu.h"
 #include "GhosttyApp.h"
+#include "Layouts.h"
 #include "MainWindow.h"
 #include "Places.h"
 #include "PresetDialog.h"
@@ -28,6 +31,7 @@ const QString commandKey = QStringLiteral("Command");
 const QString directoryKey = QStringLiteral("Directory");
 const QString colorKey = QStringLiteral("TabColor");
 const QString shortcutKey = QStringLiteral("Shortcut");
+const QString containerIcon = QStringLiteral("package-x-generic");
 const QString shortcutName = QStringLiteral("qhostty-preset-shortcut");
 
 QString label(const char* text) {
@@ -89,9 +93,37 @@ void fillSshMenu(QMenu* menu, const QWidget* owner) {
                 label(QT_TRANSLATE_NOOP("Presets", "No SSH Hosts")));
 }
 
-void fillPlacesMenu(QMenu* menu, const QWidget* owner) {
-  fillFixedMenu(menu, owner, placePresets(), QStringLiteral("folder"),
-                label(QT_TRANSLATE_NOOP("Presets", "No Places")));
+void fillContainerMenu(QMenu* menu,
+                       const QWidget* owner,
+                       const ContainerList& list) {
+  QList<Preset> presets;
+  for (const auto& [container, command] : list.containers()) {
+    presets.append(Preset{container.displayName(), command, {}});
+  }
+  fillFixedMenu(menu, owner, presets, containerIcon,
+                list.isKnown()
+                    ? label(QT_TRANSLATE_NOOP("Presets", "No Containers"))
+                    : label(QT_TRANSLATE_NOOP("Presets", "Searching…")));
+}
+
+void addContainerMenu(QMenu* menu, const QWidget* owner) {
+  if (!ContainerList::isAvailable()) {
+    return;
+  }
+  auto* list = new ContainerList(menu);
+  QMenu* containers =
+      addFilledMenu(menu,
+                    {label(QT_TRANSLATE_NOOP("Presets", "New Container Tab")),
+                     containerIcon, QStringLiteral("qhostty-container-menu")},
+                    [list, owner](QMenu* opened) {
+                      fillContainerMenu(opened, owner, *list);
+                    });
+  QObject::connect(containers, &QMenu::aboutToShow, list,
+                   &ContainerList::refresh);
+  QObject::connect(list, &ContainerList::changed, containers,
+                   [list, containers, owner] {
+                     fillContainerMenu(containers, owner, *list);
+                   });
 }
 
 void fillPresetMenu(QMenu* menu, const QWidget* owner) {
@@ -219,41 +251,33 @@ void openPreset(GhosttyApp* app, const Preset& preset) {
 }
 
 void addPresetMenu(QMenu* menu, const QWidget* owner) {
-  QMenu* presets =
-      menu->addMenu(label(QT_TRANSLATE_NOOP("Presets", "New Tab from Preset")));
-  presets->setIcon(
-      QIcon::fromTheme(QStringLiteral("utilities-terminal-symbolic")));
-  presets->setObjectName(QStringLiteral("qhostty-preset-menu"));
-  // Without an entry, the global menu of Plasma does not open it.
-  fillPresetMenu(presets, owner);
-  QObject::connect(presets, &QMenu::aboutToShow, presets,
-                   [presets, owner]() { fillPresetMenu(presets, owner); });
+  addFilledMenu(menu,
+                {label(QT_TRANSLATE_NOOP("Presets", "New Tab from Preset")),
+                 QStringLiteral("utilities-terminal-symbolic"),
+                 QStringLiteral("qhostty-preset-menu")},
+                [owner](QMenu* presets) { fillPresetMenu(presets, owner); });
 }
 
 Preset sshPreset(const QString& host) {
   return {host, SshLink{{}, host}.command(), {}, TabColorRole::None};
 }
 
-void addPlacesMenu(QMenu* menu, const QWidget* owner) {
-  QMenu* places =
-      menu->addMenu(label(QT_TRANSLATE_NOOP("Presets", "New Tab in Place")));
-  places->setIcon(QIcon::fromTheme(QStringLiteral("folder")));
-  places->setObjectName(QStringLiteral("qhostty-places-menu"));
-  // Without an entry, the global menu of Plasma does not open it.
-  fillPlacesMenu(places, owner);
-  QObject::connect(places, &QMenu::aboutToShow, places,
-                   [places, owner] { fillPlacesMenu(places, owner); });
-}
-
-void addSshMenu(QMenu* menu, const QWidget* owner) {
-  QMenu* hosts =
-      menu->addMenu(label(QT_TRANSLATE_NOOP("Presets", "New SSH Tab")));
-  hosts->setIcon(QIcon::fromTheme(QStringLiteral("network-server")));
-  hosts->setObjectName(QStringLiteral("qhostty-ssh-menu"));
-  // Without an entry, the global menu of Plasma does not open it.
-  fillSshMenu(hosts, owner);
-  QObject::connect(hosts, &QMenu::aboutToShow, hosts,
-                   [hosts, owner]() { fillSshMenu(hosts, owner); });
+void addNewTabMenus(QMenu* menu, const QWidget* owner) {
+  addFilledMenu(
+      menu,
+      {label(QT_TRANSLATE_NOOP("Presets", "New Tab in Place")),
+       QStringLiteral("folder"), QStringLiteral("qhostty-places-menu")},
+      [owner](QMenu* places) {
+        fillFixedMenu(places, owner, placePresets(), QStringLiteral("folder"),
+                      label(QT_TRANSLATE_NOOP("Presets", "No Places")));
+      });
+  addFilledMenu(
+      menu,
+      {label(QT_TRANSLATE_NOOP("Presets", "New SSH Tab")),
+       QStringLiteral("network-server"), QStringLiteral("qhostty-ssh-menu")},
+      [owner](QMenu* hosts) { fillSshMenu(hosts, owner); });
+  addContainerMenu(menu, owner);
+  addLayoutMenu(menu, owner);
 }
 
 }  // namespace qhostty

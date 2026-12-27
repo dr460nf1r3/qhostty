@@ -1,5 +1,6 @@
 #include "TerminalProcess.h"
 
+#include "ContainerRuntime.h"
 #include "DropText.h"
 #include "SshLink.h"
 
@@ -15,6 +16,9 @@
 
 namespace qhostty {
 namespace {
+
+// Of the search in the children of a process.
+constexpr int maximumDepth = 8;
 
 QByteArray readProcess(int pid, const char* name) {
   QFile file(QStringLiteral("/proc/%1/%2").arg(pid).arg(QLatin1String(name)));
@@ -57,17 +61,42 @@ int foregroundPid(ghostty_surface_t surface) {
              : static_cast<int>(ghostty_surface_foreground_pid(surface));
 }
 
+int firstChild(int pid) {
+  const QByteArray name = "task/" + QByteArray::number(pid) + "/children";
+  return readProcess(pid, name.constData()).split(' ').constFirst().toInt();
+}
+
+// The container that the program enters, or that a child of a tool enters.
+void findContainer(int pid, TabPlace& place) {
+  const ContainerRuntime* first = nullptr;
+  for (int depth = 0; depth < maximumDepth && pid > 0; ++depth) {
+    const QStringList arguments = commandLine(pid);
+    const ContainerRuntime* runtime = runtimeOfProcess(arguments);
+    if (runtime == nullptr && processName(pid) != QStringLiteral("sudo")) {
+      return;
+    }
+    first = first != nullptr ? first : runtime;
+    if (const QString name = runtime != nullptr
+                                 ? runtime->enteredContainer(arguments)
+                                 : QString();
+        !name.isEmpty()) {
+      place.container = {name, first};
+      return;
+    }
+    // Before it enters the container, it runs other programs.
+    place.startsContainer = first != nullptr && first->startsContainers();
+    pid = firstChild(pid);
+  }
+}
+
 // The program that a "sh -c" in the foreground waits for. Both are in the
 // foreground, because such a shell has no job control.
 int programPid(int pid) {
-  constexpr int maximumDepth = 8;
   for (int depth = 0; depth < maximumDepth; ++depth) {
     if (readProcess(pid, "cmdline").split('\0').value(1) != "-c") {
       break;
     }
-    const QByteArray name = "task/" + QByteArray::number(pid) + "/children";
-    const int child =
-        readProcess(pid, name.constData()).split(' ').constFirst().toInt();
+    const int child = firstChild(pid);
     if (child <= 0) {
       break;
     }
@@ -125,6 +154,13 @@ QString runningCommand(ghostty_surface_t surface) {
   return arguments.join(u' ');
 }
 
+std::optional<SshLink> foregroundSsh(ghostty_surface_t surface) {
+  const int foreground = foregroundPid(surface);
+  return foreground <= 0
+             ? std::nullopt
+             : SshLink::fromArguments(commandLine(programPid(foreground)));
+}
+
 TabPlace foregroundPlace(ghostty_surface_t surface) {
   const int foreground = foregroundPid(surface);
   if (foreground <= 0) {
@@ -133,11 +169,13 @@ TabPlace foregroundPlace(ghostty_surface_t surface) {
   const int pid = programPid(foreground);
   const std::optional<SshLink> link = SshLink::fromArguments(commandLine(pid));
   if (!link) {
-    return {{},
-            {},
-            runsAsRoot(pid),
-            qEnvironmentVariable("USER"),
-            processName(pid)};
+    TabPlace place{{},
+                   {},
+                   runsAsRoot(pid),
+                   qEnvironmentVariable("USER"),
+                   processName(pid)};
+    findContainer(pid, place);
+    return place;
   }
   return {link->host,
           {},

@@ -53,11 +53,9 @@ void openPreset(GhosttyApp* app, const Preset& preset);
 // for the window of the owner.
 void addPresetMenu(QMenu* menu, const QWidget* owner);
 
-// Adds a submenu with the places of Dolphin.
-void addPlacesMenu(QMenu* menu, const QWidget* owner);
-
-// Adds a submenu that connects to the SSH hosts of the user in a new tab.
-void addSshMenu(QMenu* menu, const QWidget* owner);
+// Adds the submenus that open a tab in a place of Dolphin, on an SSH host, in a
+// container, and from a layout.
+void addNewTabMenus(QMenu* menu, const QWidget* owner);
 [[nodiscard]] Preset sshPreset(const QString& host);
 
 }  // namespace qhostty

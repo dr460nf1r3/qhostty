@@ -71,6 +71,10 @@ class TerminalTab final : public QWidget {
   void setColorRole(qhostty::TabColorRole role);
   [[nodiscard]] bool outputAlert() const { return m_outputAlert; }
   void setOutputAlert(bool alert);
+  // Of all splits. None while the user sees the tab.
+  [[nodiscard]] qhostty::CommandStatus commandStatus() const {
+    return m_commandStatus;
+  }
   bool present(TerminalWidget* terminal);
 
   // The new terminal inherits from the source what the start does not set.
@@ -107,8 +111,8 @@ class TerminalTab final : public QWidget {
 
  signals:
   void titleChanged(const QString& title);
-  void colorRoleChanged(qhostty::TabColorRole role);
-  void outputAlertChanged(bool alert);
+  // The color, the output alert or the command status.
+  void markChanged();
   // The last terminal closed, after a question if a process ran.
   void closeRequested(TerminalTab* tab);
   void configChanged(ghostty_config_t config);
@@ -123,8 +127,9 @@ class TerminalTab final : public QWidget {
   void showEvent(QShowEvent* event) override;
 
  private:
-  // Looks for output in the terminals while another tab is shown.
+  // Looks for output and commands in the terminals while another tab is shown.
   void setBackground(bool background);
+  void updateCommandStatus();
   // The function puts the first panes into the tree.
   TerminalTab(GhosttyApp* app,
               QWidget* parent,
@@ -156,7 +161,9 @@ class TerminalTab final : public QWidget {
   qhostty::TabColorRole m_colorRole = qhostty::TabColorRole::None;
   qhostty::TabColorRole m_ruleColorRole = qhostty::TabColorRole::None;
   QTimer* m_placeTimer;
+  int m_placeChecks = 0;
   QPointer<TabSet> m_tabSet;
   InputScope m_inputScope = InputScope::Terminal;
   bool m_outputAlert = false;
+  qhostty::CommandStatus m_commandStatus = qhostty::CommandStatus::None;
 };

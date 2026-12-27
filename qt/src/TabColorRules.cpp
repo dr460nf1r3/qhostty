@@ -17,6 +17,8 @@ QString kindId(TabColorRule::Kind kind) {
   switch (kind) {
     case TabColorRule::Kind::Folder:
       return QStringLiteral("folder");
+    case TabColorRule::Kind::Container:
+      return QStringLiteral("container");
     case TabColorRule::Kind::Root:
       return QStringLiteral("root");
     case TabColorRule::Kind::Host:
@@ -27,7 +29,8 @@ QString kindId(TabColorRule::Kind kind) {
 
 TabColorRule::Kind kindFromId(const QString& id) {
   for (const auto kind :
-       {TabColorRule::Kind::Folder, TabColorRule::Kind::Root}) {
+       {TabColorRule::Kind::Folder, TabColorRule::Kind::Container,
+        TabColorRule::Kind::Root}) {
     if (kindId(kind) == id) {
       return kind;
     }
@@ -72,6 +75,9 @@ bool TabColorRule::matches(const TabPlace& place) const {
     return !place.host.isEmpty() &&
            matchesWildcard(pattern, place.host,
                            QRegularExpression::CaseInsensitiveOption);
+  }
+  if (kind == Kind::Container) {
+    return place.container && matchesWildcard(pattern, place.container->name);
   }
   // The folder of an SSH client is not where the user works.
   if (!place.host.isEmpty() || place.directory.isEmpty()) {

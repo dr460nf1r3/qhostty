@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Containers.h"
 #include "TabColors.h"
 
 #include <QList>
@@ -7,6 +8,7 @@
 #include <QString>
 
 #include <cstdint>
+#include <optional>
 
 namespace qhostty {
 
@@ -20,6 +22,15 @@ struct TabPlace {
   QString user = {};
   // The program in the foreground, which can be the shell.
   QString program = {};
+  // The one that the program in the foreground enters.
+  std::optional<Container> container = std::nullopt;
+  // A tool such as distrobox prepares the container.
+  bool startsContainer = false;
+
+  // The program in the foreground shows a shell on a host or in a container.
+  [[nodiscard]] bool isRemote() const {
+    return container.has_value() || !host.isEmpty();
+  }
 };
 
 struct TabColorRule {
@@ -27,6 +38,8 @@ struct TabColorRule {
     Host,
     // Also the folders in it.
     Folder,
+    // The name of a container.
+    Container,
     // Any program that runs as root. It has no pattern.
     Root,
   };

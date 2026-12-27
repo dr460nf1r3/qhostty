@@ -259,7 +259,7 @@ int MainWindow::adoptTab(TerminalTab* tab,
   m_tabBar->setTitle(index, title);
   m_tabBar->setCurrentIndex(index);
   connectTab(tab);
-  updateTabColor(tab);
+  updateTabMark(tab);
   return index;
 }
 
@@ -274,7 +274,7 @@ std::optional<bool> MainWindow::handleAction(TerminalWidget* source,
       (action.action.goto_tab == GHOSTTY_GOTO_TAB_NEXT ||
        action.action.goto_tab == GHOSTTY_GOTO_TAB_PREVIOUS) &&
       source != nullptr && source->handlesCtrlTab() &&
-      GhosttyApp::lastUsedTabOrder()) {
+      m_app->isEnabled(GhosttyApp::Preference::LastUsedTabOrder)) {
     return selectRecentTab(action.action.goto_tab);
   }
   if (const std::optional<bool> result =
@@ -466,7 +466,7 @@ void MainWindow::changeEvent(QEvent* event) {
   // A new color scheme changes the tab colors.
   if (event->type() == QEvent::PaletteChange) {
     for (TerminalTab* tab : tabs()) {
-      updateTabColor(tab);
+      updateTabMark(tab);
     }
   }
 }
@@ -638,9 +638,7 @@ QWidget* MainWindow::createTabRow() {
   auto* menu = new QMenu(button);
   menu->setObjectName(QStringLiteral("qhostty-new-tab-menu"));
   qhostty::addPresetMenu(menu, this);
-  qhostty::addPlacesMenu(menu, this);
-  qhostty::addSshMenu(menu, this);
-  qhostty::addLayoutMenu(menu, this);
+  qhostty::addNewTabMenus(menu, this);
   button->setMenu(menu);
   button->setPopupMode(QToolButton::MenuButtonPopup);
   layout->addWidget(button);
@@ -751,10 +749,8 @@ void MainWindow::dropEvent(QDropEvent* event) {
 void MainWindow::connectTab(TerminalTab* tab) {
   disconnect(tab, nullptr, this, nullptr);
   m_tabSet.attach(tab);
-  connect(tab, &TerminalTab::colorRoleChanged, this,
-          [this, tab] { updateTabColor(tab); });
-  connect(tab, &TerminalTab::outputAlertChanged, this,
-          [this, tab] { updateTabColor(tab); });
+  connect(tab, &TerminalTab::markChanged, this,
+          [this, tab] { updateTabMark(tab); });
   connect(tab, &TerminalTab::configChanged, this,
           [this, tab](ghostty_config_t config) {
             // A tab can have options that are not for the window.
@@ -789,10 +785,11 @@ void MainWindow::addTabColorMenu(QMenu* menu, TerminalTab* tab) {
   }
 }
 
-void MainWindow::updateTabColor(TerminalTab* tab) {
+void MainWindow::updateTabMark(TerminalTab* tab) {
   const int index = m_stack->indexOf(tab);
   if (index >= 0) {
-    m_tabBar->setTabColor(index, tab->colorRole(), tab->outputAlert());
+    m_tabBar->setMark(
+        index, {tab->colorRole(), tab->commandStatus(), tab->outputAlert()});
   }
 }
 

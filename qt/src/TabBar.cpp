@@ -75,18 +75,27 @@ void TabBar::applyColors(ghostty_config_t config, bool useTerminalColors) {
 void TabBar::setTitle(int index, const QString& title) {
   QString text = title;
   setTabText(index, text.replace(u'&', QStringLiteral("&&")));
-  setTabToolTip(index, title);
+  updateToolTip(index);
 }
 
 QString TabBar::title(int index) const {
   return tabText(index).replace(QStringLiteral("&&"), QStringLiteral("&"));
 }
 
-void TabBar::setTabColor(int index, qhostty::TabColorRole role, bool alert) {
-  setTabIcon(index, qhostty::tabColorIcon(role));
-  setTabTextColor(index, alert ? qhostty::tabAlertColor(
-                                     palette().color(QPalette::WindowText))
-                               : QColor());
+void TabBar::setMark(int index, const Mark& mark) {
+  setTabIcon(index, qhostty::tabIcon(mark.role, mark.status));
+  setTabTextColor(index, mark.alert ? qhostty::tabAlertColor(
+                                          palette().color(QPalette::WindowText))
+                                    : QColor());
+  setTabData(index, qhostty::commandStatusLabel(mark.status));
+  updateToolTip(index);
+}
+
+void TabBar::updateToolTip(int index) {
+  // Screen readers read this instead of the sign.
+  const QString status = tabData(index).toString();
+  setTabToolTip(
+      index, status.isEmpty() ? title(index) : title(index) + u'\n' + status);
 }
 
 void TabBar::changeEvent(QEvent* event) {
