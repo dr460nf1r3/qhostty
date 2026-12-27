@@ -16,8 +16,10 @@
 
 #include <ghostty_ext.h>
 
+#include <array>
 #include <atomic>
 #include <cstdint>
+#include <functional>
 
 class ActivityTracker;
 class ClosedItems;
@@ -28,6 +30,7 @@ class MainWindow;
 class QDialog;
 class QMediaPlayer;
 class QMessageBox;
+class QDialog;
 class QTimer;
 class QuitTimer;
 class SleepInhibitor;
@@ -90,12 +93,20 @@ class GhosttyApp final : public QObject {
   // Call before a window closes.
   void saveSession(const MainWindow* closing);
   void toggleQuickTerminal();
-  // Ghostty has no option for this, so it is not in the Ghostty config.
-  [[nodiscard]] static bool lastUsedTabOrder();
-  static void setLastUsedTabOrder(bool enabled);
-  // Whether each split has a bar with its title and buttons.
-  [[nodiscard]] bool splitHeaders() const { return m_splitHeaders; }
-  void setSplitHeaders(bool enabled);
+  // Switches that Ghostty has no option for, so they are not in its config.
+  enum class Preference : std::uint8_t {
+    // Ctrl+Tab goes to the tab that the user used last.
+    LastUsedTabOrder,
+    // Each split has a bar with its title and buttons.
+    SplitHeaders,
+    // Background tabs show if their command runs, succeeded or failed.
+    CommandStatus,
+    // Terminals show the container that they run in.
+    ContainerMarks,
+    Count,
+  };
+  [[nodiscard]] bool isEnabled(Preference preference) const;
+  void setEnabled(Preference preference, bool enabled);
   void showSettings();
   // Qhostty's own option, because Ghostty has none: the terminal colors
   // follow the color scheme of the desktop.
@@ -147,6 +158,8 @@ class GhosttyApp final : public QObject {
   // False if the settings cannot be written.
   bool setTabTitleFormat(const qhostty::TabTitleFormat& format);
   void editTabTitles(QWidget* parent);
+  // The patterns of the text picker.
+  void editTextPatterns(QWidget* parent);
   void registerWindow(MainWindow* window);
   void unregisterWindow(MainWindow* window);
   void registerSurface(TerminalWidget* widget);
@@ -156,7 +169,7 @@ class GhosttyApp final : public QObject {
   }
 
  signals:
-  void splitHeadersChanged();
+  void preferenceChanged(GhosttyApp::Preference preference);
   void tabTitleFormatChanged();
 
  private slots:
@@ -164,6 +177,10 @@ class GhosttyApp final : public QObject {
   void desktopStyleChanged();
 
  private:
+  // Shows the dialog, and the failure if save() returns false afterwards.
+  void openEditor(QDialog* dialog,
+                  const std::function<bool()>& save,
+                  const QString& failure);
   static void wakeupCallback(void* userdata);
   static bool actionCallback(ghostty_app_t app,
                              ghostty_target_s target,
@@ -238,7 +255,7 @@ class GhosttyApp final : public QObject {
   ghostty_action_window_theme_e m_windowTheme =
       GHOSTTY_ACTION_WINDOW_THEME_CONFIG;
   qhostty::DesktopConfig m_desktopConfig;
-  bool m_splitHeaders = false;
+  std::array<bool, static_cast<size_t>(Preference::Count)> m_preferences = {};
   SessionManager m_session;
   QList<MainWindow*> m_windows;
   QSet<TerminalWidget*> m_surfaces;

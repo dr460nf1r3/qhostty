@@ -4,7 +4,6 @@
 #include "ClosedItems.h"
 #include "EmbeddedTabs.h"
 #include "GhosttyApp.h"
-#include "Layouts.h"
 #include "OpenWith.h"
 #include "OutputMenu.h"
 #include "OutputMonitor.h"
@@ -33,15 +32,14 @@ TerminalContextMenu::TerminalContextMenu(GhosttyApp* app,
   qhostty::addBindingAction(this, m_terminal,
                             QStringLiteral("paste_from_clipboard"));
   addSeparator();
-  QAction* openLink =
-      addAction(QIcon::fromTheme(QStringLiteral("internet-services")),
-                tr("Open Link…") + u'\t' +
-                    TerminalWidget::linkPickerShortcut().toString(
-                        QKeySequence::NativeText));
-  openLink->setObjectName(QStringLiteral("qhostty-open-link"));
-  // After the menu closes, because the menu gives the focus back.
-  connect(openLink, &QAction::triggered, m_terminal,
-          &TerminalWidget::showLinkPicker, Qt::QueuedConnection);
+  addPopup(tr("Pick Link or Text…"), QStringLiteral("edit-select-text"),
+           QStringLiteral("qhostty-pick-text"),
+           TerminalWidget::Popup::TextPicker);
+  if (!m_app->isEmbedded()) {
+    addPopup(tr("Find in All Tabs…"), QStringLiteral("edit-find"),
+             QStringLiteral("qhostty-find-in-tabs"),
+             TerminalWidget::Popup::TabSearch);
+  }
   addFileActions();
   m_fileActionsEnd = addSeparator();
   qhostty::addBindingAction(this, m_terminal, QStringLiteral("clear_screen"));
@@ -133,6 +131,37 @@ void TerminalContextMenu::addFileActions() {
   });
 }
 
+void TerminalContextMenu::addPopup(const QString& text,
+                                   const QString& icon,
+                                   const QString& name,
+                                   TerminalWidget::Popup popup) {
+  QAction* action = addAction(QIcon::fromTheme(icon),
+                              text + u'\t' +
+                                  TerminalWidget::popupShortcut(popup).toString(
+                                      QKeySequence::NativeText));
+  action->setObjectName(name);
+  // After the menu closes, because the menu gives the focus back.
+  connect(
+      action, &QAction::triggered, m_terminal,
+      [terminal = m_terminal, popup] { terminal->togglePopup(popup); },
+      Qt::QueuedConnection);
+}
+
+void TerminalContextMenu::addPreference(QMenu* menu,
+                                        const QString& text,
+                                        const QString& name,
+                                        GhosttyApp::Preference preference) {
+  QAction* action = menu->addAction(text);
+  action->setObjectName(name);
+  action->setCheckable(true);
+  connect(action, &QAction::triggered, m_app, [this, preference](bool checked) {
+    m_app->setEnabled(preference, checked);
+  });
+  connect(menu, &QMenu::aboutToShow, action, [this, action, preference] {
+    action->setChecked(m_app->isEnabled(preference));
+  });
+}
+
 void TerminalContextMenu::addSplitMenu() {
   QMenu* splitMenu = addMenu(tr("Split"));
   splitMenu->setIcon(QIcon::fromTheme(QStringLiteral("view-split-left-right")));
@@ -174,12 +203,9 @@ void TerminalContextMenu::addSplitMenu() {
   qhostty::addBindingAction(splitMenu, m_terminal,
                             QStringLiteral("close_surface"));
   splitMenu->addSeparator();
-  QAction* headers = splitMenu->addAction(tr("Show Split Headers"));
-  headers->setObjectName(QStringLiteral("qhostty-split-headers"));
-  headers->setCheckable(true);
-  connect(headers, &QAction::triggered, m_app, &GhosttyApp::setSplitHeaders);
-  connect(splitMenu, &QMenu::aboutToShow, headers,
-          [this, headers] { headers->setChecked(m_app->splitHeaders()); });
+  addPreference(splitMenu, tr("Show Split Headers"),
+                QStringLiteral("qhostty-split-headers"),
+                GhosttyApp::Preference::SplitHeaders);
 }
 
 void TerminalContextMenu::addTabMenu() {
@@ -194,24 +220,22 @@ void TerminalContextMenu::addTabMenu() {
   }
   qhostty::addBindingAction(tabMenu, m_terminal, QStringLiteral("new_tab"));
   if (standalone) {
-    qhostty::addPlacesMenu(tabMenu, m_terminal);
-    qhostty::addSshMenu(tabMenu, m_terminal);
-    qhostty::addLayoutMenu(tabMenu, m_terminal);
+    qhostty::addNewTabMenus(tabMenu, m_terminal);
   }
   qhostty::addBindingAction(tabMenu, m_terminal, QStringLiteral("close_tab"));
   if (standalone) {
     qhostty::addBindingAction(tabMenu, m_terminal,
                               QStringLiteral("toggle_tab_overview"));
     tabMenu->addSeparator();
-    QAction* lastUsed =
-        tabMenu->addAction(tr("Ctrl+Tab Switches in Last-Used Order"));
-    lastUsed->setObjectName(QStringLiteral("qhostty-last-used-tab-order"));
-    lastUsed->setCheckable(true);
-    connect(lastUsed, &QAction::triggered, this,
-            [](bool checked) { GhosttyApp::setLastUsedTabOrder(checked); });
-    connect(tabMenu, &QMenu::aboutToShow, lastUsed, [lastUsed] {
-      lastUsed->setChecked(GhosttyApp::lastUsedTabOrder());
-    });
+    addPreference(tabMenu, tr("Ctrl+Tab Switches in Last-Used Order"),
+                  QStringLiteral("qhostty-last-used-tab-order"),
+                  GhosttyApp::Preference::LastUsedTabOrder);
+    addPreference(tabMenu, tr("Show Command Status in Background Tabs"),
+                  QStringLiteral("qhostty-command-status"),
+                  GhosttyApp::Preference::CommandStatus);
+    addPreference(tabMenu, tr("Mark Tabs in Containers"),
+                  QStringLiteral("qhostty-container-marks"),
+                  GhosttyApp::Preference::ContainerMarks);
   }
 }
 
@@ -292,6 +316,11 @@ void TerminalContextMenu::addConfigMenu() {
         &QAction::triggered, this,
         [this] { m_app->editTabTitles(m_terminal->window()); });
   }
+  connect(
+      configMenu->addAction(QIcon::fromTheme(QStringLiteral("code-context")),
+                            tr("Text Patterns…")),
+      &QAction::triggered, this,
+      [this] { m_app->editTextPatterns(m_terminal->window()); });
   qhostty::addBindingAction(configMenu, m_terminal,
                             QStringLiteral("open_config"));
   qhostty::addBindingAction(configMenu, m_terminal,

@@ -28,6 +28,9 @@ struct TerminalStart {
   // 0 means the configured size.
   float fontSize = 0;
   bool waitAfterCommand = false;
+  // If set, the terminal closes after a command without an error, and the
+  // window shows this text. After an error, it stays open.
+  QString successText = {};
   ghostty_surface_context_e context = GHOSTTY_SURFACE_CONTEXT_WINDOW;
   OwnConfigPointer ownConfig = nullptr;
 };

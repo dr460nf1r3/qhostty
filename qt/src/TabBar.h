@@ -21,7 +21,13 @@ class TabBar final : public QTabBar {
   // window-theme = ghostty.
   void applyConfig(ghostty_config_t config, bool useTerminalColors);
   [[nodiscard]] bool isAtBottom() const { return shape() == RoundedSouth; }
-  void setTabColor(int index, qhostty::TabColorRole role, bool alert);
+  struct Mark {
+    qhostty::TabColorRole role = qhostty::TabColorRole::None;
+    qhostty::CommandStatus status = qhostty::CommandStatus::None;
+    // There is new output.
+    bool alert = false;
+  };
+  void setMark(int index, const Mark& mark);
   // The text as it is, also with "&". Use these, not setTabText and tabText.
   void setTitle(int index, const QString& title);
   [[nodiscard]] QString title(int index) const;
@@ -51,6 +57,7 @@ class TabBar final : public QTabBar {
 
   void applyColors(ghostty_config_t config, bool useTerminalColors);
   void updateCloseFocus();
+  void updateToolTip(int index);
   void updateVisibility();
 
   Visibility m_visibility = Visibility::Auto;

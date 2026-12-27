@@ -4,6 +4,7 @@
 #include "FramePresenter.h"
 #include "GhosttyConfig.h"
 #include "Notifications.h"
+#include "TabColors.h"
 #include "TerminalStart.h"
 #include "TerminalTab.h"
 
@@ -25,7 +26,7 @@ class ClipboardBridge;
 class GhosttyApp;
 class ImagePreview;
 class InspectorWindow;
-class LinkPicker;
+class SearchPopup;
 class OutputMonitor;
 class QDragEnterEvent;
 class QDragLeaveEvent;
@@ -67,6 +68,8 @@ class TerminalWidget final : public QOpenGLWidget {
   }
   [[nodiscard]] const QString& title() const { return m_title; }
   void setTitle(const QString& title);
+  // The title, or a name if there is none.
+  [[nodiscard]] QString displayName() const;
   [[nodiscard]] const QString& workingDirectory() const {
     return m_start.directory;
   }
@@ -88,6 +91,9 @@ class TerminalWidget final : public QOpenGLWidget {
   // True if a process would end when the terminal closes, and the user wants a
   // question first.
   [[nodiscard]] bool hasRunningProcess() const;
+  // The present command, or the result that the user did not see yet.
+  [[nodiscard]] qhostty::CommandStatus commandStatus() const;
+  void clearCommandResult();
   // The name of the program that runs in the shell. Empty if there is none, or
   // if it is not known.
   [[nodiscard]] QString foregroundName() const;
@@ -100,6 +106,8 @@ class TerminalWidget final : public QOpenGLWidget {
   [[nodiscard]] bool bellTitle() const { return m_bellTitle; }
   // Marks the terminal while its input goes to others.
   void setInputScope(TerminalTab::InputScope scope);
+  // Names the container that the terminal is in. Empty for none.
+  void setContainerMark(const QString& text);
   // True while a key or an action of the user runs.
   [[nodiscard]] bool runsUserInput() const { return m_runsUserInput; }
   // Pastes the text into the other terminals that get this input.
@@ -111,9 +119,17 @@ class TerminalWidget final : public QOpenGLWidget {
   [[nodiscard]] int splitCount() const { return m_splitCount; }
   // The header of a split replaces the drag handle.
   void setHeaderVisible(bool visible);
-  // Lists the links on the screen.
-  void showLinkPicker();
-  [[nodiscard]] static QKeySequence linkPickerShortcut();
+  enum class Popup : std::uint8_t {
+    // Picks a link or another text on the screen.
+    TextPicker,
+    // Searches all tabs of the window.
+    TabSearch,
+  };
+  // Closes it if it is open.
+  void togglePopup(Popup popup);
+  [[nodiscard]] static QKeySequence popupShortcut(Popup popup);
+  // Opens the search at a row, which counts from the top of the scrollback.
+  void showMatch(const QString& text, quint64 row);
   // Opens a web address, or a file in its application.
   bool openLink(const QString& link);
   void showContextMenu(const QPoint& globalPosition);
@@ -135,6 +151,7 @@ class TerminalWidget final : public QOpenGLWidget {
   void bellChanged();
   // A monitor reported something, or there is output in a background tab.
   void outputAlerted();
+  void commandStatusChanged();
   void surfaceClosing();
   void workingDirectoryChanged(const QString& directory);
   void dragRequested();
@@ -208,6 +225,7 @@ class TerminalWidget final : public QOpenGLWidget {
   void updateKeyTables(const ghostty_action_key_table_s& change);
   void toggleInspector(ghostty_action_inspector_e mode);
   void exportText(const QByteArray& text);
+  void showChildExited(uint32_t exitCode);
   void commandFinished(const ghostty_action_command_finished_s& command);
   void ringBell();
   void updateSplitDimming();
@@ -217,7 +235,6 @@ class TerminalWidget final : public QOpenGLWidget {
   void alertOutput(Notifications::Event event,
                    const QString& title,
                    const QString& body);
-  [[nodiscard]] QString displayName() const;
   [[nodiscard]] QList<QPointer<TerminalWidget>> inputPeers() const;
   [[nodiscard]] qhostty::FileLocation fileUnder(const QPoint& position) const;
   void openClickedFile(const QMouseEvent& event);
@@ -246,7 +263,7 @@ class TerminalWidget final : public QOpenGLWidget {
   QTimer* m_imagePreviewTimer;
   TouchInput* m_touchInput;
   QPointer<InspectorWindow> m_inspectorWindow;
-  QPointer<LinkPicker> m_linkPicker;
+  QPointer<SearchPopup> m_popup;
 
   ghostty_surface_t m_surface = nullptr;
   // The surface does not copy these bytes, so they must live as long.
@@ -293,4 +310,5 @@ class TerminalWidget final : public QOpenGLWidget {
   uint16_t m_gridRows = 0;
   bool m_splitDimmed = false;
   bool m_bellTitle = false;
+  qhostty::CommandStatus m_commandResult = qhostty::CommandStatus::None;
 };

@@ -91,7 +91,18 @@ typedef void (*ghostty_link_cb)(void*, const char*, uintptr_t);
 GHOSTTY_API void ghostty_surface_enumerate_links(ghostty_surface_t,
                                                  void*,
                                                  ghostty_link_cb);
+typedef void (*ghostty_line_cb)(void*, uint64_t, const char*, uintptr_t);
+
+// Calls the callback with each line and the row where it starts, from top to
+// bottom. The lines are on the screen, or also in the scrollback. The callback
+// must not use the surface.
+GHOSTTY_API void ghostty_surface_enumerate_lines(ghostty_surface_t,
+                                                 bool only_viewport,
+                                                 void*,
+                                                 ghostty_line_cb);
 GHOSTTY_API bool ghostty_surface_ran_keybind(ghostty_surface_t);
+// This needs shell integration.
+GHOSTTY_API bool ghostty_surface_command_runs(ghostty_surface_t);
 
 typedef enum {
   // The scrollback and the screen.

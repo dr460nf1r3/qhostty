@@ -49,40 +49,37 @@ std::optional<SshLink> SshLink::fromArguments(const QStringList& arguments) {
       QFileInfo(arguments.constFirst()).fileName() != QStringLiteral("ssh")) {
     return std::nullopt;
   }
-  // The options of OpenSSH that have a value.
-  const QString withValue = QStringLiteral("BDEFIJLOPQRSWbceilmopw");
-  QString user;
-  for (qsizetype index = 1; index < arguments.size(); ++index) {
-    const QString& argument = arguments.at(index);
-    if (argument == QStringLiteral("--")) {
-      continue;
-    }
-    if (argument.size() < 2 || argument.front() != u'-') {
-      QString host = argument;
-      if (host.startsWith(QStringLiteral("ssh://"))) {
-        return parse(host);
-      }
-      if (const qsizetype at = host.lastIndexOf(u'@'); at >= 0) {
-        user = host.first(at);
-        host = host.sliced(at + 1);
-      }
-      return isValidHost(host) ? std::optional(SshLink{user, host})
-                               : std::nullopt;
-    }
-    // "-vp 22" and "-vp22" are both valid.
-    for (qsizetype letter = 1; letter < argument.size(); ++letter) {
-      if (withValue.contains(argument[letter])) {
-        const bool isLast = letter + 1 == argument.size();
-        if (argument[letter] == u'l') {
-          user =
-              isLast ? arguments.value(index + 1) : argument.sliced(letter + 1);
-        }
-        index += isLast ? 1 : 0;
-        break;
-      }
+  constexpr QLatin1StringView withValue("BDEFIJLOPQRSWbceilmopw");
+  CommandOptions options = readOptions(arguments, 1, withValue);
+  // ssh also reads options after the host.
+  options.options +=
+      readOptions(arguments, options.operand + 1, withValue).options;
+  const QString target = arguments.value(options.operand);
+
+  std::optional<SshLink> link = std::nullopt;
+  if (target.startsWith(QStringLiteral("ssh://"))) {
+    link = parse(target);
+  } else {
+    const qsizetype at = target.lastIndexOf(u'@');
+    link = {at < 0 ? options.value(u"l") : target.first(at),
+            target.sliced(at + 1)};
+  }
+  if (!link || !isValidHost(link->host)) {
+    return std::nullopt;
+  }
+  bool isNumber = false;
+  if (const int port = options.value(u"p").toInt(&isNumber);
+      isNumber && !link->port) {
+    link->port = port;
+  }
+  for (const CommandOption& option : options.options) {
+    // They mean the same for ssh and scp.
+    if (option.name.size() == 1 &&
+        QStringLiteral("46CFJScio").contains(option.name)) {
+      link->options.append(option);
     }
   }
-  return std::nullopt;
+  return link;
 }
 
 QString SshLink::command(const QString& directory) const {
@@ -104,6 +101,41 @@ QString SshLink::command(const QString& directory) const {
                                    ghosttyShellQuote(directory) +
                                    QStringLiteral(" && exec \"$SHELL\" -l"));
   }
+  return arguments.join(u' ');
+}
+
+QString SshLink::copyCommand(const QStringList& files,
+                             const QString& directory) const {
+  QStringList arguments = {QStringLiteral("scp"), QStringLiteral("-r")};
+  if (port) {
+    arguments << QStringLiteral("-P") << QString::number(*port);
+  }
+  for (const CommandOption& option : options) {
+    arguments << u'-' + option.name;
+    if (!option.value.isEmpty()) {
+      arguments << ghosttyShellQuote(option.value);
+    }
+  }
+  arguments << QStringLiteral("--");
+  for (const QString& file : files) {
+    arguments << ghosttyShellQuote(file);
+  }
+  QString target = host.contains(u':') ? u'[' + host + u']' : host;
+  if (!user.isEmpty()) {
+    target.prepend(user + u'@');
+  }
+  // Without a folder, scp uses the home folder.
+  QString folder = directory;
+  if (folder == u"~") {
+    folder.clear();
+  } else if (folder.startsWith(QStringLiteral("~/"))) {
+    folder = folder.sliced(2);
+  }
+  if (!folder.isEmpty() && !folder.endsWith(u'/')) {
+    // Else scp makes a file with this name if there is no such folder.
+    folder += u'/';
+  }
+  arguments << ghosttyShellQuote(target + u':' + folder);
   return arguments.join(u' ');
 }
 

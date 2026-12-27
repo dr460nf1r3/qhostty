@@ -2,10 +2,11 @@
 
 #include "BindingActions.h"
 #include "GhosttyApp.h"
-#include "Layouts.h"
 #include "MainWindow.h"
 #include "OutputMenu.h"
 #include "Presets.h"
+#include "TerminalTab.h"
+#include "TerminalWidget.h"
 
 #include <QCoreApplication>
 #include <QIcon>
@@ -30,9 +31,7 @@ void fillMenuBar(QMenuBar* bar, MainWindow* window, GhosttyApp* app) {
   add(file, "new_window");
   add(file, "new_tab");
   addPresetMenu(file, window);
-  addPlacesMenu(file, window);
-  addSshMenu(file, window);
-  addLayoutMenu(file, window);
+  addNewTabMenus(file, window);
   file->addSeparator();
   add(file, "close_tab");
   add(file, "close_window");
@@ -47,6 +46,15 @@ void fillMenuBar(QMenuBar* bar, MainWindow* window, GhosttyApp* app) {
   add(edit, "select_all");
   edit->addSeparator();
   add(edit, "start_search");
+  QObject::connect(
+      edit->addAction(
+          QIcon::fromTheme(QStringLiteral("edit-find")),
+          label(QT_TRANSLATE_NOOP("GlobalMenu", "Find in All Tabs…"))),
+      &QAction::triggered, window, [window] {
+        if (const TerminalTab* tab = window->currentTab()) {
+          tab->activeTerminal()->togglePopup(TerminalWidget::Popup::TabSearch);
+        }
+      });
 
   addOutputMenu(edit, window);
 

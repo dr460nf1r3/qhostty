@@ -376,6 +376,73 @@ const Embedded = struct {
         }
     }
 
+    const LineCallback = *const fn (?*anyopaque, u64, [*]const u8, usize) callconv(.c) void;
+
+    /// Call the callback with each line of the viewport, or of the scrollback
+    /// and the screen, from top to bottom. A line that continues on more rows
+    /// comes once. The number is the row where it starts, from the top. The
+    /// callback must not use the surface.
+    export fn ghostty_surface_enumerate_lines(
+        surface: *Surface,
+        only_viewport: bool,
+        userdata: ?*anyopaque,
+        callback: LineCallback,
+    ) void {
+        enumerateLines(surface, only_viewport, userdata, callback) catch |err| {
+            log.warn("cannot list the lines err={}", .{err});
+        };
+    }
+
+    fn enumerateLines(
+        surface: *Surface,
+        only_viewport: bool,
+        userdata: ?*anyopaque,
+        callback: LineCallback,
+    ) !void {
+        const state = &surface.core_surface.renderer_state;
+        state.mutex.lockUncancelable(global.io());
+        defer state.mutex.unlock(global.io());
+
+        const pages = &state.terminal.screens.active.pages;
+        const top = pages.getTopLeft(if (only_viewport) .viewport else .screen);
+        const bottom = pages.getBottomRight(if (only_viewport) .viewport else .screen) orelse return;
+        var line: std.Io.Writer.Allocating = .init(global.alloc());
+        defer line.deinit();
+        var start: u64 = 0;
+        var index: u64 = 0;
+        var rows = top.rowIterator(.right_down, bottom);
+        while (rows.next()) |pin| {
+            const page = pin.node.page();
+            const row = pin.rowAndCell().row;
+            for (page.getCells(row)) |*cell| {
+                switch (cell.wide) {
+                    .spacer_head, .spacer_tail => continue,
+                    .narrow, .wide => {},
+                }
+                const codepoint = cell.codepoint();
+                try line.writer.print("{u}", .{if (codepoint == 0) ' ' else codepoint});
+                if (cell.hasGrapheme()) for (page.lookupGrapheme(cell) orelse &.{}) |extra| {
+                    try line.writer.print("{u}", .{extra});
+                };
+            }
+            index += 1;
+            if (row.wrap) continue;
+            const text = std.mem.trimEnd(u8, line.written(), " ");
+            callback(userdata, start, text.ptr, text.len);
+            line.clearRetainingCapacity();
+            start = index;
+        }
+        // The viewport can end in a line.
+        if (line.written().len > 0) {
+            callback(userdata, start, line.written().ptr, line.written().len);
+        }
+    }
+
+    /// Whether a command runs in the shell. This needs shell integration.
+    export fn ghostty_surface_command_runs(surface: *const Surface) bool {
+        return surface.core_surface.command_timer != null;
+    }
+
     /// Return true if the last key press ran a keybind and did not go to the
     /// terminal. Only valid right after a key press for which
     /// ghostty_surface_key_is_binding returned true.

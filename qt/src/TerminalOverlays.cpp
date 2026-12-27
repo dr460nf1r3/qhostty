@@ -70,6 +70,8 @@ TerminalOverlays::TerminalOverlays(QWidget* terminal)
       m_readOnlyBadge(
           createBadge(QStringLiteral("qhostty-readonly"), terminal)),
       m_inputBadge(createBadge(QStringLiteral("qhostty-input"), terminal)),
+      m_containerBadge(
+          createBadge(QStringLiteral("qhostty-container"), terminal)),
       m_keyStateBadge(
           createBadge(QStringLiteral("qhostty-key-state"), terminal)),
       m_progressBar(new QProgressBar(terminal)),
@@ -191,7 +193,7 @@ void TerminalOverlays::layout() {
   if (!m_searchBar->isHidden()) {
     badgeTop += searchSize.height() + margin;
   }
-  for (QLabel* badge : {m_readOnlyBadge, m_inputBadge}) {
+  for (QLabel* badge : {m_readOnlyBadge, m_inputBadge, m_containerBadge}) {
     const QSize size = badge->sizeHint();
     badge->setGeometry(
         {{(std::max)(margin, width - size.width() - margin), badgeTop}, size});
@@ -257,8 +259,18 @@ void TerminalOverlays::setReadOnly(bool readOnly) {
 }
 
 void TerminalOverlays::setInputMark(const QString& text) {
-  m_inputBadge->setText(text);
-  m_inputBadge->setVisible(!text.isEmpty());
+  setBadgeText(m_inputBadge, text);
+}
+
+void TerminalOverlays::setContainerMark(const QString& text) {
+  if (m_containerBadge->text() != text) {
+    setBadgeText(m_containerBadge, text);
+  }
+}
+
+void TerminalOverlays::setBadgeText(QLabel* badge, const QString& text) {
+  badge->setText(text);
+  badge->setVisible(!text.isEmpty());
   layout();
 }
 
@@ -292,9 +304,7 @@ void TerminalOverlays::setKeyState(const QStringList& tables,
   if (!sequence.isEmpty()) {
     state.append(tr("Sequence: %1").arg(sequence.join(u' ')));
   }
-  m_keyStateBadge->setText(state.join(QStringLiteral("  ")));
-  m_keyStateBadge->setVisible(!state.isEmpty());
-  layout();
+  setBadgeText(m_keyStateBadge, state.join(QStringLiteral("  ")));
 }
 
 void TerminalOverlays::showGridSize(const ghostty_surface_size_s& size,

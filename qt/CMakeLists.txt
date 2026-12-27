@@ -146,8 +146,18 @@ qt_add_library(qhostty_frontend STATIC
   src/LaunchRequest.h
   src/LimitedDownload.cpp
   src/LimitedDownload.h
-  src/LinkPicker.cpp
-  src/LinkPicker.h
+  src/TextPicker.cpp
+  src/TextPicker.h
+  src/ScreenTexts.cpp
+  src/ScreenTexts.h
+  src/TextPatterns.cpp
+  src/TextPatterns.h
+  src/TextPatternsDialog.cpp
+  src/TextPatternsDialog.h
+  src/RowsDialog.cpp
+  src/RowsDialog.h
+  src/TabSearch.cpp
+  src/TabSearch.h
   src/ListKeys.h
   src/LayoutDialog.cpp
   src/LayoutDialog.h
@@ -217,6 +227,13 @@ qt_add_library(qhostty_frontend STATIC
   src/TabColors.h
   src/TabColorRules.cpp
   src/TabColorRules.h
+  src/CommandOptions.cpp
+  src/CommandOptions.h
+  src/ContainerRuntime.cpp
+  src/ContainerRuntime.h
+  src/Containers.cpp
+  src/Containers.h
+  src/FilledMenu.h
   src/TabColorRulesDialog.cpp
   src/TabColorRulesDialog.h
   src/TabSet.cpp
@@ -529,6 +546,8 @@ if(BUILD_TESTING)
     src/SshHosts.h
     src/SshLink.cpp
     src/SshLink.h
+    src/CommandOptions.cpp
+    src/CommandOptions.h
   )
   qhostty_add_test(split_tree
     SOURCES
@@ -587,6 +606,14 @@ if(BUILD_TESTING)
     LIBRARIES
       qhostty_test_support
   )
+  qhostty_add_test(containers
+    SOURCES
+      tests/tst_Containers.cpp
+    LIBRARIES
+      qhostty_test_support
+  )
+  set_tests_properties(qhostty_containers PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
   qhostty_add_test(terminal_start
     SOURCES
       tests/tst_TerminalStart.cpp
