@@ -1,6 +1,8 @@
 #pragma once
 
+#include "Containers.h"
 #include "TabColors.h"
+#include "TerminalStart.h"
 
 #include <QKeySequence>
 #include <QList>
@@ -21,11 +23,16 @@ struct Preset {
   QString name;
   // Empty means the shell.
   QString command;
-  // Empty means the folder of the current tab.
+  // Empty means the folder of the current tab. In the container, if it does
+  // not share the home folder.
   QString directory;
   TabColorRole colorRole = TabColorRole::None;
   // Opens the preset in the current window. Can be empty.
   QKeySequence shortcut = {};
+  // Runs the command or the shell in it.
+  std::optional<Container> container = std::nullopt;
+  // In the container. Empty means its default.
+  QString user = {};
 
   bool operator==(const Preset&) const = default;
 };
@@ -36,8 +43,7 @@ struct Preset {
 
 // The first saved preset with this name.
 [[nodiscard]] std::optional<Preset> findPreset(const QString& name);
-// The folder of the preset without "~", or empty.
-[[nodiscard]] QString startDirectory(const Preset& preset);
+[[nodiscard]] TerminalStart presetStart(const Preset& preset);
 
 // False for a key that types text, which would not reach the terminal.
 [[nodiscard]] bool isPresetShortcut(const QKeySequence& shortcut);

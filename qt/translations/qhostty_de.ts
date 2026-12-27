@@ -769,10 +769,6 @@
         <source>Visited</source>
         <translation>Besucht</translation>
     </message>
-    <message>
-        <source>Command Running</source>
-        <translation>Befehl läuft</translation>
-    </message>
 </context>
 <context>
     <name>TabOverview</name>
@@ -1082,16 +1078,16 @@
         <translation>In allen Tabs suchen …</translation>
     </message>
     <message>
-        <source>Show Command Status in Background Tabs</source>
-        <translation>Befehlsstatus in Hintergrund-Tabs anzeigen</translation>
-    </message>
-    <message>
         <source>Mark Tabs in Containers</source>
         <translation>Tabs in Containern markieren</translation>
     </message>
     <message>
         <source>Text Patterns…</source>
         <translation>Textmuster …</translation>
+    </message>
+    <message>
+        <source>Show Command Results in Background Tabs</source>
+        <translation>Befehlsergebnis in Hintergrund-Tabs anzeigen</translation>
     </message>
 </context>
 <context>
@@ -1449,6 +1445,26 @@
     <message>
         <source>Shortcut:</source>
         <translation>Tastenkürzel:</translation>
+    </message>
+    <message>
+        <source>Opens the shell or the command in this container. Only containers that run are shown, and those of Distrobox and Toolbox.</source>
+        <translation>Öffnet die Shell oder den Befehl in diesem Container. Angezeigt werden nur laufende Container und die von Distrobox und Toolbox.</translation>
+    </message>
+    <message>
+        <source>Container:</source>
+        <translation>Container:</translation>
+    </message>
+    <message>
+        <source>User:</source>
+        <translation>Benutzer:</translation>
+    </message>
+    <message>
+        <source>Default of the container</source>
+        <translation>Standard des Containers</translation>
+    </message>
+    <message>
+        <source>Your user</source>
+        <translation>Eigener Benutzer</translation>
     </message>
 </context>
 <context>

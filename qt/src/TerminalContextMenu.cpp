@@ -230,7 +230,7 @@ void TerminalContextMenu::addTabMenu() {
     addPreference(tabMenu, tr("Ctrl+Tab Switches in Last-Used Order"),
                   QStringLiteral("qhostty-last-used-tab-order"),
                   GhosttyApp::Preference::LastUsedTabOrder);
-    addPreference(tabMenu, tr("Show Command Status in Background Tabs"),
+    addPreference(tabMenu, tr("Show Command Results in Background Tabs"),
                   QStringLiteral("qhostty-command-status"),
                   GhosttyApp::Preference::CommandStatus);
     addPreference(tabMenu, tr("Mark Tabs in Containers"),

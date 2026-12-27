@@ -611,11 +611,16 @@ MainWindow* GhosttyApp::activate(const QStringList& arguments,
       qWarning().noquote() << "There is no preset" << options.preset;
       return nullptr;
     }
-    if (options.command.isEmpty()) {
-      options.command = preset->command;
+    if (!options.command.isEmpty()) {
+      preset->command = options.command;
     }
-    if (!options.choosesDirectory && !preset->directory.isEmpty()) {
-      options.workingDirectory = qhostty::startDirectory(*preset);
+    if (options.choosesDirectory) {
+      preset->directory = options.workingDirectory;
+    }
+    const qhostty::TerminalStart start = qhostty::presetStart(*preset);
+    options.command = start.command;
+    if (options.choosesDirectory || !start.directory.isEmpty()) {
+      options.workingDirectory = start.directory;
     }
   }
   const qhostty::TerminalStart start{

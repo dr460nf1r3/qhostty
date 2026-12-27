@@ -257,12 +257,6 @@ QString TerminalWidget::foregroundName() const {
   return pid ? qhostty::processName(*pid) : QString();
 }
 
-qhostty::CommandStatus TerminalWidget::commandStatus() const {
-  return m_surface != nullptr && ghostty_surface_command_runs(m_surface)
-             ? qhostty::CommandStatus::Running
-             : m_commandResult;
-}
-
 void TerminalWidget::clearCommandResult() {
   m_commandResult = qhostty::CommandStatus::None;
 }
