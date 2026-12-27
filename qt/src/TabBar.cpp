@@ -5,10 +5,16 @@
 #include <QApplication>
 #include <QEvent>
 #include <QFont>
+#include <QFontMetricsF>
+#include <QIcon>
 #include <QMouseEvent>
 #include <QPalette>
+#include <QTextLayout>
+#include <QVariant>
 #include <QWindow>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <utility>
 
@@ -75,6 +81,7 @@ void TabBar::applyColors(ghostty_config_t config, bool useTerminalColors) {
 void TabBar::setTitle(int index, const QString& title) {
   QString text = title;
   setTabText(index, text.replace(u'&', QStringLiteral("&&")));
+  updateIcon(index);
   updateToolTip(index);
 }
 
@@ -83,25 +90,71 @@ QString TabBar::title(int index) const {
 }
 
 void TabBar::setMark(int index, const Mark& mark) {
-  setTabIcon(index, qhostty::tabIcon(mark.role, mark.status));
+  setTabData(index, QVariant::fromValue(mark));
+  updateIcon(index);
   setTabTextColor(index, mark.alert ? qhostty::tabAlertColor(
                                           palette().color(QPalette::WindowText))
                                     : QColor());
-  setTabData(index, qhostty::commandStatusLabel(mark.status));
   updateToolTip(index);
+}
+
+QRectF TabBar::iconSquare(int index) const {
+  const QFontMetricsF metrics(font());
+  qreal ascent = metrics.ascent();
+  qreal lineHeight = metrics.height();
+  // A font for a symbol in the title can move the baseline of the line.
+  QTextLayout layout(title(index), font());
+  layout.beginLayout();
+  if (QTextLine line = layout.createLine(); line.isValid()) {
+    line.setLineWidth(QWIDGETSIZE_MAX);
+    ascent = line.ascent();
+    lineHeight = line.height();
+  }
+  layout.endLayout();
+
+  // Styles center the text on the tab, but the icon on a whole pixel above.
+  const int height = tabRect(index).height();
+  const qreal center = (qhostty::tabIconSize + height) / 2.0 - (height - 1) / 2;
+  const qreal baseline = center + ascent - (lineHeight / 2);
+  const qreal size = std::min<qreal>(metrics.capHeight(), qhostty::tabIconSize);
+  const qreal scale = devicePixelRatio();
+  const qreal side = std::round(size * scale) / scale;
+  const qreal top = std::round((baseline - side) * scale) / scale;
+  return {(qhostty::tabIconSize - side) / 2,
+          std::clamp<qreal>(top, 0, qhostty::tabIconSize - side), side, side};
+}
+
+void TabBar::updateIcon(int index) {
+  const auto mark = tabData(index).value<Mark>();
+  const QIcon icon =
+      qhostty::tabIcon(mark.role, mark.status, iconSquare(index));
+  if (!icon.isNull() || !tabIcon(index).isNull()) {
+    setTabIcon(index, icon);
+  }
 }
 
 void TabBar::updateToolTip(int index) {
   // Screen readers read this instead of the sign.
-  const QString status = tabData(index).toString();
+  const QString status =
+      qhostty::commandStatusLabel(tabData(index).value<Mark>().status);
   setTabToolTip(
       index, status.isEmpty() ? title(index) : title(index) + u'\n' + status);
 }
 
 void TabBar::changeEvent(QEvent* event) {
   QTabBar::changeEvent(event);
-  if (event->type() == QEvent::LayoutDirectionChange) {
-    updateCloseFocus();
+  switch (event->type()) {
+    case QEvent::LayoutDirectionChange:
+      updateCloseFocus();
+      break;
+    case QEvent::FontChange:
+    case QEvent::StyleChange:
+      for (int index = 0; index < count(); ++index) {
+        updateIcon(index);
+      }
+      break;
+    default:
+      break;
   }
 }
 

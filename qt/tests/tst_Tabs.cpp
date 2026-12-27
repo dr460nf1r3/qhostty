@@ -24,6 +24,7 @@
 #include <QDockWidget>
 #include <QDropEvent>
 #include <QFileInfo>
+#include <QImage>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QKeySequenceEdit>
@@ -49,6 +50,7 @@
 #include <QtTest>
 
 #include <csignal>
+#include <cstdlib>
 
 #include <memory>
 #include <optional>
@@ -132,6 +134,7 @@ class TabsTest final : public QObject {
   void stylesTabBar();
   void colorsTabsWithOutputAlerts();
   void showsCommandStatus();
+  void alignsTabIcons();
   void switchesTabsByHorizontalScroll();
   void insertsNewTabs();
   void focusesTabAfterClose();
@@ -373,6 +376,68 @@ void TabsTest::colorsTabsWithOutputAlerts() {
   QVERIFY(!tabBar->tabTextColor(1).isValid());
   tabBar->setCurrentIndex(0);
   QVERIFY(!tabBar->tabTextColor(0).isValid());
+}
+
+void TabsTest::alignsTabIcons() {
+  constexpr auto role = qhostty::TabColorRole::Link;
+  TabBar tabBar;
+  tabBar.setTabsClosable(false);
+  tabBar.addTab({});
+  tabBar.setMark(0, {.role = role});
+
+  struct Rows {
+    int first = -1;
+    int last = -1;
+  };
+  // The rows of the picture in which the function accepts a color.
+  const auto rowsWith = [](const QImage& image, auto accepts) {
+    Rows rows;
+    for (int y = 0; y < image.height(); ++y) {
+      for (int x = 0; x < image.width(); ++x) {
+        if (accepts(image.pixelColor(x, y))) {
+          rows.first = rows.first < 0 ? y : rows.first;
+          rows.last = y;
+          break;
+        }
+      }
+    }
+    return rows;
+  };
+  const auto isNear = [](const QColor& color, const QColor& other) {
+    // Also the soft edges.
+    constexpr int tolerance = 130;
+    return std::abs(color.red() - other.red()) < tolerance &&
+           std::abs(color.green() - other.green()) < tolerance &&
+           std::abs(color.blue() - other.blue()) < tolerance;
+  };
+
+  // The symbols come from other fonts.
+  for (const QString& symbol :
+       {QString(), QStringLiteral("✳ "), QStringLiteral("🟡 ✳ ")}) {
+    tabBar.setTitle(0, symbol);
+    const int before = tabBar.sizeHint().width();
+    tabBar.setTitle(0, symbol + QStringLiteral("HHHH"));
+    tabBar.resize(tabBar.sizeHint());
+    const QImage picture = tabBar.grab().toImage();
+    const qreal scale = picture.devicePixelRatio();
+    const int start = qRound(before * scale);
+    const QImage letters =
+        picture.copy(start, 0, picture.width() - start, picture.height());
+    const Rows icon = rowsWith(picture, [&](const QColor& color) {
+      return isNear(color, qhostty::tabColor(role));
+    });
+    const Rows text = rowsWith(letters, [&](const QColor& color) {
+      return isNear(color, tabBar.palette().color(QPalette::WindowText));
+    });
+    QVERIFY(icon.first >= 0 && text.first >= 0);
+    QVERIFY2(std::abs(icon.first - text.first) <= scale &&
+                 std::abs(icon.last - text.last) <= scale,
+             qPrintable(QStringLiteral("icon %1-%2, text %3-%4")
+                            .arg(icon.first)
+                            .arg(icon.last)
+                            .arg(text.first)
+                            .arg(text.last)));
+  }
 }
 
 void TabsTest::showsCommandStatus() {
