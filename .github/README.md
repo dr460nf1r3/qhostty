@@ -122,7 +122,7 @@ undo-timeout = 30s
 keybind = ctrl+shift+z=performable:undo
 ```
 
-A new tab can be opened from a preset, a saved layout, a host in `~/.ssh/config` or a folder from the Places panel of Dolphin. Tabs can have a color, which you set by hand or with rules for the SSH host, the folder or the root user.
+A new tab can be opened from a preset, a saved layout, a host in `~/.ssh/config`, a container or a folder from the Places panel of Dolphin. Tabs can have a color, which you set by hand or with rules for the SSH host, the folder, the container or the root user.
 
 A preset has a name, a command, a folder and a tab color, similar to a profile in Konsole. Create as many as you need in _New Tab from Preset > Edit Presets…_. A preset can also have a shortcut, which has priority over the keybinds of Ghostty. To use a preset from a script or a launcher, give its name on the command line. The options `-e` and `--working-directory` have priority over the command and the folder of the preset:
 
@@ -130,7 +130,13 @@ A preset has a name, a command, a folder and a tab color, similar to a profile i
 qhostty +new-tab --preset="Log server"
 ```
 
-By default, a tab shows the title that the program sets. To show the folder, the program, the user or the SSH host instead, select _Config > Tab Titles…_. For example, `%d: %n` shows `src: vim`. SSH connections have their own format.
+_New Container Tab_ lists the containers of Distrobox and Toolbox, and the Podman and Docker containers that are running. A terminal in a container shows the name of the container in the corner, and its tab gets a color that is always the same for this container. This also works if you enter the container with a command. To disable it, deselect _Tab > Mark Tabs in Containers_.
+
+A background tab shows an icon while a command is running, and another one when the command has succeeded or failed. The icon is removed when you open the tab. A shell in a container or over SSH does not count as a running command. This requires the shell integration of Ghostty and can be disabled with _Tab > Show Command Status in Background Tabs_.
+
+_Find in All Tabs…_ (Ctrl+Alt+Shift+F) searches the text and the scrollback of all tabs and splits of the window. Select a line to go to it.
+
+By default, a tab shows the title that the program sets. To show the folder, the program, the user, the container or the SSH host instead, select _Config > Tab Titles…_. For example, `%d: %n` shows `src: vim`. SSH connections have their own format.
 
 _Split > Show Split Headers_ adds a bar with the title, a zoom button and a close button above each split. You can drag the split by this bar. It is disabled by default.
 
@@ -154,11 +160,13 @@ Windows, tabs, splits and their folders are restored after logging in again. Pro
 
 Right-click a path in the terminal to open it with another application, show it in the file manager or share it. If the path has a line number, such as `main.cpp:42:7`, the file is opened at that line. This works if the default application for the file is Kate, KWrite, KDevelop, VS Code, Zed or Sublime Text. Other editors open the file without the line.
 
-To open a link without the mouse, press Ctrl+Shift+L or select _Open Link…_. This lists the web addresses and the existing files on the screen, starting with the last one. A keybind for Ctrl+Shift+L in the configuration has priority over the list.
+To use a text on the screen without the mouse, press Ctrl+Shift+L or select _Pick Link or Text…_. This lists web addresses, existing files, Git hashes and IP addresses. Enter opens a link or a file and inserts any other text at the prompt. Ctrl+Enter always inserts the text, and Ctrl+C copies it. A keybind for Ctrl+Shift+L in the configuration has priority over the list.
+
+To list other texts as well, such as ticket numbers, add a regular expression in _Config > Text Patterns…_.
 
 Hold Ctrl over the path of an image to see a preview. Formats that Qt cannot read need the `kio-extras` package.
 
-When you drop files on the terminal, a menu asks if you want to paste the path, change to the folder, or copy, move or link the files.
+When you drop files on the terminal, a menu asks if you want to paste the path, change to the folder, or copy, move or link the files. If `ssh` is running in the terminal, the menu has _Send to HOST…_ instead of the file actions. It copies the files to a folder on the host with `scp` in a new split, so you can enter a password there. The split is closed when the copy has finished and stays open if there was an error. `scp` makes a new connection, which does not work if the host can only be reached from another SSH session.
 
 Qhostty can also be the application for `ssh://` links. It asks before connecting, because any web page can contain such a link.
 

@@ -166,8 +166,24 @@ keybind = ctrl+shift+z=performable:undo</code></pre>
             <dt>New tab</dt>
             <dd>
               Can be opened from a preset, a saved layout, a host in
-              <code>~/.ssh/config</code> or a folder from the Places panel of
-              Dolphin.
+              <code>~/.ssh/config</code>, a container or a folder from the
+              Places panel of Dolphin.
+            </dd>
+            <dt>Containers</dt>
+            <dd>
+              Lists the containers of Distrobox and Toolbox, and the Podman and
+              Docker containers that are running. A terminal in a container
+              shows its name, and the tab gets a color.
+            </dd>
+            <dt>Command status</dt>
+            <dd>
+              A background tab shows if its command is running, has succeeded or
+              has failed. This requires the shell integration of Ghostty.
+            </dd>
+            <dt>Find in All Tabs…</dt>
+            <dd>
+              Ctrl+Alt+Shift+F searches the text and the scrollback of all tabs
+              and splits of the window.
             </dd>
             <dt>Presets</dt>
             <dd>
@@ -177,8 +193,8 @@ keybind = ctrl+shift+z=performable:undo</code></pre>
             </dd>
             <dt>Tab title</dt>
             <dd>
-              Can show the folder, the program, the user or the SSH host instead
-              of the title that the program sets.
+              Can show the folder, the program, the user, the container or the
+              SSH host instead of the title that the program sets.
             </dd>
             <dt>Split headers</dt>
             <dd>
@@ -187,8 +203,8 @@ keybind = ctrl+shift+z=performable:undo</code></pre>
             </dd>
             <dt>Tab color</dt>
             <dd>
-              Set by hand or with rules for the SSH host, the folder or the root
-              user.
+              Set by hand or with rules for the SSH host, the folder, the
+              container or the root user.
             </dd>
             <dt>Type In</dt>
             <dd>
@@ -261,10 +277,11 @@ keybind = ctrl+shift+z=performable:undo</code></pre>
               VS Code, Zed or Sublime Text. Other editors open the file without
               the line.
             </dd>
-            <dt>Open Link…</dt>
+            <dt>Pick Link or Text…</dt>
             <dd>
-              Ctrl+Shift+L lists the web addresses and the existing files on the
-              screen.
+              Ctrl+Shift+L lists the web addresses, existing files, Git hashes
+              and IP addresses on the screen. Regular expressions add other
+              texts, such as ticket numbers.
             </dd>
             <dt>Image preview</dt>
             <dd>
@@ -274,7 +291,9 @@ keybind = ctrl+shift+z=performable:undo</code></pre>
             <dt>Dropped files</dt>
             <dd>
               A menu asks if you want to paste the path, change to the folder,
-              or copy, move or link the files.
+              or copy, move or link the files. If <code>ssh</code> is running
+              in the terminal, the files can be sent to the host with
+              <code>scp</code>.
             </dd>
             <dt>SSH links</dt>
             <dd>
