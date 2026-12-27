@@ -1181,9 +1181,11 @@ void TabsTest::sendsDroppedFiles() {
       {QUrl::fromLocalFile(directory.filePath(QStringLiteral("scp")))});
   const auto openDialog = [&]() -> QInputDialog* {
     // Qt sends a drop only to the widget that accepted the drag.
-    QDragEnterEvent enter({5, 5}, Qt::CopyAction, &mime, Qt::LeftButton, {});
+    QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &mime, Qt::LeftButton,
+                          Qt::NoModifier);
     QCoreApplication::sendEvent(terminal, &enter);
-    QDropEvent drop({5, 5}, Qt::CopyAction, &mime, Qt::LeftButton, {});
+    QDropEvent drop(QPointF(5, 5), Qt::CopyAction, &mime, Qt::LeftButton,
+                    Qt::NoModifier);
     QCoreApplication::sendEvent(terminal, &drop);
     for (QMenu* menu : terminal->findChildren<QMenu*>()) {
       for (QAction* action : menu->actions()) {
