@@ -438,11 +438,6 @@ const Embedded = struct {
         }
     }
 
-    /// Whether a command runs in the shell. This needs shell integration.
-    export fn ghostty_surface_command_runs(surface: *const Surface) bool {
-        return surface.core_surface.command_timer != null;
-    }
-
     /// Return true if the last key press ran a keybind and did not go to the
     /// terminal. Only valid right after a key press for which
     /// ghostty_surface_key_is_binding returned true.

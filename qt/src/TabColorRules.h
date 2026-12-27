@@ -26,11 +26,6 @@ struct TabPlace {
   std::optional<Container> container = std::nullopt;
   // A tool such as distrobox prepares the container.
   bool startsContainer = false;
-
-  // The program in the foreground shows a shell on a host or in a container.
-  [[nodiscard]] bool isRemote() const {
-    return container.has_value() || !host.isEmpty();
-  }
 };
 
 struct TabColorRule {

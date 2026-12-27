@@ -106,6 +106,7 @@ TerminalTab::TerminalTab(GhosttyApp* app,
   connect(app, &GhosttyApp::preferenceChanged, this, [this] {
     updateSplitState();
     updatePlace();
+    updateCommandStatus();
   });
 
   fill(m_splits);
@@ -279,8 +280,6 @@ void TerminalTab::schedulePlaceUpdate() {
 }
 
 void TerminalTab::updatePlace() {
-  // The shell also sets a title when a command starts.
-  updateCommandStatus();
   const qhostty::TabColorRole before = colorRole();
   const qhostty::TabColorRules& rules = *m_app->tabColorRules();
   const qhostty::TabTitleFormat& format = m_app->tabTitleFormat();
@@ -361,11 +360,7 @@ void TerminalTab::updateCommandStatus() {
   CommandStatus status = CommandStatus::None;
   if (isHidden() && m_app->isEnabled(GhosttyApp::Preference::CommandStatus)) {
     for (const TerminalWidget* terminal : terminals()) {
-      const CommandStatus current = terminal->commandStatus();
-      if (current != CommandStatus::Running ||
-          !qhostty::foregroundPlace(terminal->surface()).isRemote()) {
-        status = (std::max)(status, current);
-      }
+      status = (std::max)(status, terminal->commandStatus());
     }
   }
   if (m_commandStatus != status) {

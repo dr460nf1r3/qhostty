@@ -101,8 +101,6 @@ GHOSTTY_API void ghostty_surface_enumerate_lines(ghostty_surface_t,
                                                  void*,
                                                  ghostty_line_cb);
 GHOSTTY_API bool ghostty_surface_ran_keybind(ghostty_surface_t);
-// This needs shell integration.
-GHOSTTY_API bool ghostty_surface_command_runs(ghostty_surface_t);
 
 typedef enum {
   // The scrollback and the screen.

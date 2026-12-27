@@ -1,5 +1,6 @@
 #include "PresetDialog.h"
 
+#include "ContainerRuntime.h"
 #include "TabColors.h"
 
 #include <QComboBox>
@@ -27,11 +28,18 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
       m_name(new QLineEdit(m_form)),
       m_command(new QLineEdit(m_form)),
       m_directory(new QLineEdit(m_form)),
+      m_browse(new QPushButton(
+          QIcon::fromTheme(QStringLiteral("document-open-folder")),
+          tr("Browse…"),
+          m_form)),
+      m_container(new QComboBox(m_form)),
+      m_user(new QLineEdit(m_form)),
       m_color(new QComboBox(m_form)),
       m_shortcut(new QKeySequenceEdit(m_form)),
-      m_rowButtons(tr("Remove"), tr("Up"), tr("Down"), this) {
+      m_rowButtons(tr("Remove"), tr("Up"), tr("Down"), this),
+      m_containers(new ContainerList(this)) {
   setWindowTitle(tr("Presets"));
-  resize(680, 360);
+  resize(680, 400);
   m_name->setObjectName(QStringLiteral("qhostty-preset-name"));
   m_rowButtons.remove->setObjectName(QStringLiteral("qhostty-preset-remove"));
   m_rowButtons.up->setObjectName(QStringLiteral("qhostty-preset-up"));
@@ -41,7 +49,15 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
   m_command->setPlaceholderText(tr("Shell"));
   m_command->setToolTip(
       tr("With a command, the tab stays open after the command ends."));
-  m_directory->setPlaceholderText(tr("Folder of the current tab"));
+  m_container->setObjectName(QStringLiteral("qhostty-preset-container"));
+  m_container->setToolTip(
+      tr("Opens the shell or the command in this container. Only containers "
+         "that run are shown, and those of Distrobox and Toolbox."));
+  // A long name does not make the window wider.
+  m_container->setSizeAdjustPolicy(
+      QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  m_container->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  m_user->setObjectName(QStringLiteral("qhostty-preset-user"));
   m_color->addItem(tr("None"), QVariant::fromValue(TabColorRole::None));
   for (const TabColorRole role : tabColorRoles()) {
     m_color->addItem(tabColorIcon(role), tabColorLabel(role),
@@ -55,16 +71,15 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
       tr("Use a function key, or a key with Ctrl, Alt or Meta. The shortcut "
          "replaces a keybind of Ghostty with the same keys."));
 
-  auto* browse =
-      new QPushButton(QIcon::fromTheme(QStringLiteral("document-open-folder")),
-                      tr("Browse…"), m_form);
   auto* directoryRow = new QHBoxLayout();
   directoryRow->addWidget(m_directory, 1);
-  directoryRow->addWidget(browse);
+  directoryRow->addWidget(m_browse);
   auto* form = new QFormLayout(m_form);
   form->addRow(tr("Name:"), m_name);
   form->addRow(tr("Command:"), m_command);
   form->addRow(tr("Folder:"), directoryRow);
+  form->addRow(tr("Container:"), m_container);
+  form->addRow(tr("User:"), m_user);
   form->addRow(tr("Tab color:"), m_color);
   form->addRow(tr("Shortcut:"), m_shortcut);
 
@@ -77,7 +92,7 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
     button->setAutoDefault(false);
     listButtons->addWidget(button);
   }
-  browse->setAutoDefault(false);
+  m_browse->setAutoDefault(false);
   auto* left = new QVBoxLayout();
   left->addWidget(m_list, 1);
   left->addLayout(listButtons);
@@ -102,7 +117,7 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
   connect(m_rowButtons.up, &QPushButton::clicked, this, [this]() { move(-1); });
   connect(m_rowButtons.down, &QPushButton::clicked, this,
           [this]() { move(1); });
-  connect(browse, &QPushButton::clicked, this, [this]() {
+  connect(m_browse, &QPushButton::clicked, this, [this]() {
     const QString directory = QFileDialog::getExistingDirectory(
         this, tr("Folder"), m_directory->text());
     if (!directory.isEmpty()) {
@@ -111,16 +126,23 @@ PresetDialog::PresetDialog(const QList<Preset>& presets, QWidget* parent)
   });
   connect(m_list, &QListWidget::currentRowChanged, this,
           &PresetDialog::showCurrent);
-  for (QLineEdit* edit : {m_name, m_command, m_directory}) {
+  for (QLineEdit* edit : {m_name, m_command, m_directory, m_user}) {
     connect(edit, &QLineEdit::textChanged, this, &PresetDialog::storeCurrent);
   }
   connect(m_color, &QComboBox::currentIndexChanged, this,
           &PresetDialog::storeCurrent);
+  connect(m_container, &QComboBox::currentIndexChanged, this, [this] {
+    storeCurrent();
+    updateContainerFields();
+  });
+  connect(m_containers, &ContainerList::changed, this,
+          &PresetDialog::fillContainers);
   connect(m_shortcut, &QKeySequenceEdit::keySequenceChanged, this,
           &PresetDialog::storeShortcut);
 
   m_list->setCurrentRow(0);
   showCurrent();
+  m_containers->refresh();
 }
 
 QList<Preset> PresetDialog::presets() const {
@@ -176,15 +198,18 @@ void PresetDialog::showCurrent() {
     const QSignalBlocker name(m_name);
     const QSignalBlocker command(m_command);
     const QSignalBlocker directory(m_directory);
+    const QSignalBlocker user(m_user);
     const QSignalBlocker color(m_color);
     const QSignalBlocker shortcut(m_shortcut);
     m_name->setText(preset.name);
     m_command->setText(preset.command);
     m_directory->setText(preset.directory);
     m_shortcut->setKeySequence(preset.shortcut);
+    m_user->setText(preset.user);
     m_color->setCurrentIndex((std::max)(
         0, m_color->findData(QVariant::fromValue(preset.colorRole))));
   }
+  fillContainers();
   m_form->setEnabled(row >= 0);
   m_rowButtons.update(row, m_list->count());
 }
@@ -198,8 +223,43 @@ void PresetDialog::storeCurrent() {
   preset.name = m_name->text();
   preset.command = m_command->text().trimmed();
   preset.directory = m_directory->text().trimmed();
+  preset.container = Container::fromId(m_container->currentData().toString());
+  preset.user = m_user->text().trimmed();
   preset.colorRole = m_color->currentData().value<TabColorRole>();
   m_list->item(row)->setText(m_name->text());
+}
+
+void PresetDialog::fillContainers() {
+  QList<Container> containers = m_containers->containers();
+  const std::optional<Container> current =
+      m_presets.value(m_list->currentRow()).container;
+  if (current && !containers.contains(*current)) {
+    containers.append(*current);
+  }
+  const QSignalBlocker blocker(m_container);
+  m_container->clear();
+  m_container->addItem(tr("None"));
+  for (const Container& container : containers) {
+    m_container->addItem(container.displayName(), container.id());
+    if (container == current) {
+      m_container->setCurrentIndex(m_container->count() - 1);
+    }
+  }
+  updateContainerFields();
+}
+
+void PresetDialog::updateContainerFields() {
+  const std::optional<Container> container =
+      Container::fromId(m_container->currentData().toString());
+  const bool hasOwnHome = container && !container->runtime->sharesHome();
+  m_user->setEnabled(hasOwnHome);
+  // It shows the folders of this computer.
+  m_browse->setEnabled(!hasOwnHome);
+  m_directory->setPlaceholderText(hasOwnHome ? tr("Default of the container")
+                                             : tr("Folder of the current tab"));
+  m_user->setPlaceholderText(hasOwnHome  ? tr("Default of the container")
+                             : container ? tr("Your user")
+                                         : QString());
 }
 
 void PresetDialog::storeShortcut() {

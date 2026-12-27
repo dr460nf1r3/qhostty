@@ -3,8 +3,6 @@
 #include "ContainerRuntime.h"
 
 #include <QProcess>
-#include <QRegularExpression>
-#include <QStandardPaths>
 #include <QStringList>
 #include <QTimer>
 
@@ -19,35 +17,6 @@ namespace qhostty {
 namespace {
 
 constexpr auto answerTimeout = 10s;
-
-enum Field : int {
-  NameField,
-  StateField,
-  LabelsField,
-  FieldCount,
-};
-
-QStringList listArguments() {
-  return {u"ps"_s, u"--all"_s, u"--format"_s,
-          u"{{.Names}}\t{{.State}}\t{{.Labels}}"_s};
-}
-
-// The name is a part of shell commands.
-bool isValidName(const QString& name) {
-  static const QRegularExpression valid(
-      QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_.-]*\z)"));
-  return valid.match(name).hasMatch();
-}
-
-// Podman before 5 prints a map of Go, and Docker a list with commas.
-QStringList readLabels(QString text) {
-  constexpr QLatin1StringView mapStart("map[");
-  if (!text.startsWith(mapStart)) {
-    return text.split(u',');
-  }
-  text = text.sliced(mapStart.size()).chopped(1);
-  return text.replace(u':', u'=').split(u' ');
-}
 
 }  // namespace
 
@@ -71,40 +40,42 @@ TabColorRole Container::colorRole() const {
   return roles.at(static_cast<qsizetype>(hash % roles.size()));
 }
 
-QList<ListedContainer> readContainers(const QByteArray& output,
-                                      const ContainerEngine& engine) {
-  QList<ListedContainer> containers;
-  const QStringList lines =
-      QString::fromUtf8(output).split(u'\n', Qt::SkipEmptyParts);
-  for (const QString& line : lines) {
-    const QStringList fields = line.split(u'\t');
-    if (fields.size() < FieldCount || !isValidName(fields.at(NameField))) {
-      continue;
-    }
-    const QStringList labels = readLabels(fields.at(LabelsField));
-    const QList<const ContainerRuntime*>& runtimes = containerRuntimes();
-    const auto owner = std::find_if(runtimes.cbegin(), runtimes.cend(),
-                                    [&](const ContainerRuntime* runtime) {
-                                      return runtime->isOwner(labels, engine);
-                                    });
-    if (owner == runtimes.cend() || (!(*owner)->startsContainers() &&
-                                     fields.at(StateField) != "running"_L1)) {
-      continue;
-    }
-    const QString& name = fields.at(NameField);
-    containers.append({{name, *owner}, (*owner)->enterCommand(name, engine)});
+QString Container::enterCommand(const ContainerShell& shell) const {
+  return runtime->enterCommand(*this, shell);
+}
+
+QString Container::id() const {
+  return runtime->id() + u'/' + (source == nullptr ? QString() : source->id()) +
+         u'/' + name;
+}
+
+std::optional<Container> Container::fromId(const QString& id) {
+  const QStringList parts = id.split(u'/');
+  const auto find = [](const auto& runtimes, const QString& runtimeId) {
+    const auto found =
+        std::find_if(runtimes.cbegin(), runtimes.cend(),
+                     [&runtimeId](const ContainerRuntime* candidate) {
+                       return candidate->id() == runtimeId;
+                     });
+    return found == runtimes.cend() ? nullptr : *found;
+  };
+  if (parts.size() != 3 || !isContainerName(parts.at(2))) {
+    return std::nullopt;
   }
-  return containers;
+  const ContainerRuntime* runtime = find(containerRuntimes(), parts.at(0));
+  if (runtime == nullptr) {
+    return std::nullopt;
+  }
+  return Container{parts.at(2), runtime, find(containerSources(), parts.at(1))};
 }
 
 ContainerList::ContainerList(QObject* parent) : QObject(parent) {}
 
 bool ContainerList::isAvailable() {
-  const QList<const ContainerEngine*>& engines = containerEngines();
+  const QList<const ContainerSource*>& sources = containerSources();
   return std::any_of(
-      engines.cbegin(), engines.cend(), [](const ContainerEngine* engine) {
-        return !QStandardPaths::findExecutable(engine->program()).isEmpty();
-      });
+      sources.cbegin(), sources.cend(),
+      [](const ContainerSource* source) { return source->isAvailable(); });
 }
 
 void ContainerList::refresh() {
@@ -112,24 +83,23 @@ void ContainerList::refresh() {
     return;
   }
   m_found.clear();
-  // One more, so that an engine that fails at once does not finish the list.
+  // One more, so that a program that fails at once does not finish the list.
   m_pending = 1;
-  for (const ContainerEngine* engine : containerEngines()) {
-    ask(*engine);
+  for (const ContainerSource* source : containerSources()) {
+    ask(*source);
   }
   finish({});
 }
 
-void ContainerList::ask(const ContainerEngine& engine) {
-  const QString program = QStandardPaths::findExecutable(engine.program());
-  if (program.isEmpty()) {
+void ContainerList::ask(const ContainerSource& source) {
+  if (!source.isAvailable()) {
     return;
   }
   ++m_pending;
   auto* process = new QProcess(this);
   process->setStandardErrorFile(QProcess::nullDevice());
-  connect(process, &QProcess::finished, this, [this, process, &engine] {
-    finish(readContainers(process->readAllStandardOutput(), engine));
+  connect(process, &QProcess::finished, this, [this, process, &source] {
+    finish(source.readList(process->readAllStandardOutput()));
     process->deleteLater();
   });
   connect(process, &QProcess::errorOccurred, this,
@@ -142,17 +112,18 @@ void ContainerList::ask(const ContainerEngine& engine) {
           });
   // The docker client waits for a daemon that does not answer.
   QTimer::singleShot(answerTimeout, process, &QProcess::kill);
-  process->start(program, listArguments());
+  process->start(source.program(), source.listArguments());
 }
 
-void ContainerList::finish(const QList<ListedContainer>& found) {
-  for (const ListedContainer& container : found) {
+void ContainerList::finish(const QList<Container>& found) {
+  for (const Container& container : found) {
     // "docker" can be another name of podman.
-    const bool isDuplicate =
-        std::any_of(m_found.cbegin(), m_found.cend(),
-                    [&container](const ListedContainer& other) {
-                      return other.container.name == container.container.name;
-                    });
+    const bool isDuplicate = std::any_of(
+        m_found.cbegin(), m_found.cend(), [&container](const Container& other) {
+          return other.name == container.name &&
+                 other.source->listArguments() ==
+                     container.source->listArguments();
+        });
     if (!isDuplicate) {
       m_found.append(container);
     }
@@ -161,10 +132,9 @@ void ContainerList::finish(const QList<ListedContainer>& found) {
     return;
   }
   std::sort(m_found.begin(), m_found.end(),
-            [](const ListedContainer& left, const ListedContainer& right) {
-              return QString::localeAwareCompare(
-                         left.container.displayName(),
-                         right.container.displayName()) < 0;
+            [](const Container& left, const Container& right) {
+              return QString::localeAwareCompare(left.displayName(),
+                                                 right.displayName()) < 0;
             });
   const bool isChanged = !m_known || m_containers != m_found;
   m_known = true;
