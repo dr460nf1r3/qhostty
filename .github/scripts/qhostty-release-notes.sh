@@ -40,7 +40,7 @@ echo "Based on Ghostty [$ghostty]($upstream/releases/tag/$ghostty)."
 # Commits without an effect on users are left out.
 new=$(subjects "$tag" "$commit" |
   { grep -vxFf <(subjects "$previous" "$previous") || true; } |
-  { grep -vE '^(docs|ci|nix|site|build|packaging|pkg[^:]*):|\btests?\b|KDE container' || true; } |
+  { grep -vE '^(docs|ci|nix|site|build|packaging|refactor|pkg[^:]*):|\btests?\b|KDE container' || true; } |
   sed -E 's/^[a-z0-9_,/-]+: //; s/^./\U&/; s/^/- /')
 echo
 if [ -n "$new" ]; then
