@@ -47,7 +47,8 @@ const RoleName* nameOf(TabColorRole role) {
   return found == roleNames.cend() ? nullptr : found;
 }
 
-constexpr int iconSize = 16;
+// The dot and the signs fill this square of the icon.
+constexpr QRectF signSquare(2, 2, 12, 12);
 
 QColor statusColor(CommandStatus status) {
   switch (status) {
@@ -67,7 +68,7 @@ QColor statusColor(CommandStatus status) {
 }
 
 void drawStatus(QPainter& painter, CommandStatus status) {
-  constexpr QRectF ring(3, 3, 10, 10);
+  constexpr QRectF ring(3.25, 3.25, 9.5, 9.5);
   // QPainter counts in sixteenths of a degree.
   constexpr int threeQuarters = 270 * 16;
   switch (status) {
@@ -77,12 +78,12 @@ void drawStatus(QPainter& painter, CommandStatus status) {
       painter.drawArc(ring, 0, threeQuarters);
       break;
     case CommandStatus::Succeeded:
-      painter.drawPolyline(
-          QPolygonF({QPointF(3, 8.5), QPointF(6.5, 12), QPointF(13, 4.5)}));
+      painter.drawPolyline(QPolygonF(
+          {QPointF(3.25, 8.5), QPointF(6.5, 12), QPointF(12.75, 4.5)}));
       break;
     case CommandStatus::Failed:
-      painter.drawLine(QPointF(4, 4), QPointF(12, 12));
-      painter.drawLine(QPointF(12, 4), QPointF(4, 12));
+      painter.drawLine(QPointF(3.5, 3.5), QPointF(12.5, 12.5));
+      painter.drawLine(QPointF(12.5, 3.5), QPointF(3.5, 12.5));
       break;
   }
 }
@@ -91,7 +92,7 @@ void drawStatus(QPainter& painter, CommandStatus status) {
 template <typename Draw>
 QIcon drawIcon(Draw draw) {
   const qreal scale = qGuiApp->devicePixelRatio();
-  QPixmap pixmap(QSize(iconSize, iconSize) * scale);
+  QPixmap pixmap(QSize(tabIconSize, tabIconSize) * scale);
   pixmap.setDevicePixelRatio(scale);
   pixmap.fill(Qt::transparent);
   QPainter painter(&pixmap);
@@ -186,26 +187,26 @@ QColor warningColor() {
 }
 
 QIcon tabColorIcon(TabColorRole role) {
-  const QColor color = tabColor(role);
-  if (!color.isValid()) {
-    return {};
-  }
-  return drawIcon([&color](QPainter& painter) {
-    constexpr int margin = 2;
-    constexpr int diameter = iconSize - (2 * margin);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(color);
-    painter.drawEllipse(margin, margin, diameter, diameter);
-  });
+  return tabIcon(role, CommandStatus::None, signSquare);
 }
 
-QIcon tabIcon(TabColorRole role, CommandStatus status) {
-  if (status == CommandStatus::None) {
-    return tabColorIcon(role);
-  }
+QIcon tabIcon(TabColorRole role, CommandStatus status, const QRectF& square) {
   const QColor chosen = tabColor(role);
+  if (status == CommandStatus::None && !chosen.isValid()) {
+    return {};
+  }
   return drawIcon([&, color = chosen.isValid() ? chosen : statusColor(status)](
                       QPainter& painter) {
+    painter.translate(square.topLeft());
+    painter.scale(square.width() / signSquare.width(),
+                  square.height() / signSquare.height());
+    painter.translate(-signSquare.topLeft());
+    if (status == CommandStatus::None) {
+      painter.setPen(Qt::NoPen);
+      painter.setBrush(color);
+      painter.drawEllipse(signSquare);
+      return;
+    }
     constexpr qreal width = 2.5;
     painter.setPen(
         QPen(color, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));

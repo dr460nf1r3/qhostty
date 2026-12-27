@@ -3,6 +3,7 @@
 #include <QColor>
 #include <QIcon>
 #include <QList>
+#include <QRectF>
 #include <QString>
 
 #include <cstdint>
@@ -45,9 +46,13 @@ enum class CommandStatus : std::uint8_t {
 // A dot with the color. Null for None.
 [[nodiscard]] QIcon tabColorIcon(TabColorRole role);
 
+// The width and the height of these icons.
+inline constexpr int tabIconSize = 16;
 // The same, but the status replaces the dot with a sign. Without a role, the
-// sign has the color of the status.
-[[nodiscard]] QIcon tabIcon(TabColorRole role, CommandStatus status);
+// sign has the color of the status. It fills the square in the icon.
+[[nodiscard]] QIcon tabIcon(TabColorRole role,
+                            CommandStatus status,
+                            const QRectF& square);
 // Empty for None.
 [[nodiscard]] QString commandStatusLabel(CommandStatus status);
 

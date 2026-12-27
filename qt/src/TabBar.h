@@ -56,7 +56,10 @@ class TabBar final : public QTabBar {
   };
 
   void applyColors(ghostty_config_t config, bool useTerminalColors);
+  // The part of the tab icon that is beside the capital letters of the title.
+  [[nodiscard]] QRectF iconSquare(int index) const;
   void updateCloseFocus();
+  void updateIcon(int index);
   void updateToolTip(int index);
   void updateVisibility();
 
