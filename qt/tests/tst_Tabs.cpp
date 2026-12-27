@@ -416,6 +416,9 @@ void TabsTest::alignsTabIcons() {
            std::abs(color.blue() - other.blue()) < tolerance;
   };
 
+  // Without a title, the icon is in the middle. The soft edges of letters can
+  // look like it.
+  const int iconEnd = (tabBar.sizeHint().width() + qhostty::tabIconSize) / 2;
   // The symbols come from other fonts.
   for (const QString& symbol :
        {QString(), QStringLiteral("✳ "), QStringLiteral("🟡 ✳ ")}) {
@@ -428,7 +431,9 @@ void TabsTest::alignsTabIcons() {
     const int start = qRound(before * scale);
     const QImage letters =
         picture.copy(start, 0, picture.width() - start, picture.height());
-    const Rows icon = rowsWith(picture, [&](const QColor& color) {
+    const QImage sign =
+        picture.copy(0, 0, qRound(iconEnd * scale), picture.height());
+    const Rows icon = rowsWith(sign, [&](const QColor& color) {
       return isNear(color, qhostty::tabColor(role));
     });
     const Rows text = rowsWith(letters, [&](const QColor& color) {
