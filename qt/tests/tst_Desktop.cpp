@@ -1,5 +1,6 @@
 #include "ClipboardPreview.h"
 #include "ConfigReader.h"
+#include "ContainerRuntime.h"
 #include "DesktopColors.h"
 #include "DropText.h"
 #include "FileDrop.h"
@@ -14,12 +15,15 @@
 #include "TabTitle.h"
 #include "TabTitleDialog.h"
 #include "TestSupport.h"
+#include "TextPatternsDialog.h"
 
 #include <QApplication>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QLineEdit>
 #include <QMimeData>
 #include <QPalette>
+#include <QPushButton>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QTableWidget>
@@ -70,6 +74,7 @@ class DesktopTest final : public QObject {
   void sumsLauncherProgress();
   void listsPlaces();
   void matchesTabColorRules();
+  void editsTextPatterns();
   void formatsTabTitles();
 };
 
@@ -458,6 +463,31 @@ void DesktopTest::formatsTabTitles() {
   QCOMPARE(qhostty::TabTitleFormat::load(settings), format);
 }
 
+void DesktopTest::editsTextPatterns() {
+  const auto clear =
+      qScopeGuard([] { static_cast<void>(qhostty::saveTextPatterns({})); });
+  const QList<qhostty::TextPattern> patterns{
+      {QStringLiteral("Ticket"), QStringLiteral(R"([A-Z]+-\d+)")},
+      {QStringLiteral("Number"), QStringLiteral(R"(#(\d+))")}};
+  QVERIFY(qhostty::saveTextPatterns(patterns));
+  qhostty::TextPatternsDialog dialog(qhostty::loadTextPatterns());
+  QCOMPARE(dialog.patterns(), patterns);
+
+  auto* table = dialog.findChild<QTableWidget*>();
+  const auto* accept =
+      dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+  dialog.findChild<QPushButton*>(QStringLiteral("qhostty-text-patterns-add"))
+      ->click();
+  QCOMPARE(table->rowCount(), 3);
+  // An empty pattern is left out, and a wrong one is an error.
+  QCOMPARE(dialog.patterns(), patterns);
+  auto* field = qobject_cast<QLineEdit*>(table->cellWidget(2, 1));
+  field->setText(QStringLiteral("("));
+  QVERIFY(!accept->isEnabled());
+  field->setText(QStringLiteral("()"));
+  QVERIFY(accept->isEnabled());
+}
+
 void DesktopTest::matchesTabColorRules() {
   using qhostty::TabColorRole;
   using qhostty::TabColorRule;
@@ -483,6 +513,13 @@ void DesktopTest::matchesTabColorRules() {
   QVERIFY(!matches(Kind::Folder, "~/wor", local));
   QVERIFY(!matches(Kind::Host, "*", local));
   QVERIFY(matches(Kind::Root, "", local));
+
+  qhostty::TabPlace container = local;
+  QVERIFY(!matches(Kind::Container, "*", container));
+  container.container = qhostty::Container{
+      QStringLiteral("fedora-41"), qhostty::containerRuntimes().constFirst()};
+  QVERIFY(matches(Kind::Container, "fedora*", container));
+  QVERIFY(!matches(Kind::Container, "debian*", container));
 
   // The dialog keeps the rules and their order.
   const QList<TabColorRule> rules = {

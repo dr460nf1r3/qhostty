@@ -1,5 +1,6 @@
 #include "Layouts.h"
 
+#include "FilledMenu.h"
 #include "LayoutDialog.h"
 #include "MainWindow.h"
 #include "SettingsArray.h"
@@ -19,6 +20,7 @@ namespace {
 const QString arrayKey = QStringLiteral("Layouts");
 const QString nameKey = QStringLiteral("Name");
 const QString tabKey = QStringLiteral("Tab");
+const QString layoutIconName = QStringLiteral("view-split-effect");
 
 QString label(const char* text) {
   return QCoreApplication::translate("Layouts", text);
@@ -30,7 +32,7 @@ QString actionText(const Layout& layout) {
 }
 
 QIcon layoutIcon() {
-  return QIcon::fromTheme(QStringLiteral("view-split-effect"));
+  return QIcon::fromTheme(layoutIconName);
 }
 
 void saveOrReport(MainWindow* window, const QList<Layout>& layouts) {
@@ -131,14 +133,10 @@ bool saveLayouts(const QList<Layout>& layouts) {
 }
 
 void addLayoutMenu(QMenu* menu, const QWidget* owner) {
-  QMenu* layouts =
-      menu->addMenu(label(QT_TRANSLATE_NOOP("Layouts", "New Tab from Layout")));
-  layouts->setIcon(layoutIcon());
-  layouts->setObjectName(QStringLiteral("qhostty-layout-menu"));
-  // Without an entry, the global menu of Plasma does not open it.
-  fillLayoutMenu(layouts, owner);
-  QObject::connect(layouts, &QMenu::aboutToShow, layouts,
-                   [layouts, owner] { fillLayoutMenu(layouts, owner); });
+  addFilledMenu(menu,
+                {label(QT_TRANSLATE_NOOP("Layouts", "New Tab from Layout")),
+                 layoutIconName, QStringLiteral("qhostty-layout-menu")},
+                [owner](QMenu* layouts) { fillLayoutMenu(layouts, owner); });
 }
 
 }  // namespace qhostty

@@ -1,15 +1,11 @@
 #pragma once
 
-#include "RowButtons.h"
+#include "RowsDialog.h"
 #include "TabColorRules.h"
-
-#include <QDialog>
-
-class QTableWidget;
 
 namespace qhostty {
 
-class TabColorRulesDialog final : public QDialog {
+class TabColorRulesDialog final : public RowsDialog {
   Q_OBJECT
 
  public:
@@ -19,14 +15,10 @@ class TabColorRulesDialog final : public QDialog {
   // Rules without a pattern are left out.
   [[nodiscard]] QList<TabColorRule> rules() const;
 
- private:
-  void insertRule(int row, const TabColorRule& rule);
-  [[nodiscard]] TabColorRule ruleAt(int row) const;
-  void move(int offset);
-  void updateButtons();
-
-  QTableWidget* m_table;
-  RowButtons m_rowButtons;
+ protected:
+  void fillRow(int row, const QVariant& value) override;
+  [[nodiscard]] QVariant valueAt(int row) const override;
+  [[nodiscard]] QVariant newValue() const override;
 };
 
 }  // namespace qhostty

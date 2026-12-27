@@ -138,7 +138,7 @@ class MainWindow final : public QMainWindow, private TabHost {
   [[nodiscard]] QWidget* createTabRow();
   void connectTab(TerminalTab* tab);
   void addTabColorMenu(QMenu* menu, TerminalTab* tab);
-  void updateTabColor(TerminalTab* tab);
+  void updateTabMark(TerminalTab* tab);
   void updateWindowTitle();
   void applyBackgroundBlur();
   // For gtk-titlebar-hide-when-maximized.

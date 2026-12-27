@@ -39,6 +39,8 @@ class TerminalOverlays final : public QObject {
   void setReadOnly(bool readOnly);
   // Says where the input goes. An empty text removes the mark.
   void setInputMark(const QString& text);
+  // Names the container. An empty text removes the mark.
+  void setContainerMark(const QString& text);
   void setRendererFailed(bool failed);
   // No code removes the message.
   void setExitCode(std::optional<uint32_t> code);
@@ -68,6 +70,8 @@ class TerminalOverlays final : public QObject {
 
  private:
   void createStatus();
+  // An empty text hides the badge.
+  void setBadgeText(QLabel* badge, const QString& text);
   void updateColors();
   void updateStatus();
 
@@ -84,6 +88,7 @@ class TerminalOverlays final : public QObject {
   QWidget* m_exitButtons;
   QLabel* m_readOnlyBadge;
   QLabel* m_inputBadge;
+  QLabel* m_containerBadge;
   QLabel* m_keyStateBadge;
   QProgressBar* m_progressBar;
   QTimer* m_progressTimer;

@@ -5,6 +5,7 @@
 #include <QPainter>
 #include <QPalette>
 #include <QPixmap>
+#include <QPolygonF>
 
 #include <algorithm>
 #include <array>
@@ -44,6 +45,60 @@ const RoleName* nameOf(TabColorRole role) {
       std::find_if(roleNames.cbegin(), roleNames.cend(),
                    [role](const RoleName& name) { return name.role == role; });
   return found == roleNames.cend() ? nullptr : found;
+}
+
+constexpr int iconSize = 16;
+
+QColor statusColor(CommandStatus status) {
+  switch (status) {
+    case CommandStatus::Failed:
+      return errorColor();
+    case CommandStatus::Succeeded:
+      if (const QColor color = tabColor(TabColorRole::Positive);
+          color.isValid()) {
+        return color;
+      }
+      break;
+    case CommandStatus::Running:
+    case CommandStatus::None:
+      break;
+  }
+  return tabColor(TabColorRole::Accent);
+}
+
+void drawStatus(QPainter& painter, CommandStatus status) {
+  constexpr QRectF ring(3, 3, 10, 10);
+  // QPainter counts in sixteenths of a degree.
+  constexpr int threeQuarters = 270 * 16;
+  switch (status) {
+    case CommandStatus::None:
+      break;
+    case CommandStatus::Running:
+      painter.drawArc(ring, 0, threeQuarters);
+      break;
+    case CommandStatus::Succeeded:
+      painter.drawPolyline(
+          QPolygonF({QPointF(3, 8.5), QPointF(6.5, 12), QPointF(13, 4.5)}));
+      break;
+    case CommandStatus::Failed:
+      painter.drawLine(QPointF(4, 4), QPointF(12, 12));
+      painter.drawLine(QPointF(12, 4), QPointF(4, 12));
+      break;
+  }
+}
+
+// Calls the function with a painter for a new icon.
+template <typename Draw>
+QIcon drawIcon(Draw draw) {
+  const qreal scale = qGuiApp->devicePixelRatio();
+  QPixmap pixmap(QSize(iconSize, iconSize) * scale);
+  pixmap.setDevicePixelRatio(scale);
+  pixmap.fill(Qt::transparent);
+  QPainter painter(&pixmap);
+  painter.setRenderHint(QPainter::Antialiasing);
+  draw(painter);
+  painter.end();
+  return QIcon(pixmap);
 }
 
 }  // namespace
@@ -135,16 +190,43 @@ QIcon tabColorIcon(TabColorRole role) {
   if (!color.isValid()) {
     return {};
   }
-  constexpr int size = 16;
-  constexpr int margin = 2;
-  QPixmap pixmap(size, size);
-  pixmap.fill(Qt::transparent);
-  QPainter painter(&pixmap);
-  painter.setRenderHint(QPainter::Antialiasing);
-  painter.setPen(Qt::NoPen);
-  painter.setBrush(color);
-  painter.drawEllipse(pixmap.rect().adjusted(margin, margin, -margin, -margin));
-  return QIcon(pixmap);
+  return drawIcon([&color](QPainter& painter) {
+    constexpr int margin = 2;
+    constexpr int diameter = iconSize - (2 * margin);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(color);
+    painter.drawEllipse(margin, margin, diameter, diameter);
+  });
+}
+
+QIcon tabIcon(TabColorRole role, CommandStatus status) {
+  if (status == CommandStatus::None) {
+    return tabColorIcon(role);
+  }
+  const QColor chosen = tabColor(role);
+  return drawIcon([&, color = chosen.isValid() ? chosen : statusColor(status)](
+                      QPainter& painter) {
+    constexpr qreal width = 2.5;
+    painter.setPen(
+        QPen(color, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    drawStatus(painter, status);
+  });
+}
+
+QString commandStatusLabel(CommandStatus status) {
+  switch (status) {
+    case CommandStatus::Running:
+      return QCoreApplication::translate("TabColors", "Command Running");
+    case CommandStatus::Succeeded:
+      return QCoreApplication::translate("CommandNotification",
+                                         "Command Succeeded");
+    case CommandStatus::Failed:
+      return QCoreApplication::translate("CommandNotification",
+                                         "Command Failed");
+    case CommandStatus::None:
+      break;
+  }
+  return {};
 }
 
 QColor tabAlertColor(const QColor& text) {

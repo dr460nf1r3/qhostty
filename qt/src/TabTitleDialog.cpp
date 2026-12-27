@@ -26,6 +26,7 @@ constexpr std::array placeholders{
     Placeholder{"%n", QT_TRANSLATE_NOOP("TabTitleDialog", "Program")},
     Placeholder{"%u", QT_TRANSLATE_NOOP("TabTitleDialog", "User")},
     Placeholder{"%h", QT_TRANSLATE_NOOP("TabTitleDialog", "SSH Host")},
+    Placeholder{"%c", QT_TRANSLATE_NOOP("TabTitleDialog", "Container")},
     Placeholder{"%w",
                 QT_TRANSLATE_NOOP("TabTitleDialog", "Title from the Program")},
 };

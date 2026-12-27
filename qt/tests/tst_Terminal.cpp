@@ -2,19 +2,21 @@
 #include "GhosttyApp.h"
 #include "InputCoordinates.h"
 #include "InspectorWindow.h"
-#include "LinkPicker.h"
 #include "MainWindow.h"
+#include "ScreenTexts.h"
 #include "SearchBar.h"
 #include "TerminalOverlays.h"
 #include "TerminalTab.h"
 #include "TerminalText.h"
 #include "TerminalWidget.h"
 #include "TestSupport.h"
+#include "TextPicker.h"
 #include "TouchInput.h"
 
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QDir>
 #include <QFile>
 #include <QGuiApplication>
 #include <QLabel>
@@ -66,6 +68,7 @@ class TerminalTest final : public QObject {
   void recognizesTouchGestures();
   void exportsOutput();
   void listsLinks();
+  void listsTexts();
   void typesInputMethodText();
   void keepsTabAsTerminalInput();
 };
@@ -634,7 +637,7 @@ void TerminalTest::listsLinks() {
   QTRY_COMPARE(qhostty::viewportLinks(terminal->surface(), directory.path()),
                expected);
 
-  LinkPicker picker(terminal, &window);
+  TextPicker picker(terminal, &window);
   auto* list = picker.findChild<QTreeWidget*>();
   QCOMPARE(list->topLevelItemCount(), 4);
   auto* search = picker.findChild<QLineEdit*>();
@@ -644,6 +647,50 @@ void TerminalTest::listsLinks() {
   QTest::keyClick(search, Qt::Key_C, Qt::ControlModifier);
   QCOMPARE(QGuiApplication::clipboard()->text(),
            QStringLiteral("https://b.example/2"));
+}
+
+void TerminalTest::listsTexts() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  QTemporaryDir directory;
+  QVERIFY(QDir(directory.path()).mkdir(QStringLiteral("plain name")));
+  QVERIFY(QDir(directory.path()).mkdir(QStringLiteral("src")));
+  const QString command = QStringLiteral(
+      R"(printf 'commit 1a2b3c4d5e defaced 12345678 v1.2\nsrc: AB-12 AB-13\n10.0.0.1:80 300.1.1.1 fe80::1 12:30:45 std::b1\n'; exec cat)");
+  MainWindow window(&ghostty, nullptr,
+                    {.directory = directory.path(), .command = command});
+  window.show();
+  TerminalWidget* terminal = window.currentTab()->activeTerminal();
+  if (terminal->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  const auto texts = [&](const QList<qhostty::TextPattern>& patterns) {
+    QStringList result;
+    for (const qhostty::ScreenText& text : qhostty::screenTexts(
+             terminal->surface(), directory.path(), patterns)) {
+      result.append(text.text);
+    }
+    return result;
+  };
+  const QStringList expected{
+      QStringLiteral("src"), QStringLiteral("1a2b3c4d5e"),
+      QStringLiteral("fe80::1"), QStringLiteral("10.0.0.1")};
+  QTRY_COMPARE(texts({}), expected);
+  // An expression that is not valid finds nothing.
+  QCOMPARE(
+      texts({{QStringLiteral("Broken"), QStringLiteral("(")},
+             {QStringLiteral("Ticket"), QStringLiteral(R"(AB-(\d+))")}}),
+      QStringList({QStringLiteral("13"), QStringLiteral("12")}) + expected);
+
+  // Enter inserts a text that cannot open.
+  TextPicker picker(terminal, &window);
+  picker.setAttribute(Qt::WA_DeleteOnClose, false);
+  auto* search = picker.findChild<QLineEdit*>();
+  search->setText(QStringLiteral("fe80"));
+  QTest::keyClick(search, Qt::Key_Return);
+  QTRY_COMPARE(qhostty::viewportText(terminal->surface())
+                   .count(QStringLiteral("fe80::1")),
+               2);
 }
 
 QHOSTTY_TEST_MAIN(TerminalTest)

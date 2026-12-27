@@ -23,6 +23,14 @@ enum class TabColorRole : std::uint8_t {
   Visited,
 };
 
+// The commands in a background tab, with the most important one last.
+enum class CommandStatus : std::uint8_t {
+  None,
+  Succeeded,
+  Running,
+  Failed,
+};
+
 // The roles that this build has a color for.
 [[nodiscard]] QList<TabColorRole> tabColorRoles();
 [[nodiscard]] QString tabColorLabel(TabColorRole role);
@@ -36,6 +44,12 @@ enum class TabColorRole : std::uint8_t {
 
 // A dot with the color. Null for None.
 [[nodiscard]] QIcon tabColorIcon(TabColorRole role);
+
+// The same, but the status replaces the dot with a sign. Without a role, the
+// sign has the color of the status.
+[[nodiscard]] QIcon tabIcon(TabColorRole role, CommandStatus status);
+// Empty for None.
+[[nodiscard]] QString commandStatusLabel(CommandStatus status);
 
 // The colors for an error and for a warning. Always valid.
 [[nodiscard]] QColor errorColor();

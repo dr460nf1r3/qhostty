@@ -1,15 +1,15 @@
 #pragma once
 
 #include "FileLocation.h"
+#include "GhosttyApp.h"
 #include "TerminalTab.h"
+#include "TerminalWidget.h"
 
 #include <QMenu>
 #include <QPoint>
 #include <QPointer>
 
-class GhosttyApp;
 class OutputMonitor;
-class TerminalWidget;
 
 // The context menu of a terminal.
 class TerminalContextMenu final : public QMenu {
@@ -28,6 +28,14 @@ class TerminalContextMenu final : public QMenu {
  private:
   void addFileActions();
   void addMonitorMenu(OutputMonitor* monitor);
+  void addPopup(const QString& text,
+                const QString& icon,
+                const QString& name,
+                TerminalWidget::Popup popup);
+  void addPreference(QMenu* menu,
+                     const QString& text,
+                     const QString& name,
+                     GhosttyApp::Preference preference);
   void addSplitMenu();
   void addTabMenu();
   void addWindowMenu();

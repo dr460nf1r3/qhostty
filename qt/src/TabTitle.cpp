@@ -61,6 +61,9 @@ QString TabTitleFormat::format(const TabPlace& place,
       case u'h':
         result += place.host;
         break;
+      case u'c':
+        result += place.container ? place.container->name : QString();
+        break;
       case u'u':
         result += place.user;
         break;
