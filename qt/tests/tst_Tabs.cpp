@@ -20,6 +20,7 @@
 #include "TestSupport.h"
 
 #include <QClipboard>
+#include <QComboBox>
 #include <QDir>
 #include <QDockWidget>
 #include <QDropEvent>
@@ -293,9 +294,13 @@ void TabsTest::handlesTabBarClicks() {
   QCOMPARE(tabBar->count(), 3);
   auto* newTab =
       window.findChild<QToolButton*>(QStringLiteral("qhostty-new-tab"));
-  // Presets, places, SSH hosts and layouts.
-  QCOMPARE(newTab->menu()->actions().size(),
-           qhostty::ContainerList::isAvailable() ? 5 : 4);
+  // Presets, places, SSH hosts, containers and layouts.
+  QCOMPARE(newTab->menu()->actions().size(), 5);
+  const auto* containers = newTab->menu()->findChild<QMenu*>(
+      QStringLiteral("qhostty-container-menu"));
+  QVERIFY(containers != nullptr);
+  QCOMPARE(containers->menuAction()->isVisible(),
+           qhostty::ContainerList::isAvailable());
   newTab->click();
   QCOMPARE(tabBar->count(), 4);
 }
@@ -460,16 +465,14 @@ void TabsTest::showsCommandStatus() {
     QSKIP("No OpenGL context for a surface");
   }
   terminal->writeInput(QStringLiteral("3\r"));
-  QTRY_COMPARE(terminal->commandStatus(), CommandStatus::Running);
-  // The user sees the current tab.
-  QCOMPARE(first->commandStatus(), CommandStatus::None);
-
   window.addTab();
-  QCOMPARE(first->commandStatus(), CommandStatus::Running);
-  QVERIFY(!tabBar->tabIcon(0).isNull());
-  QVERIFY(tabBar->tabToolTip(0).endsWith(QStringLiteral("\nCommand Running")));
+  // A command that runs has no sign.
+  QCOMPARE(first->commandStatus(), CommandStatus::None);
+  QVERIFY(tabBar->tabIcon(0).isNull());
   terminal->writeInput(QStringLiteral("\r"));
   QTRY_COMPARE(first->commandStatus(), CommandStatus::Failed);
+  QVERIFY(!tabBar->tabIcon(0).isNull());
+  QVERIFY(tabBar->tabToolTip(0).endsWith(QStringLiteral("\nCommand Failed")));
 
   ghostty.setEnabled(preference, false);
   QCOMPARE(first->commandStatus(), CommandStatus::None);
@@ -914,6 +917,45 @@ void TabsTest::opensPresets() {
                QStringLiteral("--preset=none")},
               QDir::currentPath()) == nullptr);
 
+  // In a container, the command and the folder are those of the container.
+  qhostty::Preset inContainer = presets.first();
+  inContainer.container =
+      qhostty::Container::fromId(QStringLiteral("podman/podman/web"));
+  inContainer.user = QStringLiteral("me");
+  QVERIFY(qhostty::savePresets({inContainer}));
+  QCOMPARE(qhostty::loadPresets(), {inContainer});
+  qhostty::TerminalStart start = qhostty::presetStart(inContainer);
+  QVERIFY(start.directory.isEmpty());
+  QVERIFY(start.command.contains(QStringLiteral("--user='me' web")));
+  QVERIFY(start.command.contains(directory.path()));
+  const std::unique_ptr<MainWindow> entered(
+      activate({QStringLiteral("-e"), QStringLiteral("cat")}));
+  QVERIFY(entered != nullptr);
+  terminal = entered->currentTab()->activeTerminal();
+  QVERIFY(terminal->startCommand().startsWith(QStringLiteral("podman exec")));
+  QVERIFY(terminal->startCommand().contains(QStringLiteral("cat")));
+  inContainer.container =
+      qhostty::Container::fromId(QStringLiteral("toolbox/podman/web"));
+  start = qhostty::presetStart(inContainer);
+  QCOMPARE(start.directory, directory.path());
+  QCOMPARE(start.command,
+           QStringLiteral("toolbox run --container web sh -c 'sleep 60'"));
+
+  // The editor keeps a container that does not run.
+  {
+    const qhostty::PresetDialog dialog({inContainer, presets.at(1)});
+    const auto* user =
+        dialog.findChild<QLineEdit*>(QStringLiteral("qhostty-preset-user"));
+    auto* container = dialog.findChild<QComboBox*>(
+        QStringLiteral("qhostty-preset-container"));
+    QCOMPARE(container->currentText(), QStringLiteral("Toolbox: web"));
+    QVERIFY(!user->isEnabled());
+    container->setCurrentIndex(0);
+    QVERIFY(!dialog.presets().first().container);
+    QCOMPARE(dialog.presets().at(1), presets.at(1));
+  }
+  QVERIFY(qhostty::savePresets(presets));
+
   // The shortcut works while a terminal has the focus.
   const auto shortcuts = window.findChildren<QShortcut*>(
       QStringLiteral("qhostty-preset-shortcut"));
@@ -1159,14 +1201,8 @@ void TabsTest::marksContainers() {
   ghostty.setEnabled(preference, true);
   QVERIFY(!badge->isHidden());
 
-  // The shell in the container is not shown as a running command.
-  QCOMPARE(terminal->commandStatus(), qhostty::CommandStatus::Running);
-  window.addTab({});
-  QCOMPARE(tab->commandStatus(), qhostty::CommandStatus::None);
-
   // The user leaves the container.
   terminal->writeInput(QStringLiteral("\r"));
-  QTRY_COMPARE(tab->commandStatus(), qhostty::CommandStatus::Running);
   QTRY_VERIFY(badge->isHidden());
   QCOMPARE(tab->colorRole(), qhostty::TabColorRole::None);
 }

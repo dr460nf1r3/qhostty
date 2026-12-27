@@ -1,5 +1,6 @@
 #include "Presets.h"
 
+#include "ContainerRuntime.h"
 #include "Containers.h"
 #include "FilledMenu.h"
 #include "GhosttyApp.h"
@@ -31,6 +32,8 @@ const QString commandKey = QStringLiteral("Command");
 const QString directoryKey = QStringLiteral("Directory");
 const QString colorKey = QStringLiteral("TabColor");
 const QString shortcutKey = QStringLiteral("Shortcut");
+const QString containerKey = QStringLiteral("Container");
+const QString userKey = QStringLiteral("ContainerUser");
 const QString containerIcon = QStringLiteral("package-x-generic");
 const QString shortcutName = QStringLiteral("qhostty-preset-shortcut");
 
@@ -38,8 +41,10 @@ QString label(const char* text) {
   return QCoreApplication::translate("Presets", text);
 }
 
-TerminalStart terminalStart(const Preset& preset) {
-  return {.directory = startDirectory(preset), .command = preset.command};
+QString withoutTilde(const QString& path) {
+  return path == u'~' || path.startsWith(QStringLiteral("~/"))
+             ? QDir::homePath() + path.mid(1)
+             : path;
 }
 
 // A terminal can move to another window.
@@ -97,8 +102,10 @@ void fillContainerMenu(QMenu* menu,
                        const QWidget* owner,
                        const ContainerList& list) {
   QList<Preset> presets;
-  for (const auto& [container, command] : list.containers()) {
-    presets.append(Preset{container.displayName(), command, {}});
+  for (const Container& container : list.containers()) {
+    Preset preset = {container.displayName(), {}, {}};
+    preset.container = container;
+    presets.append(preset);
   }
   fillFixedMenu(menu, owner, presets, containerIcon,
                 list.isKnown()
@@ -107,9 +114,6 @@ void fillContainerMenu(QMenu* menu,
 }
 
 void addContainerMenu(QMenu* menu, const QWidget* owner) {
-  if (!ContainerList::isAvailable()) {
-    return;
-  }
   auto* list = new ContainerList(menu);
   QMenu* containers =
       addFilledMenu(menu,
@@ -118,6 +122,12 @@ void addContainerMenu(QMenu* menu, const QWidget* owner) {
                     [list, owner](QMenu* opened) {
                       fillContainerMenu(opened, owner, *list);
                     });
+  // The first container can start later.
+  const auto updateVisibility = [containers] {
+    containers->menuAction()->setVisible(ContainerList::isAvailable());
+  };
+  updateVisibility();
+  QObject::connect(menu, &QMenu::aboutToShow, containers, updateVisibility);
   QObject::connect(containers, &QMenu::aboutToShow, list,
                    &ContainerList::refresh);
   QObject::connect(list, &ContainerList::changed, containers,
@@ -171,7 +181,9 @@ QList<Preset> loadPresets() {
         settings.value(directoryKey).toString(),
         tabColorRoleFromId(settings.value(colorKey).toString()),
         QKeySequence::fromString(settings.value(shortcutKey).toString(),
-                                 QKeySequence::PortableText)};
+                                 QKeySequence::PortableText),
+        Container::fromId(settings.value(containerKey).toString()),
+        settings.value(userKey).toString()};
   });
 }
 
@@ -184,6 +196,10 @@ bool savePresets(const QList<Preset>& presets) {
         settings.setValue(colorKey, tabColorId(preset.colorRole));
         settings.setValue(shortcutKey,
                           preset.shortcut.toString(QKeySequence::PortableText));
+        settings.setValue(containerKey, preset.container
+                                            ? preset.container->id()
+                                            : QString());
+        settings.setValue(userKey, preset.user);
       });
 }
 
@@ -195,11 +211,20 @@ std::optional<Preset> findPreset(const QString& name) {
   return found == presets.cend() ? std::nullopt : std::optional(*found);
 }
 
-QString startDirectory(const Preset& preset) {
-  const QString& path = preset.directory;
-  return path == u'~' || path.startsWith(QStringLiteral("~/"))
-             ? QDir::homePath() + path.mid(1)
-             : path;
+TerminalStart presetStart(const Preset& preset) {
+  const QString directory = withoutTilde(preset.directory);
+  if (!preset.container) {
+    return {.directory = directory, .command = preset.command};
+  }
+  if (preset.container->runtime->sharesHome()) {
+    return {
+        .directory = directory,
+        .command = preset.container->enterCommand({.command = preset.command})};
+  }
+  return {.command =
+              preset.container->enterCommand({.command = preset.command,
+                                              .directory = preset.directory,
+                                              .user = preset.user})};
 }
 
 bool isPresetShortcut(const QKeySequence& shortcut) {
@@ -232,7 +257,7 @@ void updatePresetShortcuts(MainWindow* window) {
 void openPreset(MainWindow* window, const Preset& preset) {
   TerminalStart start = TerminalStart::inheriting(window->activeTerminal(),
                                                   GHOSTTY_SURFACE_CONTEXT_TAB)
-                            .overriddenBy(terminalStart(preset));
+                            .overriddenBy(presetStart(preset));
   window->addTab(std::move(start));
   window->currentTab()->setColorRole(preset.colorRole);
 }
@@ -245,7 +270,7 @@ void openPreset(GhosttyApp* app, const Preset& preset) {
     window->activateWindow();
     return;
   }
-  app->openTab(terminalStart(preset))
+  app->openTab(presetStart(preset))
       ->currentTab()
       ->setColorRole(preset.colorRole);
 }

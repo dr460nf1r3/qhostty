@@ -92,7 +92,9 @@ class TerminalWidget final : public QOpenGLWidget {
   // question first.
   [[nodiscard]] bool hasRunningProcess() const;
   // The present command, or the result that the user did not see yet.
-  [[nodiscard]] qhostty::CommandStatus commandStatus() const;
+  [[nodiscard]] qhostty::CommandStatus commandStatus() const {
+    return m_commandResult;
+  }
   void clearCommandResult();
   // The name of the program that runs in the shell. Empty if there is none, or
   // if it is not known.

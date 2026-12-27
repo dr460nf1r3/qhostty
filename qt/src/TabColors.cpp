@@ -60,7 +60,6 @@ QColor statusColor(CommandStatus status) {
         return color;
       }
       break;
-    case CommandStatus::Running:
     case CommandStatus::None:
       break;
   }
@@ -68,14 +67,8 @@ QColor statusColor(CommandStatus status) {
 }
 
 void drawStatus(QPainter& painter, CommandStatus status) {
-  constexpr QRectF ring(3.25, 3.25, 9.5, 9.5);
-  // QPainter counts in sixteenths of a degree.
-  constexpr int threeQuarters = 270 * 16;
   switch (status) {
     case CommandStatus::None:
-      break;
-    case CommandStatus::Running:
-      painter.drawArc(ring, 0, threeQuarters);
       break;
     case CommandStatus::Succeeded:
       painter.drawPolyline(QPolygonF(
@@ -216,8 +209,6 @@ QIcon tabIcon(TabColorRole role, CommandStatus status, const QRectF& square) {
 
 QString commandStatusLabel(CommandStatus status) {
   switch (status) {
-    case CommandStatus::Running:
-      return QCoreApplication::translate("TabColors", "Command Running");
     case CommandStatus::Succeeded:
       return QCoreApplication::translate("CommandNotification",
                                          "Command Succeeded");

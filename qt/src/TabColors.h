@@ -24,11 +24,10 @@ enum class TabColorRole : std::uint8_t {
   Visited,
 };
 
-// The commands in a background tab, with the most important one last.
+// The last command in a background tab, with the most important result last.
 enum class CommandStatus : std::uint8_t {
   None,
   Succeeded,
-  Running,
   Failed,
 };
 
