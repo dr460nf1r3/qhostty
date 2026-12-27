@@ -42,4 +42,5 @@ class PanelBackground final : public QObject {
   bool m_blur = false;
   bool m_hadBlur = false;
   bool m_updatePending = false;
+  bool m_recreatingHost = false;
 };
