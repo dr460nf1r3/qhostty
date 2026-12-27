@@ -130,9 +130,13 @@ A preset has a name, a command, a folder and a tab color, similar to a profile i
 qhostty +new-tab --preset="Log server"
 ```
 
-_New Container Tab_ lists the containers of Distrobox and Toolbox, and the Podman and Docker containers that are running. A terminal in a container shows the name of the container in the corner, and its tab gets a color that is always the same for this container. This also works if you enter the container with a command. To disable it, deselect _Tab > Mark Tabs in Containers_.
+A preset can also open its tab in a container. The command and the folder are then those of the container, and _User_ sets the user in it. Distrobox and Toolbox containers share your home folder and always use your user.
 
-A background tab shows an icon while a command is running, and another one when the command has succeeded or failed. The icon is removed when you open the tab. A shell in a container or over SSH does not count as a running command. This requires the shell integration of Ghostty and can be disabled with _Tab > Show Command Status in Background Tabs_.
+_New Container Tab_ lists the containers of Distrobox and Toolbox, and the Podman, Docker and systemd-nspawn containers that are running. A terminal in a container shows the name of the container in the corner, and its tab gets a color that is always the same for this container. This also works if you enter the container with a command. To disable it, deselect _Tab > Mark Tabs in Containers_.
+
+A systemd-nspawn container is opened with `machinectl shell`, which only works if the container was booted, e.g. with `machinectl start` or `systemd-nspawn --boot`. The shell runs as root unless a preset sets another user, and polkit usually asks for your password.
+
+A background tab shows an icon when a command in it has succeeded or failed. The icon is removed when you open the tab. This requires the shell integration of Ghostty and can be disabled with _Tab > Show Command Results in Background Tabs_.
 
 _Find in All Tabs…_ (Ctrl+Alt+Shift+F) searches the text and the scrollback of all tabs and splits of the window. Select a line to go to it.
 
