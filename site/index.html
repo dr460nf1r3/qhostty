@@ -171,14 +171,14 @@ keybind = ctrl+shift+z=performable:undo</code></pre>
             </dd>
             <dt>Containers</dt>
             <dd>
-              Lists the containers of Distrobox and Toolbox, and the Podman and
-              Docker containers that are running. A terminal in a container
-              shows its name, and the tab gets a color.
+              Lists the containers of Distrobox and Toolbox, and the Podman,
+              Docker and systemd-nspawn containers that are running. A terminal
+              in a container shows its name, and the tab gets a color.
             </dd>
-            <dt>Command status</dt>
+            <dt>Command result</dt>
             <dd>
-              A background tab shows if its command is running, has succeeded or
-              has failed. This requires the shell integration of Ghostty.
+              A background tab shows if a command in it has succeeded or failed.
+              This requires the shell integration of Ghostty.
             </dd>
             <dt>Find in All Tabs…</dt>
             <dd>
@@ -188,7 +188,8 @@ keybind = ctrl+shift+z=performable:undo</code></pre>
             <dt>Presets</dt>
             <dd>
               A name, a command, a folder and a tab color, similar to a profile
-              in Konsole. <code>--preset=NAME</code> uses a preset from the
+              in Konsole. A preset can also open its tab in a container, as a
+              user of your choice. <code>--preset=NAME</code> uses a preset from the
               command line.
             </dd>
             <dt>Tab title</dt>
