@@ -69,6 +69,7 @@ class TerminalTest final : public QObject {
   void exportsOutput();
   void listsLinks();
   void listsTexts();
+  void hintsToInputMethods();
   void typesInputMethodText();
   void keepsTabAsTerminalInput();
 };
@@ -492,6 +493,19 @@ void TerminalTest::zoomsWithCtrlWheel() {
   QTRY_VERIFY(cellHeight() > before);
   turn(-600);
   QTRY_COMPARE(cellHeight(), before);
+}
+
+void TerminalTest::hintsToInputMethods() {
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  QInputMethodQueryEvent query(Qt::ImHints);
+  QVERIFY(QCoreApplication::sendEvent(window.currentTab()->activeTerminal(),
+                                      &query));
+  const auto hints =
+      Qt::InputMethodHints::fromInt(query.value(Qt::ImHints).toInt());
+  QVERIFY(hints.testFlag(Qt::ImhNoPredictiveText));
+  QVERIFY(hints.testFlag(Qt::ImhNoAutoUppercase));
 }
 
 void TerminalTest::typesInputMethodText() {
