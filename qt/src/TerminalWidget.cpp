@@ -71,6 +71,13 @@
 namespace {
 using namespace std::chrono_literals;
 
+// An on-screen keyboard must not change what the user types.
+constexpr Qt::InputMethodHints terminalInputHints =
+#if QT_VERSION >= QT_VERSION_CHECK(6, 13, 0)
+    Qt::ImhTerminal |
+#endif
+    Qt::ImhNoPredictiveText | Qt::ImhNoAutoUppercase;
+
 struct PopupInfo {
   TerminalWidget::Popup popup;
   QKeyCombination shortcut;
@@ -164,6 +171,7 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
   setFocusPolicy(Qt::StrongFocus);
   setMouseTracking(true);
   setAttribute(Qt::WA_InputMethodEnabled, true);
+  setInputMethodHints(terminalInputHints);
   setAcceptDrops(true);
   setUpdateBehavior(QOpenGLWidget::NoPartialUpdate);
 
