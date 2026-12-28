@@ -23,7 +23,49 @@ typedef bool (*ghostty_cgroup_scope_cb)(void*,
                                         uint64_t,
                                         uint64_t);
 
+// embedded_program_status.State
+typedef enum {
+  GHOSTTY_PROGRAM_STATE_IDLE,
+  GHOSTTY_PROGRAM_STATE_WORKING,
+  GHOSTTY_PROGRAM_STATE_DONE,
+  GHOSTTY_PROGRAM_STATE_BLOCKED,
+  GHOSTTY_PROGRAM_STATE_ERROR,
+  // Removes the status with the id and those below it, or all without an id.
+  GHOSTTY_PROGRAM_STATE_CLEAR,
+} ghostty_program_state_e;
+
+// embedded_program_status.Kind. What a blocked program needs.
+typedef enum {
+  GHOSTTY_PROGRAM_KIND_NONE,
+  GHOSTTY_PROGRAM_KIND_PERMISSION,
+  GHOSTTY_PROGRAM_KIND_QUESTION,
+  GHOSTTY_PROGRAM_KIND_AUTH,
+} ghostty_program_kind_e;
+
+// A report of a program with OSC 7501. The texts are UTF-8 without a zero byte
+// at the end, and they are empty if the program did not send them.
+typedef struct {
+  ghostty_program_state_e state;
+  ghostty_program_kind_e kind;
+  // From 0 to 100, or -1 if the program did not send it.
+  int progress;
+  const char* id;
+  uintptr_t id_len;
+  const char* title;
+  uintptr_t title_len;
+  const char* message;
+  uintptr_t message_len;
+} ghostty_program_status_s;
+
+// Gets the userdata of the surface. It runs on the IO thread of the surface
+// and must not use the surface. The report is only valid during the call.
+typedef void (*ghostty_program_status_cb)(void*,
+                                          const ghostty_program_status_s*);
+
 GHOSTTY_API void ghostty_sync_environ(void);
+// For the surfaces of all apps. Set it before you create surfaces. Without it,
+// programs see that the terminal does not support the reports.
+GHOSTTY_API void ghostty_set_program_status_cb(ghostty_program_status_cb);
 GHOSTTY_API void ghostty_config_enumerate_global_keybinds(
     ghostty_config_t,
     void*,

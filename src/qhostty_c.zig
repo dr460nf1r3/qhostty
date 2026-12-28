@@ -14,6 +14,7 @@ const terminal = @import("terminal/main.zig");
 const Config = @import("config.zig").Config;
 const String = @import("main_c.zig").String;
 const cgroup = @import("apprt/embedded_cgroup.zig");
+const program_status = @import("apprt/embedded_program_status.zig");
 
 const log = std.log.scoped(.qhostty);
 
@@ -212,6 +213,14 @@ const Embedded = struct {
         callback: ?cgroup.ScopeCallback,
     ) void {
         cgroup.setScopeCallback(callback, app.opts.userdata);
+    }
+
+    /// Set the callback that gets the program status reports (OSC 7501) of
+    /// all surfaces. See embedded_program_status.zig.
+    export fn ghostty_set_program_status_cb(
+        callback: ?program_status.Callback,
+    ) void {
+        program_status.setCallback(callback);
     }
 
     const ExportContent = enum(c_int) {

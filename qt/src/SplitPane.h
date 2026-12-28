@@ -1,5 +1,7 @@
 #pragma once
 
+#include "TabColors.h"
+
 #include <QPoint>
 #include <QString>
 #include <QWidget>
@@ -15,6 +17,8 @@ class SplitHeader final : public QWidget {
   explicit SplitHeader(QWidget* parent = nullptr);
 
   void setTitle(const QString& title);
+  // A sign before the title, and its explanation.
+  void setStatus(qhostty::CommandStatus status, const QString& text);
   // The headers of the other splits are darker, as in Konsole.
   void setActive(bool active);
   void setZoomed(bool zoomed);
@@ -35,10 +39,13 @@ class SplitHeader final : public QWidget {
 
  private:
   QToolButton* addButton(const QString& name);
+  void updateToolTip();
 
   QToolButton* m_zoom;
   QToolButton* m_close;
   QString m_title;
+  qhostty::CommandStatus m_status = qhostty::CommandStatus::None;
+  QString m_statusText;
   QPoint m_dragStart;
   bool m_dragging = false;
   bool m_active = false;

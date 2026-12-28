@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPalette>
 #include <QPixmap>
 #include <QPolygonF>
@@ -54,12 +55,15 @@ QColor statusColor(CommandStatus status) {
   switch (status) {
     case CommandStatus::Failed:
       return errorColor();
+    case CommandStatus::Waiting:
+      return warningColor();
     case CommandStatus::Succeeded:
       if (const QColor color = tabColor(TabColorRole::Positive);
           color.isValid()) {
         return color;
       }
       break;
+    case CommandStatus::Working:
     case CommandStatus::None:
       break;
   }
@@ -78,6 +82,23 @@ void drawStatus(QPainter& painter, CommandStatus status) {
       painter.drawLine(QPointF(3.5, 3.5), QPointF(12.5, 12.5));
       painter.drawLine(QPointF(12.5, 3.5), QPointF(3.5, 12.5));
       break;
+    case CommandStatus::Working:
+      for (const qreal x : {3.25, 8.0, 12.75}) {
+        painter.drawPoint(QPointF(x, 8));
+      }
+      break;
+    case CommandStatus::Waiting: {
+      // A question mark.
+      constexpr QRectF bow(4.5, 3.25, 7, 5.25);
+      QPainterPath path;
+      path.arcMoveTo(bow, 170);
+      path.arcTo(bow, 170, -260);
+      path.lineTo(8, 9.25);
+      painter.setBrush(Qt::NoBrush);
+      painter.drawPath(path);
+      painter.drawPoint(QPointF(8, 12.75));
+      break;
+    }
   }
 }
 
@@ -207,6 +228,10 @@ QIcon tabIcon(TabColorRole role, CommandStatus status, const QRectF& square) {
   });
 }
 
+QIcon statusIcon(CommandStatus status) {
+  return tabIcon(TabColorRole::None, status, signSquare);
+}
+
 QString commandStatusLabel(CommandStatus status) {
   switch (status) {
     case CommandStatus::Succeeded:
@@ -215,6 +240,8 @@ QString commandStatusLabel(CommandStatus status) {
     case CommandStatus::Failed:
       return QCoreApplication::translate("CommandNotification",
                                          "Command Failed");
+    case CommandStatus::Working:
+    case CommandStatus::Waiting:
     case CommandStatus::None:
       break;
   }
