@@ -33,6 +33,8 @@
             <li><a href="#configuration">Configuration</a></li>
             <li><a href="#default-terminal">Default terminal</a></li>
             <li><a href="#commands">Commands and shortcuts</a></li>
+            <li><a href="#presets">Presets</a></li>
+            <li><a href="#containers">Containers</a></li>
             <li><a href="#window-state">Restore windows</a></li>
             <li><a href="#dolphin-and-kate">Dolphin, Kate and Yakuake</a></li>
             <li><a href="#background-service">Background service</a></li>
@@ -59,6 +61,18 @@
             and select <em>Settings…</em>. The settings window keeps
             the comments and the order of the file, and checks the result before
             saving it.
+          </p>
+          <p>
+            Settings that Ghostty does not have are stored in
+            <code>~/.config/dr460nf1r3/io.github.dr460nf1r3.qhostty.conf</code>,
+            since Ghostty would report them as errors in its own file. These are
+            the presets, saved layouts, tab color rules, tab title formats and
+            text patterns, and the options that Qhostty adds to the menus, such
+            as <em>Show Split Headers</em>. The file is created when you change
+            one of them for the first time, and Qhostty writes it, so there is
+            no need to edit it. If you delete the file, the presets and layouts
+            are lost. To use the same setup on another computer, copy both
+            files.
           </p>
           <p>
             The page <em>Colors and Theme</em> has a list of shaders for
@@ -212,6 +226,51 @@
             For a shortcut that works while another application has the focus,
             add the <code>global:</code> prefix to a keybind in the Ghostty
             configuration. Plasma may ask you to approve the shortcut.
+          </p>
+        </section>
+        <section aria-labelledby="presets">
+          <h2 id="presets">Presets</h2>
+          <p>
+            A preset has a name, a command, a folder and a tab color, similar to
+            a profile in Konsole. Create as many as you need in
+            <em>New Tab from Preset &gt; Edit Presets…</em>. A preset can also
+            have a shortcut, which has priority over the keybinds of Ghostty.
+          </p>
+          <p>
+            To use a preset from a script or a launcher, give its name on the
+            command line. The options <code>-e</code> and
+            <code>--working-directory</code> have priority over the command and
+            the folder of the preset:
+          </p>
+          <pre
+            tabindex="0"
+          ><code>qhostty +new-tab --preset="Log server"</code></pre>
+          <p>
+            A preset can also open its tab in a container. The command and the
+            folder are then those of the container, and <em>User</em> sets the
+            user in it. Distrobox and Toolbox containers share your home folder
+            and always use your user.
+          </p>
+        </section>
+        <section aria-labelledby="containers">
+          <h2 id="containers">Containers</h2>
+          <p>
+            <em>New Container Tab</em> lists the containers of Distrobox and
+            Toolbox, and the Podman, Docker and systemd-nspawn containers that
+            are running.
+          </p>
+          <p>
+            A terminal in a container shows the name of the container in the
+            corner, and its tab gets a color that is always the same for this
+            container. This also works if you enter the container with a command.
+            To disable it, deselect <em>Tab &gt; Mark Tabs in Containers</em>.
+          </p>
+          <p>
+            A systemd-nspawn container is opened with
+            <code>machinectl shell</code>, which only works if the container was
+            booted, e.g. with <code>machinectl start</code> or
+            <code>systemd-nspawn --boot</code>. The shell runs as root unless a
+            preset sets another user, and polkit usually asks for your password.
           </p>
         </section>
         <section aria-labelledby="window-state">

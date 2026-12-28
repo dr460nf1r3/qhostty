@@ -140,7 +140,13 @@
             <dt>Moving</dt>
             <dd>
               You can drag tabs and splits to another position or to another
-              window.
+              window. To move the window, drag the empty part of the tab bar.
+            </dd>
+            <dt>Tab width</dt>
+            <dd>
+              The tabs are only as wide as their titles. Set
+              <code>gtk-wide-tabs = true</code> to make them fill the bar as in
+              Ghostty.
             </dd>
             <dt>Tab overview</dt>
             <dd>It shows a preview of every tab and has a search field.</dd>
@@ -171,36 +177,52 @@ keybind = ctrl+shift+z=performable:undo</code></pre>
             </dd>
             <dt>Containers</dt>
             <dd>
-              Lists the containers of Distrobox and Toolbox, and the Podman,
+              <em>New Container Tab</em> lists the containers of Distrobox and Toolbox, and the Podman,
               Docker and systemd-nspawn containers that are running. A terminal
-              in a container shows its name, and the tab gets a color.
+              in a container shows its name, and the tab gets a color. See
+              <a href="setup.html#containers">Containers</a>.
             </dd>
             <dt>Command result</dt>
             <dd>
-              A background tab shows if a command in it has succeeded or failed.
-              This requires the shell integration of Ghostty.
+              A background tab shows an icon when a command in it has succeeded
+              or failed. The icon is removed when you open the tab. This
+              requires the shell integration of Ghostty and can be disabled with
+              <em>Tab &gt; Show Command Results in Background Tabs</em>.
+            </dd>
+            <dt>Program status</dt>
+            <dd>
+              A program can report what it is doing with the escape sequence OSC
+              7501. The background tab then shows if the program is working, is
+              done, has failed, or needs an approval, an answer or a login. The
+              tooltip contains the message of the program. If split headers are
+              enabled, they show the same icon. This does not require the shell
+              integration, but without it, the icon stays if the program ends
+              without removing its status.
             </dd>
             <dt>Find in All Tabs…</dt>
             <dd>
               Ctrl+Alt+Shift+F searches the text and the scrollback of all tabs
-              and splits of the window.
+              and splits of the window. Select a line to go to it.
             </dd>
             <dt>Presets</dt>
             <dd>
               A name, a command, a folder and a tab color, similar to a profile
-              in Konsole. A preset can also open its tab in a container, as a
-              user of your choice. <code>--preset=NAME</code> uses a preset from the
-              command line.
+              in Konsole. A preset can also have a shortcut and open its tab in a
+              container. See <a href="setup.html#presets">Presets</a>.
             </dd>
             <dt>Tab title</dt>
             <dd>
-              Can show the folder, the program, the user, the container or the
-              SSH host instead of the title that the program sets.
+              By default, a tab shows the title that the program sets. To show
+              the folder, the program, the user, the container or the SSH host
+              instead, select <em>Config &gt; Tab Titles…</em>. For example,
+              <code>%d: %n</code> shows <code>src: vim</code>. SSH connections
+              have their own format.
             </dd>
             <dt>Split headers</dt>
             <dd>
-              A bar with the title, a zoom button and a close button above each
-              split. Disabled by default.
+              <em>Split &gt; Show Split Headers</em> adds a bar with the title, a
+              zoom button and a close button above each split. You can drag the
+              split by this bar. It is disabled by default.
             </dd>
             <dt>Tab color</dt>
             <dd>
@@ -281,20 +303,37 @@ keybind = ctrl+shift+z=performable:undo</code></pre>
             <dt>Pick Link or Text…</dt>
             <dd>
               Ctrl+Shift+L lists the web addresses, existing files, Git hashes
-              and IP addresses on the screen. Regular expressions add other
-              texts, such as ticket numbers.
+              and IP addresses on the screen, so you can use them without the
+              mouse. Enter opens a link or a file and inserts any other text at
+              the prompt. Ctrl+Enter always inserts the text, and Ctrl+C copies
+              it. A keybind for Ctrl+Shift+L in the configuration has priority
+              over the list.
+            </dd>
+            <dt>Text patterns</dt>
+            <dd>
+              To list other texts as well, such as ticket numbers, add a regular
+              expression in <em>Config &gt; Text Patterns…</em>.
             </dd>
             <dt>Image preview</dt>
             <dd>
-              Hold Ctrl over the path of an image. Formats that Qt cannot read need the
-              <code>kio-extras</code> package.
+              Hold Ctrl over the path of an image to see a preview. Formats that
+              Qt cannot read need the <code>kio-extras</code> package.
             </dd>
             <dt>Dropped files</dt>
             <dd>
               A menu asks if you want to paste the path, change to the folder,
-              or copy, move or link the files. If <code>ssh</code> is running
-              in the terminal, the files can be sent to the host with
-              <code>scp</code>.
+              or copy, move or link the files.
+            </dd>
+            <dt>Files over SSH</dt>
+            <dd>
+              If <code>ssh</code> is running in the terminal, the menu for
+              dropped files has <em>Send to HOST…</em> instead of the file
+              actions. It copies the files to a folder on the host with
+              <code>scp</code> in a new split, so you can enter a password
+              there. The split is closed when the copy has finished and stays
+              open if there was an error. <code>scp</code> makes a new
+              connection, which does not work if the host can only be reached
+              from another SSH session.
             </dd>
             <dt>SSH links</dt>
             <dd>
@@ -315,7 +354,8 @@ keybind = ctrl+shift+z=performable:undo</code></pre>
             </dd>
             <dt>Monitoring</dt>
             <dd>
-              A tab can notify you when there is output, when there has been no
+              As in Konsole, the title of a background tab changes its color
+              when there is new output. A tab can also notify you when there is output, when there has been no
               output for a while, or when a command finishes.
             </dd>
             <dt>Input and access</dt>

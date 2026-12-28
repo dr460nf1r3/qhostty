@@ -64,6 +64,8 @@ There are no packages for other distributions. See [Build](/docs/development.md#
 
 Qhostty reads the configuration of Ghostty from `~/.config/ghostty/config.ghostty`, or from `~/.config/ghostty/config` if that file does not exist. If you already use Ghostty, there is nothing to migrate. To change an option, edit the file or right-click in the terminal and select _Settings…_. The settings window keeps the comments and the order of the file, and checks the result before saving it.
 
+Settings that Ghostty does not have are stored in `~/.config/dr460nf1r3/io.github.dr460nf1r3.qhostty.conf`, since Ghostty would report them as errors in its own file. These are the presets, saved layouts, tab color rules, tab title formats and text patterns, and the options that Qhostty adds to the menus, such as _Show Split Headers_. The file is created when you change one of them for the first time, and Qhostty writes it, so there is no need to edit it. If you delete the file, the presets and layouts are lost. To use the same setup on another computer, copy both files.
+
 The page _Colors and Theme_ has a list of shaders for `custom-shader`. They come from [ghostty-shaders](https://github.com/hackrdotsh/ghostty-shaders) and are not part of Qhostty, because many of them do not have a free license. Qhostty downloads a shader from GitHub when you select it, and saves it to `~/.config/ghostty/shaders`. You can also enter the path of any other shader.
 
 ![Settings window of Qhostty with the Colors and Theme page](/docs/screenshots/settings.png)
