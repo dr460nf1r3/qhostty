@@ -15,6 +15,7 @@
 #include "TabTitle.h"
 #include "TabTitleDialog.h"
 #include "TestSupport.h"
+#include "TextLimit.h"
 #include "TextPatternsDialog.h"
 
 #include <QApplication>
@@ -65,6 +66,7 @@ class DesktopTest final : public QObject {
   void buildsDropText();
   void changesToDroppedFolder();
   void takesColorsFromDesktop();
+  void limitsTexts();
   void findsLocalPaths();
   void opensEditorsAtLine();
   void prefersUserFont();
@@ -173,6 +175,17 @@ void DesktopTest::takesColorsFromDesktop() {
                              qstrlen("background")));
   QCOMPARE(QColor(background.r, background.g, background.b),
            palette.color(QPalette::Base));
+}
+
+void DesktopTest::limitsTexts() {
+  const QString text = QStringLiteral("ab\U0001F600c");
+  QCOMPARE(qhostty::limitedText(text, 5), text);
+  QCOMPARE(qhostty::limitedText(text, 4), QStringLiteral("ab\U0001F600"));
+  QCOMPARE(qhostty::limitedText(text, 3), QStringLiteral("ab"));
+  QCOMPARE(qhostty::limitedText(text, 2), QStringLiteral("ab"));
+  // A letter with an accent of its own.
+  QCOMPARE(qhostty::limitedText(QStringLiteral("ae\u0301b"), 2),
+           QStringLiteral("a"));
 }
 
 void DesktopTest::findsLocalPaths() {

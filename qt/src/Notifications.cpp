@@ -2,6 +2,7 @@
 
 #include "ActivationToken.h"
 #include "TerminalWidget.h"
+#include "TextLimit.h"
 
 #include <chrono>
 
@@ -34,8 +35,9 @@ void Notifications::send(Event event,
     return;
   }
   last.start();
-  m_backend->show(event, source, title.left(maximumTitleLength),
-                  body.left(maximumBodyLength));
+  m_backend->show(event, source,
+                  qhostty::limitedText(title, maximumTitleLength),
+                  qhostty::limitedText(body, maximumBodyLength));
 }
 
 void Notifications::dismiss(TerminalWidget* source) {
