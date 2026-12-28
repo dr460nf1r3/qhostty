@@ -32,6 +32,8 @@
 #include <QUrl>
 #include <QtTest>
 
+#include <cmath>
+#include <cstdlib>
 #include <optional>
 
 namespace {
@@ -65,6 +67,7 @@ class DesktopTest final : public QObject {
   void buildsDropText();
   void changesToDroppedFolder();
   void takesColorsFromDesktop();
+  void makesColorsReadable();
   void findsLocalPaths();
   void opensEditorsAtLine();
   void prefersUserFont();
@@ -173,6 +176,26 @@ void DesktopTest::takesColorsFromDesktop() {
                              qstrlen("background")));
   QCOMPARE(QColor(background.r, background.g, background.b),
            palette.color(QPalette::Base));
+}
+
+void DesktopTest::makesColorsReadable() {
+  constexpr float minimum = 4.5F;
+  const QColor lightBackground(Qt::white);
+  const QColor darkText(35, 38, 41);
+  QCOMPARE(qRound(qhostty::contrastRatio(Qt::black, Qt::white)), 21);
+  // The green and the orange of Breeze.
+  for (const QColor& color : {QColor(39, 174, 96), QColor(246, 116, 0)}) {
+    QVERIFY(qhostty::contrastRatio(color, lightBackground) < minimum);
+    const QColor readable =
+        qhostty::readableColor(color, lightBackground, darkText);
+    QVERIFY(qhostty::contrastRatio(readable, lightBackground) >= minimum);
+    // It is still the same color.
+    QVERIFY(std::abs(readable.hslHue() - color.hslHue()) < 15);
+    QVERIFY(readable.hslSaturationF() > 0.4F);
+    // On a dark background, it does not change.
+    QCOMPARE(qhostty::readableColor(color, QColor(20, 22, 24), Qt::white),
+             color);
+  }
 }
 
 void DesktopTest::findsLocalPaths() {

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 #if defined(QHOSTTY_HAS_KCOLORSCHEME)
 #include <kcolorscheme_version.h>
@@ -30,12 +31,12 @@ QColor accentColor(const QPalette& palette) {
 #endif
 }
 
-void addColor(QByteArray& config, const QByteArray& option,
+void addColor(QByteArray& config,
+              const QByteArray& option,
               const QColor& color) {
   config += option + " = " + color.name(QColor::HexRgb).toLatin1() + '\n';
 }
 
-#if defined(QHOSTTY_HAS_KCOLORSCHEME)
 QColor mix(const QColor& from, const QColor& to, float amount) {
   const auto channel = [amount](float a, float b) {
     return std::clamp(a + (b - a) * amount, 0.0F, 1.0F);
@@ -45,13 +46,26 @@ QColor mix(const QColor& from, const QColor& to, float amount) {
                           channel(from.blueF(), to.blueF()));
 }
 
-// Red, green, yellow, blue, magenta and cyan from the roles of the scheme.
-void addAnsiColors(QByteArray& config, const QColor& background,
+// The relative luminance of WCAG.
+float luminance(const QColor& color) {
+  const auto linear = [](float channel) {
+    return channel <= 0.04045F ? channel / 12.92F
+                               : std::pow((channel + 0.055F) / 1.055F, 2.4F);
+  };
+  return (0.2126F * linear(color.redF())) + (0.7152F * linear(color.greenF())) +
+         (0.0722F * linear(color.blueF()));
+}
+
+#if defined(QHOSTTY_HAS_KCOLORSCHEME)
+// Red, green, yellow, blue, magenta and cyan from the roles of the scheme. The
+// roles are for short texts and signs, so some are too light on white.
+void addAnsiColors(QByteArray& config,
+                   const QColor& background,
                    const QColor& text) {
   constexpr float brightAmount = 0.25F;
   const KColorScheme scheme(QPalette::Active, KColorScheme::View);
-  const auto role = [&scheme](KColorScheme::ForegroundRole id) {
-    return scheme.foreground(id).color();
+  const auto role = [&](KColorScheme::ForegroundRole id) {
+    return readableColor(scheme.foreground(id).color(), background, text);
   };
   const QColor green = role(KColorScheme::PositiveText);
   const QColor blue = role(KColorScheme::LinkText);
@@ -65,7 +79,7 @@ void addAnsiColors(QByteArray& config, const QColor& background,
       role(KColorScheme::NeutralText),
       blue,
       role(KColorScheme::VisitedText),
-      mix(blue, green, 0.5F),
+      readableColor(mix(blue, green, 0.5F), background, text),
       mix(white, black, 0.15F),
   };
   for (size_t index = 0; index < colors.size(); ++index) {
@@ -74,13 +88,36 @@ void addAnsiColors(QByteArray& config, const QColor& background,
         QByteArray::number(int(index + colors.size()));
     addColor(config, "palette = " + number, colors[index]);
     addColor(config, "palette = " + brightNumber,
-             index == 0 ? mix(black, white, 0.45F)
-                        : mix(colors[index], text, brightAmount));
+             index == 0
+                 ? readableColor(mix(black, white, 0.45F), background, text)
+                 : mix(colors[index], text, brightAmount));
   }
 }
 #endif
 
 }  // namespace
+
+float contrastRatio(const QColor& first, const QColor& second) {
+  constexpr float flare = 0.05F;
+  const auto [darker, lighter] =
+      std::minmax({luminance(first), luminance(second)});
+  return (lighter + flare) / (darker + flare);
+}
+
+QColor readableColor(const QColor& color,
+                     const QColor& background,
+                     const QColor& text) {
+  // The lowest contrast for text in WCAG.
+  constexpr float minimumContrast = 4.5F;
+  constexpr int steps = 20;
+  for (int step = 0; step < steps; ++step) {
+    const QColor mixed = mix(color, text, float(step) / steps);
+    if (contrastRatio(mixed, background) >= minimumContrast) {
+      return mixed;
+    }
+  }
+  return text;
+}
 
 QByteArray desktopColorConfig() {
   const QPalette palette = QGuiApplication::palette();
