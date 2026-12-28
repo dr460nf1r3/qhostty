@@ -451,7 +451,8 @@ void MainWindow::focusCurrentTerminal() {
 }
 
 bool MainWindow::canClose() {
-  return m_app->confirmClose(this, qhostty::CloseScope::Window, terminals());
+  return m_app->confirmClose(this, qhostty::CloseScope::Window,
+                             [this] { return terminals(); });
 }
 
 void MainWindow::closeConfirmed() {

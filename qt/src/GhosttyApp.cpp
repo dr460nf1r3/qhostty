@@ -1024,20 +1024,31 @@ void GhosttyApp::sendNotification(Notifications::Event event,
 
 bool GhosttyApp::confirmClose(QWidget* parent,
                               qhostty::CloseScope scope,
-                              const QList<TerminalWidget*>& terminals) {
-  bool running = false;
-  QStringList programs;
-  for (const TerminalWidget* terminal : terminals) {
-    if (!terminal->hasRunningProcess()) {
-      continue;
+                              const TerminalList& terminals) {
+  QList<QPointer<const TerminalWidget>> asked;
+  while (true) {
+    bool isNew = false;
+    QStringList programs;
+    for (const TerminalWidget* terminal : terminals()) {
+      if (!terminal->hasRunningProcess()) {
+        continue;
+      }
+      if (!asked.contains(terminal)) {
+        asked.append(terminal);
+        isNew = true;
+      }
+      if (const QString program = terminal->foregroundName();
+          !program.isEmpty()) {
+        programs.append(program);
+      }
     }
-    running = true;
-    if (const QString program = terminal->foregroundName();
-        !program.isEmpty()) {
-      programs.append(program);
+    if (!isNew) {
+      return true;
+    }
+    if (!askToClose(parent, scope, programs)) {
+      return false;
     }
   }
-  return !running || askToClose(parent, scope, programs);
 }
 
 bool GhosttyApp::askToClose(QWidget* parent,
@@ -1073,10 +1084,13 @@ void GhosttyApp::checkForUpdates(QWidget* parent) {
 }
 
 bool GhosttyApp::closeAllWindows() {
-  QList<TerminalWidget*> terminals;
-  for (const MainWindow* window : std::as_const(m_windows)) {
-    terminals += window->terminals();
-  }
+  const auto terminals = [this] {
+    QList<TerminalWidget*> all;
+    for (const MainWindow* window : std::as_const(m_windows)) {
+      all += window->terminals();
+    }
+    return all;
+  };
   if (!confirmClose(QApplication::activeWindow(),
                     qhostty::CloseScope::AllWindows, terminals)) {
     return false;
