@@ -85,7 +85,9 @@ class TerminalWidget final : public QOpenGLWidget {
   [[nodiscard]] OutputMonitor* outputMonitor() const { return m_outputMonitor; }
   // Writes to the program as typed, also before it starts.
   void writeInput(const QString& text);
-  // The format for the frames of libghostty.
+  // The default format of Qhostty. In a host such as Dolphin, a terminal needs
+  // the format of the host: the window shows it through a shared texture, and
+  // OpenGL ES, which Qt selects for NVIDIA, cannot share with OpenGL.
   [[nodiscard]] static QSurfaceFormat surfaceFormat();
 
   [[nodiscard]] ClipboardBridge* clipboard() const { return m_clipboard; }

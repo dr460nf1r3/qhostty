@@ -43,6 +43,7 @@
 #include <QScopeGuard>
 #include <QShortcut>
 #include <QStackedWidget>
+#include <QSurfaceFormat>
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QToolButton>
@@ -813,6 +814,9 @@ void TabsTest::embedsTabs() {
     auto* tabs = new EmbeddedTabs(std::move(app), &host);
     // The host can find the terminal, but keeps the focus.
     QCOMPARE(tabs->focusWidget(), tabs->findChild<TerminalWidget*>());
+    // The window of the host cannot show a terminal with another format.
+    QCOMPARE(tabs->findChild<TerminalWidget*>()->format(),
+             QSurfaceFormat::defaultFormat());
     QCOMPARE(host.focusWidget(), edit);
     host.setCentralWidget(tabs);
     QCOMPARE(tabs->count(), 1);
