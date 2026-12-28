@@ -284,7 +284,8 @@ void TerminalWidget::showChildExited(uint32_t exitCode) {
 
 void TerminalWidget::requestClose(bool processAlive) {
   if (!processAlive ||
-      m_app->confirmClose(this, qhostty::CloseScope::Terminal, {this})) {
+      m_app->confirmClose(this, qhostty::CloseScope::Terminal,
+                          [this] { return QList<TerminalWidget*>{this}; })) {
     emit closeRequested(this);
   }
 }

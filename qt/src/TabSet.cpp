@@ -136,7 +136,8 @@ void TabSet::close(TerminalTab* tab) {
   // The host can be deleted during the question.
   const QPointer<TabSet> self = this;
   if (m_host->tabs().contains(tab) &&
-      m_app->confirmClose(tab, qhostty::CloseScope::Tab, tab->terminals()) &&
+      m_app->confirmClose(tab, qhostty::CloseScope::Tab,
+                          [tab] { return tab->terminals(); }) &&
       self != nullptr) {
     remove(tab);
   }
@@ -161,10 +162,15 @@ void TabSet::close(ghostty_action_close_tab_mode_e mode,
     close(closing.constFirst());
     return;
   }
-  QList<TerminalWidget*> terminals;
-  for (const QPointer<TerminalTab>& tab : std::as_const(closing)) {
-    terminals += tab->terminals();
-  }
+  const auto terminals = [&closing] {
+    QList<TerminalWidget*> all;
+    for (const QPointer<TerminalTab>& tab : std::as_const(closing)) {
+      if (tab != nullptr) {
+        all += tab->terminals();
+      }
+    }
+    return all;
+  };
   if (!m_app->confirmClose(m_window, qhostty::CloseScope::Tabs, terminals)) {
     return;
   }

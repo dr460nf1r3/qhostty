@@ -83,6 +83,7 @@ class WindowActionsTest final : public QObject {
   void endsClosedTerminals();
   void keepsProcessOfClosedTab();
   void asksOnceForAllTabs();
+  void asksAgainForNewTerminals();
   void stopsAskingBeforeClose();
   void namesRunningPrograms();
   void showsCommandPalette();
@@ -1025,6 +1026,33 @@ void WindowActionsTest::asksOnceForAllTabs() {
   QCOMPARE(questions, 4);
   QCOMPARE(title, QStringLiteral("Close tab?"));
   QCOMPARE(window.tabs().size(), 1);
+}
+
+void WindowActionsTest::asksAgainForNewTerminals() {
+  const ConfigHome home("confirm-close-surface = always\n");
+  QVERIFY(home.isValid());
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  window.show();
+  if (window.currentTab()->activeTerminal()->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  QTRY_VERIFY(window.currentTab()->activeTerminal()->hasRunningProcess());
+
+  int questions = 0;
+  answerNextQuestion(QMessageBox::Close, [&](const QMessageBox&) {
+    ++questions;
+    // As a script does with qhostty +new-tab.
+    window.addTab();
+    QVERIFY(QTest::qWaitFor([&window] {
+      return window.currentTab()->activeTerminal()->hasRunningProcess();
+    }));
+    answerNextQuestion(QMessageBox::Cancel,
+                       [&questions](const QMessageBox&) { ++questions; });
+  });
+  QVERIFY(!window.canClose());
+  QCOMPARE(questions, 2);
 }
 
 void WindowActionsTest::stopsAskingBeforeClose() {

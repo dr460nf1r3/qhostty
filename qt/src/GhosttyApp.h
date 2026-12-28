@@ -58,11 +58,13 @@ class GhosttyApp final : public QObject {
   [[nodiscard]] bool isEmbedded() const { return m_mode == Mode::Embedded; }
   bool initialize();
   bool reloadConfig();
-  // Asks once if a process still runs in the terminals. False if the user
-  // keeps them, or if the parent is gone.
+  using TerminalList = std::function<QList<TerminalWidget*>()>;
+  // Asks once if a process still runs in the terminals. Asks again if other
+  // terminals with a process came during the question. False if the user keeps
+  // them, or if the parent is gone.
   [[nodiscard]] bool confirmClose(QWidget* parent,
                                   qhostty::CloseScope scope,
-                                  const QList<TerminalWidget*>& terminals);
+                                  const TerminalList& terminals);
   // The question of confirmClose, always. The user can turn it off.
   [[nodiscard]] bool askToClose(QWidget* parent,
                                 qhostty::CloseScope scope,
