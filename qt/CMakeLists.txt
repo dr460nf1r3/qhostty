@@ -185,6 +185,8 @@ qt_add_library(qhostty_frontend STATIC
   src/PresetDialog.h
   src/Presets.cpp
   src/Presets.h
+  src/ProgramStatus.cpp
+  src/ProgramStatus.h
   src/QuickTerminal.cpp
   src/QuickTerminal.h
   src/QuickTerminalDialogs.cpp

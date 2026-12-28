@@ -254,11 +254,49 @@ QString TerminalWidget::foregroundName() const {
   return pid ? qhostty::processName(*pid) : QString();
 }
 
+qhostty::CommandStatus TerminalWidget::commandStatus() const {
+  const qhostty::ProgramStatus* program = programStatus();
+  return program == nullptr
+             ? m_commandResult
+             : (std::max)(m_commandResult, program->commandStatus());
+}
+
+QString TerminalWidget::statusText() const {
+  const qhostty::ProgramStatus* program = programStatus();
+  return program != nullptr && program->commandStatus() >= m_commandResult
+             ? program->text()
+             : qhostty::commandStatusLabel(m_commandResult);
+}
+
 void TerminalWidget::clearCommandResult() {
   m_commandResult = qhostty::CommandStatus::None;
+  m_programs.removeResults();
+}
+
+void TerminalWidget::reportProgram(const qhostty::ProgramStatus& report) {
+  if (m_programReports.add(report)) {
+    QMetaObject::invokeMethod(this, &TerminalWidget::applyProgramReports,
+                              Qt::QueuedConnection);
+  }
+}
+
+void TerminalWidget::applyProgramReports() {
+  for (const qhostty::ProgramStatus& report : m_programReports.take()) {
+    m_programs.apply(report);
+  }
+  emit commandStatusChanged();
+}
+
+void TerminalWidget::clearProgramResults() {
+  if (m_programs.removeResults()) {
+    emit commandStatusChanged();
+  }
 }
 
 void TerminalWidget::showChildExited(uint32_t exitCode) {
+  if (m_programs.removeUnfinished()) {
+    emit commandStatusChanged();
+  }
   if (exitCode != 0 || m_start.successText.isEmpty()) {
     m_overlays->setExitCode(exitCode);
     return;
@@ -608,6 +646,7 @@ void TerminalWidget::showResizeOverlay() {
 
 void TerminalWidget::keyPressEvent(QKeyEvent* event) {
   clearBell();
+  clearProgramResults();
   updateImagePreview(event->key() == Qt::Key_Control && underMouse()
                          ? Qt::ControlModifier
                          : Qt::NoModifier);
@@ -954,6 +993,7 @@ void TerminalWidget::leaveEvent(QEvent* event) {
 
 void TerminalWidget::focusInEvent(QFocusEvent* event) {
   clearBell();
+  clearProgramResults();
   m_app->notifications()->dismiss(this);
   m_outputMonitor->reset();
   scheduleSurfaceFocus(true);
@@ -1178,6 +1218,8 @@ void TerminalWidget::restart() {
   destroySurface();
   m_overlays->setExitCode(std::nullopt);
   m_overlays->clearProgress();
+  m_programs.clear();
+  emit commandStatusChanged();
   // The first terminal of a window sets the size of the window.
   m_start.context = GHOSTTY_SURFACE_CONTEXT_TAB;
   makeCurrent();
@@ -1440,6 +1482,7 @@ void TerminalWidget::commandFinished(
   m_commandResult = command.exit_code < 0    ? qhostty::CommandStatus::None
                     : command.exit_code == 0 ? qhostty::CommandStatus::Succeeded
                                              : qhostty::CommandStatus::Failed;
+  m_programs.removeUnfinished();
   emit commandStatusChanged();
   const bool notifyNext = m_contextMenu->takeNotifyNextCommand();
   const QByteArrayView mode =

@@ -788,8 +788,10 @@ void MainWindow::addTabColorMenu(QMenu* menu, TerminalTab* tab) {
 void MainWindow::updateTabMark(TerminalTab* tab) {
   const int index = m_stack->indexOf(tab);
   if (index >= 0) {
-    m_tabBar->setMark(
-        index, {tab->colorRole(), tab->commandStatus(), tab->outputAlert()});
+    m_tabBar->setMark(index, {.role = tab->colorRole(),
+                              .status = tab->commandStatus(),
+                              .statusText = tab->statusText(),
+                              .alert = tab->outputAlert()});
   }
 }
 

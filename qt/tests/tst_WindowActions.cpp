@@ -689,6 +689,9 @@ void WindowActionsTest::showsSplitHeaders() {
   QVERIFY(!header(second)->isHidden());
   first->setTitle(QStringLiteral("build"));
   QCOMPARE(header(first)->toolTip(), QStringLiteral("build"));
+  first->reportProgram({.state = GHOSTTY_PROGRAM_STATE_BLOCKED});
+  QTRY_COMPARE(header(first)->toolTip(),
+               QStringLiteral("build\nWaiting for Input"));
 
   if (first->surface() != nullptr) {
     QTRY_VERIFY(first->isVisible() && second->isVisible());

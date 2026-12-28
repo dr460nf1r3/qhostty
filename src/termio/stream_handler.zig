@@ -385,8 +385,16 @@ pub const StreamHandler = struct {
             .title_pop,
             .kitty_dnd,
             .osc_unknown,
-            .program_status,
             => {},
+
+            // Qhostty shows it on the tab. Unimplemented in the other apprts.
+            .program_status => if (comptime apprt.runtime == apprt.embedded) {
+                const program_status = @import("../apprt/embedded_program_status.zig");
+                const surface = self.surface_mailbox.surface.rt_surface;
+                if (program_status.handle(surface, value)) |reply| {
+                    self.messageWriter(.{ .write_stable = reply });
+                }
+            },
         }
     }
 

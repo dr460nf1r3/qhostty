@@ -357,14 +357,24 @@ void TerminalTab::setBackground(bool background) {
 
 void TerminalTab::updateCommandStatus() {
   using qhostty::CommandStatus;
+  const bool enabled = m_app->isEnabled(GhosttyApp::Preference::CommandStatus);
   CommandStatus status = CommandStatus::None;
-  if (isHidden() && m_app->isEnabled(GhosttyApp::Preference::CommandStatus)) {
-    for (const TerminalWidget* terminal : terminals()) {
-      status = (std::max)(status, terminal->commandStatus());
+  QString text;
+  for (const TerminalWidget* terminal : terminals()) {
+    // The user sees the result of a command in the split itself.
+    const qhostty::ProgramStatus* program =
+        enabled ? terminal->programStatus() : nullptr;
+    SplitPane::of(terminal)->header()->setStatus(
+        program == nullptr ? CommandStatus::None : program->commandStatus(),
+        program == nullptr ? QString() : program->text());
+    if (enabled && isHidden() && terminal->commandStatus() > status) {
+      status = terminal->commandStatus();
+      text = terminal->statusText();
     }
   }
-  if (m_commandStatus != status) {
+  if (m_commandStatus != status || m_statusText != text) {
     m_commandStatus = status;
+    m_statusText = text;
     emit markChanged();
   }
 }

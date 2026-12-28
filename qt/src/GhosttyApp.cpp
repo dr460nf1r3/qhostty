@@ -17,6 +17,7 @@
 #include "MainWindow.h"
 #include "Notifications.h"
 #include "Presets.h"
+#include "ProgramStatus.h"
 #include "QuickTerminal.h"
 #include "QuitTimer.h"
 #include "SleepInhibitor.h"
@@ -185,6 +186,7 @@ bool GhosttyApp::initialize() {
     return false;
   }
   installCgroupScopeCallback(m_app);
+  qhostty::installProgramStatusCallback();
 
   if (!isEmbedded()) {
     m_globalShortcuts = new GlobalShortcuts(this, this);

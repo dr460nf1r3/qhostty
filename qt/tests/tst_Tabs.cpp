@@ -8,6 +8,7 @@
 #include "PanelBackground.h"
 #include "PresetDialog.h"
 #include "Presets.h"
+#include "ProgramStatus.h"
 #include "TabBar.h"
 #include "TabColorRules.h"
 #include "TabColors.h"
@@ -164,6 +165,8 @@ class TabsTest final : public QObject {
   void stylesTabBar();
   void colorsTabsWithOutputAlerts();
   void showsCommandStatus();
+  void ordersProgramStatuses();
+  void showsProgramStatus();
   void opensHomeInsteadOfDeletedDirectory();
   void alignsTabIcons();
   void switchesTabsByHorizontalScroll();
@@ -522,6 +525,102 @@ void TabsTest::showsCommandStatus() {
   QCOMPARE(first->commandStatus(), CommandStatus::None);
   terminal->writeInput(QStringLiteral("0\r\r"));
   QTRY_COMPARE(first->commandStatus(), CommandStatus::Succeeded);
+}
+
+void TabsTest::ordersProgramStatuses() {
+  using qhostty::ProgramStatus;
+  const auto report = [](ghostty_program_state_e state, const QString& id) {
+    return ProgramStatus{.state = state, .id = id};
+  };
+  qhostty::ProgramStatuses statuses;
+  QCOMPARE(statuses.mostImportant(), nullptr);
+  statuses.apply(report(GHOSTTY_PROGRAM_STATE_BLOCKED, QStringLiteral("a/b")));
+  statuses.apply(report(GHOSTTY_PROGRAM_STATE_ERROR, QStringLiteral("ab")));
+  statuses.apply(report(GHOSTTY_PROGRAM_STATE_WORKING, {}));
+  QCOMPARE(statuses.mostImportant()->id, QStringLiteral("a/b"));
+  // Also clears the parts of the task, but not a task with a similar name.
+  statuses.apply(report(GHOSTTY_PROGRAM_STATE_CLEAR, QStringLiteral("a")));
+  QCOMPARE(statuses.mostImportant()->id, QStringLiteral("ab"));
+  QVERIFY(statuses.removeResults());
+  QVERIFY(!statuses.removeResults());
+  QCOMPARE(statuses.mostImportant()->state, GHOSTTY_PROGRAM_STATE_WORKING);
+  QVERIFY(statuses.removeUnfinished());
+  QCOMPARE(statuses.mostImportant(), nullptr);
+
+  // The last one of two equal ones.
+  statuses.apply(report(GHOSTTY_PROGRAM_STATE_DONE, QStringLiteral("a")));
+  statuses.apply(report(GHOSTTY_PROGRAM_STATE_DONE, QStringLiteral("b")));
+  QCOMPARE(statuses.mostImportant()->id, QStringLiteral("b"));
+  statuses.apply(report(GHOSTTY_PROGRAM_STATE_CLEAR, {}));
+  QCOMPARE(statuses.mostImportant(), nullptr);
+
+  qhostty::ProgramReports reports;
+  QVERIFY(reports.add(report(GHOSTTY_PROGRAM_STATE_CLEAR, {})));
+  for (int count = 0; count < 1000; ++count) {
+    QVERIFY(!reports.add(report(GHOSTTY_PROGRAM_STATE_WORKING, {})));
+  }
+  QCOMPARE(reports.take().size(), 2);
+  QVERIFY(reports.take().isEmpty());
+}
+
+void TabsTest::showsProgramStatus() {
+  using qhostty::CommandStatus;
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  // Prints each line that it gets as a report.
+  MainWindow window(
+      &ghostty, nullptr,
+      {.command = QStringLiteral(
+           R"(sh -c 'while read report; do printf "\033]7501;$report\007"; done')")});
+  window.show();
+  auto* tabBar = window.findChild<QTabBar*>(QStringLiteral("qhostty-tabs"));
+  TerminalTab* first = window.currentTab();
+  TerminalWidget* terminal = first->activeTerminal();
+  if (terminal->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  window.addTab();
+  const auto report = [terminal](const QByteArray& text) {
+    terminal->writeInput(QString::fromUtf8(text) + u'\r');
+  };
+  report("state=working:progress=40");
+  QTRY_COMPARE(first->commandStatus(), CommandStatus::Working);
+  QVERIFY(!tabBar->tabIcon(0).isNull());
+  QCOMPARE(first->statusText(), QStringLiteral("Working (40%)"));
+
+  report("state=blocked:kind=permission:msg=" +
+         QByteArray("Run <b>make</b>?").toBase64());
+  QTRY_COMPARE(first->commandStatus(), CommandStatus::Waiting);
+  QCOMPARE(first->statusText(),
+           QStringLiteral("Waiting for Approval\nRun <b>make</b>?"));
+  // Qt must not read the texts of a program as HTML.
+  QVERIFY(tabBar->tabToolTip(0).endsWith(first->statusText()));
+  terminal->setTitle(QStringLiteral("<b>title</b>"));
+  QVERIFY(tabBar->tabToolTip(0).contains(QStringLiteral("&lt;b&gt;title")));
+  QVERIFY(tabBar->tabToolTip(0).contains(QStringLiteral("&lt;b&gt;make")));
+
+  // The user did not answer, so the sign comes back.
+  tabBar->setCurrentIndex(0);
+  QCOMPARE(first->commandStatus(), CommandStatus::None);
+  tabBar->setCurrentIndex(1);
+  QCOMPARE(first->commandStatus(), CommandStatus::Waiting);
+
+  // A result is gone after the user saw it.
+  report("state=done");
+  QTRY_COMPARE(first->commandStatus(), CommandStatus::Succeeded);
+  QCOMPARE(first->statusText(), QStringLiteral("Done"));
+  tabBar->setCurrentIndex(0);
+  tabBar->setCurrentIndex(1);
+  QCOMPARE(first->commandStatus(), CommandStatus::None);
+
+  // The end of the program ends its work.
+  report("state=working");
+  QTRY_COMPARE(first->commandStatus(), CommandStatus::Working);
+  ghostty_action_s action = {};
+  action.tag = GHOSTTY_ACTION_COMMAND_FINISHED;
+  action.action.command_finished.exit_code = -1;
+  QVERIFY(terminal->handleAction(action).value_or(false));
+  QCOMPARE(first->commandStatus(), CommandStatus::None);
 }
 
 void TabsTest::opensHomeInsteadOfDeletedDirectory() {
