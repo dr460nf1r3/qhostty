@@ -3,6 +3,7 @@
 #include "TabColors.h"
 
 #include <QPoint>
+#include <QString>
 #include <QTabBar>
 
 #include <ghostty_ext.h>
@@ -24,6 +25,8 @@ class TabBar final : public QTabBar {
   struct Mark {
     qhostty::TabColorRole role = qhostty::TabColorRole::None;
     qhostty::CommandStatus status = qhostty::CommandStatus::None;
+    // Explains the status.
+    QString statusText = {};
     // There is new output.
     bool alert = false;
   };

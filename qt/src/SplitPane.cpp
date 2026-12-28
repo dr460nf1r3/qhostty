@@ -1,6 +1,7 @@
 #include "SplitPane.h"
 
 #include "TerminalWidget.h"
+#include "TextLimit.h"
 
 #include <QApplication>
 #include <QContextMenuEvent>
@@ -55,10 +56,26 @@ QToolButton* SplitHeader::addButton(const QString& name) {
 void SplitHeader::setTitle(const QString& title) {
   if (m_title != title) {
     m_title = title;
-    setToolTip(title);
     setAccessibleName(title);
+    updateToolTip();
     update();
   }
+}
+
+void SplitHeader::setStatus(qhostty::CommandStatus status,
+                            const QString& text) {
+  if (m_status != status || m_statusText != text) {
+    m_status = status;
+    m_statusText = text;
+    setAccessibleDescription(text);
+    updateToolTip();
+    update();
+  }
+}
+
+void SplitHeader::updateToolTip() {
+  setToolTip(qhostty::plainToolTip(
+      m_statusText.isEmpty() ? m_title : m_title + u'\n' + m_statusText));
 }
 
 void SplitHeader::setActive(bool active) {
@@ -109,10 +126,17 @@ void SplitHeader::mouseMoveEvent(QMouseEvent* event) {
 
 void SplitHeader::paintEvent(QPaintEvent* /*event*/) {
   const int buttons = m_zoom->width() + m_close->width();
-  const QRect area = QStyle::visualRect(
-      layoutDirection(), rect(),
-      rect().adjusted(titleMargin, 0, -buttons - titleMargin, 0));
+  QRect left = rect().adjusted(titleMargin, 0, -buttons - titleMargin, 0);
   QPainter painter(this);
+  if (m_status != qhostty::CommandStatus::None) {
+    QRect sign(QPoint(0, 0), QSize(qhostty::tabIconSize, qhostty::tabIconSize));
+    sign.moveCenter(left.center());
+    sign.moveLeft(left.left());
+    qhostty::statusIcon(m_status).paint(
+        &painter, QStyle::visualRect(layoutDirection(), rect(), sign));
+    left.setLeft(sign.right() + titleMargin);
+  }
+  const QRect area = QStyle::visualRect(layoutDirection(), rect(), left);
   painter.setPen(palette().color(QPalette::WindowText));
   painter.drawText(
       area, Qt::AlignVCenter | Qt::AlignLeading | Qt::TextSingleLine,

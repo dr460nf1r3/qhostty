@@ -138,6 +138,8 @@ A systemd-nspawn container is opened with `machinectl shell`, which only works i
 
 A background tab shows an icon when a command in it has succeeded or failed. The icon is removed when you open the tab. This requires the shell integration of Ghostty and can be disabled with _Tab > Show Command Results in Background Tabs_.
 
+A program can also report what it is doing with the escape sequence OSC 7501. The background tab then shows if the program is working, is done, has failed, or needs an approval, an answer or a login. The tooltip contains the message of the program. If split headers are enabled, they show the same icon. This does not require the shell integration, but without it, the icon stays if the program ends without removing its status.
+
 _Find in All Tabs…_ (Ctrl+Alt+Shift+F) searches the text and the scrollback of all tabs and splits of the window. Select a line to go to it.
 
 By default, a tab shows the title that the program sets. To show the folder, the program, the user, the container or the SSH host instead, select _Config > Tab Titles…_. For example, `%d: %n` shows `src: vim`. SSH connections have their own format.

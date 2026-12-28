@@ -2,6 +2,7 @@
 
 #include <QString>
 #include <QTextBoundaryFinder>
+#include <QTextDocument>
 
 namespace qhostty {
 
@@ -16,6 +17,12 @@ namespace qhostty {
   finder.setPosition(length);
   return text.left(finder.isAtBoundary() ? length
                                          : finder.toPreviousBoundary());
+}
+
+// The text for a tool tip. Qt shows a text that looks like HTML as HTML, but
+// the programs in the terminal choose these texts.
+[[nodiscard]] inline QString plainToolTip(const QString& text) {
+  return Qt::mightBeRichText(text) ? Qt::convertFromPlainText(text) : text;
 }
 
 }  // namespace qhostty

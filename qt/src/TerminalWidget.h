@@ -4,6 +4,7 @@
 #include "FramePresenter.h"
 #include "GhosttyConfig.h"
 #include "Notifications.h"
+#include "ProgramStatus.h"
 #include "TabColors.h"
 #include "TerminalStart.h"
 #include "TerminalTab.h"
@@ -92,10 +93,16 @@ class TerminalWidget final : public QOpenGLWidget {
   // question first.
   [[nodiscard]] bool hasRunningProcess() const;
   // The present command, or the result that the user did not see yet.
-  [[nodiscard]] qhostty::CommandStatus commandStatus() const {
-    return m_commandResult;
-  }
+  [[nodiscard]] qhostty::CommandStatus commandStatus() const;
+  // Explains it.
+  [[nodiscard]] QString statusText() const;
   void clearCommandResult();
+  // What the program reports, or null.
+  [[nodiscard]] const qhostty::ProgramStatus* programStatus() const {
+    return m_programs.mostImportant();
+  }
+  // Takes a report of the program. For the thread of the terminal.
+  void reportProgram(const qhostty::ProgramStatus& report);
   // The name of the program that runs in the shell. Empty if there is none, or
   // if it is not known.
   [[nodiscard]] QString foregroundName() const;
@@ -229,6 +236,9 @@ class TerminalWidget final : public QOpenGLWidget {
   void exportText(const QByteArray& text);
   void showChildExited(uint32_t exitCode);
   void commandFinished(const ghostty_action_command_finished_s& command);
+  void applyProgramReports();
+  // The user saw them.
+  void clearProgramResults();
   void ringBell();
   void updateSplitDimming();
   void showResizeOverlay();
@@ -313,4 +323,6 @@ class TerminalWidget final : public QOpenGLWidget {
   bool m_splitDimmed = false;
   bool m_bellTitle = false;
   qhostty::CommandStatus m_commandResult = qhostty::CommandStatus::None;
+  qhostty::ProgramReports m_programReports;
+  qhostty::ProgramStatuses m_programs;
 };

@@ -24,11 +24,15 @@ enum class TabColorRole : std::uint8_t {
   Visited,
 };
 
-// The last command in a background tab, with the most important result last.
+// The last command in a background tab, or what the program in it reports. The
+// most important one is last.
 enum class CommandStatus : std::uint8_t {
   None,
+  Working,
   Succeeded,
   Failed,
+  // The program needs the user.
+  Waiting,
 };
 
 // The roles that this build has a color for.
@@ -52,7 +56,8 @@ inline constexpr int tabIconSize = 16;
 [[nodiscard]] QIcon tabIcon(TabColorRole role,
                             CommandStatus status,
                             const QRectF& square);
-// Empty for None.
+[[nodiscard]] QIcon statusIcon(CommandStatus status);
+// For the result of a command, else empty.
 [[nodiscard]] QString commandStatusLabel(CommandStatus status);
 
 // The colors for an error and for a warning. Always valid.

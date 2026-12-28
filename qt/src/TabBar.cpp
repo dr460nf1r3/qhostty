@@ -1,6 +1,7 @@
 #include "TabBar.h"
 
 #include "ConfigReader.h"
+#include "TextLimit.h"
 
 #include <QApplication>
 #include <QEvent>
@@ -135,10 +136,10 @@ void TabBar::updateIcon(int index) {
 
 void TabBar::updateToolTip(int index) {
   // Screen readers read this instead of the sign.
-  const QString status =
-      qhostty::commandStatusLabel(tabData(index).value<Mark>().status);
-  setTabToolTip(
-      index, status.isEmpty() ? title(index) : title(index) + u'\n' + status);
+  const QString status = tabData(index).value<Mark>().statusText;
+  setTabToolTip(index, qhostty::plainToolTip(
+                           status.isEmpty() ? title(index)
+                                            : title(index) + u'\n' + status));
 }
 
 void TabBar::changeEvent(QEvent* event) {

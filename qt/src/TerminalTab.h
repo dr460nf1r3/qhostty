@@ -75,6 +75,8 @@ class TerminalTab final : public QWidget {
   [[nodiscard]] qhostty::CommandStatus commandStatus() const {
     return m_commandStatus;
   }
+  // Explains the status.
+  [[nodiscard]] const QString& statusText() const { return m_statusText; }
   bool present(TerminalWidget* terminal);
 
   // The new terminal inherits from the source what the start does not set.
@@ -166,4 +168,5 @@ class TerminalTab final : public QWidget {
   InputScope m_inputScope = InputScope::Terminal;
   bool m_outputAlert = false;
   qhostty::CommandStatus m_commandStatus = qhostty::CommandStatus::None;
+  QString m_statusText;
 };
