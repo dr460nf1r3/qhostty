@@ -157,9 +157,6 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
       m_imagePreview(new ImagePreview(this)),
       m_imagePreviewTimer(new QTimer(this)),
       m_touchInput(new TouchInput(this)) {
-  if (app->isEmbedded()) {
-    setFormat(surfaceFormat());
-  }
   setObjectName(QStringLiteral("qhostty-terminal"));
   setFocusPolicy(Qt::StrongFocus);
   setMouseTracking(true);
