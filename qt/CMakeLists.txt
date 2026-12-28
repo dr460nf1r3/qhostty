@@ -150,6 +150,7 @@ qt_add_library(qhostty_frontend STATIC
   src/TextPicker.h
   src/ScreenTexts.cpp
   src/ScreenTexts.h
+  src/TextLimit.h
   src/TextPatterns.cpp
   src/TextPatterns.h
   src/TextPatternsDialog.cpp

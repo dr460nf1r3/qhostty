@@ -5,6 +5,8 @@
 #include <QString>
 
 #if defined(QHOSTTY_HAS_KIO)
+#include "TextLimit.h"
+
 #include <KConfigGroup>
 #include <KSharedConfig>
 #include <KUriFilter>
@@ -56,7 +58,7 @@ QMenu* addWebShortcuts(QMenu* menu, QAction* before, const QString& text) {
     return nullptr;
   }
 
-  QString shown = query.size() > 21 ? query.left(20) + u'…' : query;
+  QString shown = query.size() > 21 ? limitedText(query, 20) + u'…' : query;
   shown.replace(u'&', QStringLiteral("&&"));
   auto* submenu = new QMenu(
       QCoreApplication::translate("WebShortcuts", "Search for '%1' with")
