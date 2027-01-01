@@ -2,7 +2,15 @@
 
 #include "TerminalWidget.h"
 
+#include <QDir>
+#include <QFileInfo>
+
 namespace qhostty {
+
+QString existingDirectory(const QString& directory) {
+  return directory.isEmpty() || QFileInfo(directory).isDir() ? directory
+                                                             : QDir::homePath();
+}
 
 TerminalStart TerminalStart::inheriting(const TerminalWidget* source,
                                         ghostty_surface_context_e context) {
@@ -18,7 +26,9 @@ TerminalStart TerminalStart::inheriting(const TerminalWidget* source,
   const ConfigScope scope(ghostty_surface_app(surface), start.ownConfig);
   ghostty_surface_config_s config =
       ghostty_surface_inherited_config(surface, context);
-  start.directory = QString::fromUtf8(config.working_directory);
+  // Otherwise Ghostty uses the directory in which the application started.
+  start.directory =
+      existingDirectory(QString::fromUtf8(config.working_directory));
   start.fontSize = config.font_size;
   ghostty_surface_free_inherited_config(surface, &config);
   return start;
