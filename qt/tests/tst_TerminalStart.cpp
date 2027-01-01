@@ -11,6 +11,7 @@ class TerminalStartTest final : public QObject {
   void replacesOnlySetFields();
   void replacesAllSetFields();
   void inheritsOnlyContextWithoutSource();
+  void replacesDeletedDirectory();
 };
 
 namespace {
@@ -71,6 +72,17 @@ void TerminalStartTest::inheritsOnlyContextWithoutSource() {
   QVERIFY(!start.waitAfterCommand);
   QCOMPARE(start.context, GHOSTTY_SURFACE_CONTEXT_TAB);
   QVERIFY(start.ownConfig == nullptr);
+}
+
+void TerminalStartTest::replacesDeletedDirectory() {
+  QTemporaryDir directory;
+  QVERIFY(directory.isValid());
+  const QString path = directory.path();
+  QCOMPARE(qhostty::existingDirectory(path), path);
+  QVERIFY(directory.remove());
+  QCOMPARE(qhostty::existingDirectory(path), QDir::homePath());
+  // Empty means the configured directory.
+  QCOMPARE(qhostty::existingDirectory({}), QString());
 }
 
 QTEST_APPLESS_MAIN(TerminalStartTest)

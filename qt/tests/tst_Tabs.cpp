@@ -15,6 +15,7 @@
 #include "TabOverview.h"
 #include "TabSearch.h"
 #include "TabSet.h"
+#include "TerminalStart.h"
 #include "TerminalTab.h"
 #include "TerminalText.h"
 #include "TerminalWidget.h"
@@ -166,6 +167,7 @@ class TabsTest final : public QObject {
   void showsCommandStatus();
   void ordersProgramStatuses();
   void showsProgramStatus();
+  void opensHomeInsteadOfDeletedDirectory();
   void alignsTabIcons();
   void switchesTabsByHorizontalScroll();
   void insertsNewTabs();
@@ -619,6 +621,27 @@ void TabsTest::showsProgramStatus() {
   action.action.command_finished.exit_code = -1;
   QVERIFY(terminal->handleAction(action).value_or(false));
   QCOMPARE(first->commandStatus(), CommandStatus::None);
+}
+
+void TabsTest::opensHomeInsteadOfDeletedDirectory() {
+  QTemporaryDir directory;
+  QVERIFY(directory.isValid());
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty, nullptr, {.directory = directory.path()});
+  window.show();
+  const TerminalWidget* terminal = window.currentTab()->activeTerminal();
+  if (terminal->surface() == nullptr) {
+    QSKIP("No OpenGL context for a surface");
+  }
+  const auto inherited = [terminal] {
+    return qhostty::TerminalStart::inheriting(terminal,
+                                              GHOSTTY_SURFACE_CONTEXT_TAB)
+        .directory;
+  };
+  QTRY_COMPARE(inherited(), directory.path());
+  QVERIFY(directory.remove());
+  QCOMPARE(inherited(), QDir::homePath());
 }
 
 void TabsTest::switchesTabsByHorizontalScroll() {

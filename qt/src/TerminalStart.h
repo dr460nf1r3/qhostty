@@ -10,6 +10,10 @@ class TerminalWidget;
 
 namespace qhostty {
 
+// The directory, or the home directory if it does not exist any more. An empty
+// directory stays empty.
+[[nodiscard]] QString existingDirectory(const QString& directory);
+
 // What a new terminal starts. An empty field means the configured default.
 struct TerminalStart {
   // What a new terminal gets from an existing one. Without a source, only the

@@ -905,7 +905,9 @@ bool GhosttyApp::handleAction(ghostty_target_s target,
       case GHOSTTY_ACTION_NEW_WINDOW:
         runStandalone(
             {LaunchRequest::argumentFor(LaunchRequest::Action::NewWindow)},
-            widget != nullptr ? widget->workingDirectory() : QString());
+            widget != nullptr
+                ? qhostty::existingDirectory(widget->workingDirectory())
+                : QString());
         return true;
       // The windows belong to the host application.
       case GHOSTTY_ACTION_CLOSE_WINDOW:
