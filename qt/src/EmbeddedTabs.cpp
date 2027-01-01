@@ -5,9 +5,11 @@
 #include "GhosttyApp.h"
 #include "OutputMonitor.h"
 #include "PanelBackground.h"
+#include "TabColors.h"
 #include "TerminalProcess.h"
 #include "TerminalTab.h"
 #include "TerminalWidget.h"
+#include "TextLimit.h"
 
 #include <QApplication>
 #include <QSignalBlocker>
@@ -233,6 +235,8 @@ void EmbeddedTabs::addTerminalTab(TerminalTab* tab, const QWidget* host) {
               emit workingDirectoryChanged(directory);
             }
           });
+  connect(tab, &TerminalTab::markChanged, this,
+          [this, tab] { updateTabStatus(indexOf(tab)); });
   // The first OpenGL widget makes Qt recreate its native window. If that is the
   // window of the host, it flickers, and the show event makes Dolphin create a
   // second part. So the tab gets its own window before it gets a parent.
@@ -313,10 +317,26 @@ void EmbeddedTabs::closeEmpty() {
 void EmbeddedTabs::setTabTitle(int index, const QString& title) {
   QString text = title;
   setTabText(index, text.replace(u'&', QStringLiteral("&&")));
-  setTabToolTip(index, title);
+  updateTabStatus(index);
   if (index == currentIndex()) {
     emit currentTitleChanged(title);
   }
+}
+
+void EmbeddedTabs::updateTabStatus(int index) {
+  const auto* tab = qobject_cast<TerminalTab*>(widget(index));
+  if (tab == nullptr) {
+    return;
+  }
+  const QIcon icon = qhostty::statusIcon(tab->commandStatus());
+  if (!icon.isNull() || !tabIcon(index).isNull()) {
+    setTabIcon(index, icon);
+  }
+  // Screen readers read this instead of the icon.
+  const QString status = tab->statusText();
+  setTabToolTip(index, qhostty::plainToolTip(
+                           status.isEmpty() ? tab->title()
+                                            : tab->title() + u'\n' + status));
 }
 
 bool EmbeddedTabs::hasFocusInside() const {

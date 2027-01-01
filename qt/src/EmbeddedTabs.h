@@ -92,6 +92,8 @@ class EmbeddedTabs final : public QTabWidget, private TabHost {
   void closeEmpty() override;
   void presentCurrentTab() override;
 
+  // Shows the status of the tab as an icon and in the tooltip.
+  void updateTabStatus(int index);
   void addTerminalTab(TerminalTab* tab, const QWidget* host);
   [[nodiscard]] bool hasFocusInside() const;
   void updateCurrentTab();

@@ -200,7 +200,7 @@ Then log out and log in again, as Plasma only reads this directory when the sess
 
 If the application still shows Konsole, run `echo $QT_PLUGIN_PATH` in its terminal. If the output does not contain the directory, the script was not read.
 
-The terminals use the Ghostty configuration, including `background-opacity` and `background-blur`. New windows and the settings are opened in Qhostty itself.
+The terminals use the Ghostty configuration, including `background-opacity` and `background-blur`. If there is more than one tab, background tabs show the status of their programs as in Qhostty. New windows and the settings are opened in Qhostty itself.
 
 In Yakuake, the size and position of the window and the shortcuts for its tabs and splits are set in Yakuake. The profiles of Konsole have no effect.
 

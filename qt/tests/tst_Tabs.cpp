@@ -170,6 +170,7 @@ class TabsTest final : public QObject {
   void ordersProgramStatuses();
   void showsProgramStatus();
   void showsProgramProgress();
+  void showsStatusOnEmbeddedTab();
   void opensHomeInsteadOfDeletedDirectory();
   void alignsTabIcons();
   void switchesTabsByHorizontalScroll();
@@ -672,6 +673,37 @@ void TabsTest::showsProgramProgress() {
   terminal->reportProgram({.state = GHOSTTY_PROGRAM_STATE_DONE});
   QTRY_VERIFY(bar->isHidden());
   QCOMPARE(taskbar(), std::nullopt);
+}
+
+void TabsTest::showsStatusOnEmbeddedTab() {
+  auto app = std::make_shared<GhosttyApp>(nullptr, GhosttyApp::Mode::Embedded);
+  QVERIFY(app->initialize());
+  QMainWindow host;
+  auto* tabs = new EmbeddedTabs(std::move(app), &host);
+  host.setCentralWidget(tabs);
+  auto* terminal = tabs->findChild<TerminalWidget*>();
+  tabs->openTab(QString());
+  QCOMPARE(tabs->currentIndex(), 1);
+  QVERIFY(tabs->tabIcon(0).isNull());
+
+  terminal->reportProgram({.state = GHOSTTY_PROGRAM_STATE_BLOCKED,
+                           .message = QStringLiteral("Run <b>make</b>?")});
+  QTRY_VERIFY(!tabs->tabIcon(0).isNull());
+  QVERIFY(tabs->tabToolTip(0).contains(QStringLiteral("Waiting for Input")));
+  // A new title keeps the status.
+  terminal->setTitle(QStringLiteral("a title"));
+  QVERIFY(tabs->tabToolTip(0).contains(QStringLiteral("a title")));
+  QVERIFY(tabs->tabToolTip(0).contains(QStringLiteral("Waiting for Input")));
+
+  // Qt must not read the texts of a program as HTML.
+  terminal->setTitle(QStringLiteral("<b>title</b>"));
+  QVERIFY(tabs->tabToolTip(0).contains(QStringLiteral("&lt;b&gt;title")));
+  QVERIFY(tabs->tabToolTip(0).contains(QStringLiteral("&lt;b&gt;make")));
+  terminal->setTitle(QStringLiteral("a title"));
+
+  terminal->reportProgram({.state = GHOSTTY_PROGRAM_STATE_CLEAR});
+  QTRY_VERIFY(tabs->tabIcon(0).isNull());
+  QCOMPARE(tabs->tabToolTip(0), QStringLiteral("a title"));
 }
 
 void TabsTest::opensHomeInsteadOfDeletedDirectory() {
