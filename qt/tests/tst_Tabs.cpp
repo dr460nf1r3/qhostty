@@ -1,6 +1,7 @@
 #include "Containers.h"
 #include "EmbeddedTabs.h"
 #include "GhosttyApp.h"
+#include "LauncherProgress.h"
 #include "Layouts.h"
 #include "MainWindow.h"
 #include "Notifications.h"
@@ -40,6 +41,7 @@
 #include <QMimeData>
 #include <QPalette>
 #include <QPointer>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QShortcut>
@@ -167,6 +169,7 @@ class TabsTest final : public QObject {
   void showsCommandStatus();
   void ordersProgramStatuses();
   void showsProgramStatus();
+  void showsProgramProgress();
   void opensHomeInsteadOfDeletedDirectory();
   void alignsTabIcons();
   void switchesTabsByHorizontalScroll();
@@ -621,6 +624,54 @@ void TabsTest::showsProgramStatus() {
   action.action.command_finished.exit_code = -1;
   QVERIFY(terminal->handleAction(action).value_or(false));
   QCOMPARE(first->commandStatus(), CommandStatus::None);
+}
+
+void TabsTest::showsProgramProgress() {
+  using qhostty::ProgramStatus;
+  GhosttyApp ghostty;
+  QVERIFY(ghostty.initialize());
+  MainWindow window(&ghostty);
+  TerminalWidget* terminal = window.currentTab()->activeTerminal();
+  const auto* bar =
+      terminal->findChild<QProgressBar*>(QStringLiteral("qhostty-progress"));
+  QVERIFY(bar != nullptr);
+  const auto taskbar = [&ghostty] {
+    return ghostty.launcherProgress()->total();
+  };
+
+  ProgramStatus status = {.state = GHOSTTY_PROGRAM_STATE_WORKING,
+                          .progress = 40};
+  terminal->reportProgram(status);
+  QTRY_COMPARE(bar->value(), 40);
+  QVERIFY(!bar->isHidden());
+  QCOMPARE(taskbar(), std::optional(0.4));
+
+  // The progress sequence of ConEmu has priority while it is there.
+  ghostty_action_s action = {};
+  action.tag = GHOSTTY_ACTION_PROGRESS_REPORT;
+  action.action.progress_report = {.state = GHOSTTY_PROGRESS_STATE_SET,
+                                   .progress = 70};
+  QVERIFY(terminal->handleAction(action).value_or(false));
+  QCOMPARE(bar->value(), 70);
+  status.progress = 50;
+  terminal->reportProgram(status);
+  QTRY_COMPARE(terminal->programStatus()->progress, std::optional(50));
+  QCOMPARE(bar->value(), 70);
+  action.action.progress_report = {.state = GHOSTTY_PROGRESS_STATE_REMOVE,
+                                   .progress = -1};
+  QVERIFY(terminal->handleAction(action).value_or(false));
+  QCOMPARE(bar->value(), 50);
+  QVERIFY(!bar->isHidden());
+
+  QVERIFY(changeConfig(terminal, "progress-style = false\n"));
+  QVERIFY(bar->isHidden());
+  QCOMPARE(taskbar(), std::nullopt);
+  QVERIFY(changeConfig(terminal, "progress-style = true\n"));
+  QVERIFY(!bar->isHidden());
+
+  terminal->reportProgram({.state = GHOSTTY_PROGRAM_STATE_DONE});
+  QTRY_VERIFY(bar->isHidden());
+  QCOMPARE(taskbar(), std::nullopt);
 }
 
 void TabsTest::opensHomeInsteadOfDeletedDirectory() {

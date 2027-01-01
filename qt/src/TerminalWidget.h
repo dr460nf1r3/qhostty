@@ -239,6 +239,8 @@ class TerminalWidget final : public QOpenGLWidget {
   void showChildExited(uint32_t exitCode);
   void commandFinished(const ghostty_action_command_finished_s& command);
   void applyProgramReports();
+  // Shows the percentage of the program status in the progress bar.
+  void updateProgramProgress();
   // The user saw them.
   void clearProgramResults();
   void ringBell();

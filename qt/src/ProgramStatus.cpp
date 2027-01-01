@@ -106,6 +106,20 @@ CommandStatus ProgramStatus::commandStatus() const {
   return CommandStatus::None;
 }
 
+std::optional<ghostty_action_progress_report_s> ProgramStatus::progressReport()
+    const {
+  if (!progress || (state != GHOSTTY_PROGRAM_STATE_WORKING &&
+                    state != GHOSTTY_PROGRAM_STATE_BLOCKED)) {
+    return std::nullopt;
+  }
+  return ghostty_action_progress_report_s{
+      .state = state == GHOSTTY_PROGRAM_STATE_BLOCKED
+                   ? GHOSTTY_PROGRESS_STATE_PAUSE
+                   : GHOSTTY_PROGRESS_STATE_SET,
+      .progress = static_cast<int8_t>(*progress),
+  };
+}
+
 QString ProgramStatus::text() const {
   QString result = stateText(*this);
   if (result.isEmpty()) {

@@ -20,6 +20,9 @@ struct ProgramStatus {
   // Done or failed. The user has to see it only once.
   [[nodiscard]] bool isResult() const;
   [[nodiscard]] CommandStatus commandStatus() const;
+  // For the progress bar. Nothing if the program reports no percentage.
+  [[nodiscard]] std::optional<ghostty_action_progress_report_s> progressReport()
+      const;
   // For the user, with the message of the program.
   [[nodiscard]] QString text() const;
 
