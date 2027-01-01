@@ -355,7 +355,20 @@ void TerminalOverlays::setProgress(
     clearProgress();
     return;
   }
+  m_progressTimer->start();
+  showProgress(progress);
+}
 
+void TerminalOverlays::setProgramProgress(
+    std::optional<ghostty_action_progress_report_s> progress) {
+  m_programProgress = progress;
+  if (!m_progressTimer->isActive()) {
+    clearProgress();
+  }
+}
+
+void TerminalOverlays::showProgress(
+    const ghostty_action_progress_report_s& progress) {
   QPalette palette = m_terminal->palette();
   if (progress.state == GHOSTTY_PROGRESS_STATE_ERROR) {
     palette.setColor(QPalette::Highlight, qhostty::errorColor());
@@ -378,12 +391,15 @@ void TerminalOverlays::setProgress(
   }
   m_progressBar->show();
   m_progressBar->raise();
-  m_progressTimer->start();
   layout();
 }
 
 void TerminalOverlays::clearProgress() {
   m_progressTimer->stop();
+  if (m_programProgress) {
+    showProgress(*m_programProgress);
+    return;
+  }
   m_progressBar->hide();
   emit progressChanged(std::nullopt);
 }

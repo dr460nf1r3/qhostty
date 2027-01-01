@@ -198,6 +198,8 @@ TerminalWidget::TerminalWidget(GhosttyApp* app,
           [this](std::optional<int> percent) {
             m_app->launcherProgress()->set(this, percent);
           });
+  connect(this, &TerminalWidget::commandStatusChanged, this,
+          &TerminalWidget::updateProgramProgress);
   connect(m_outputMonitor, &OutputMonitor::activity, this, [this] {
     alertOutput(Notifications::Event::Activity, tr("Activity"),
                 tr("New output in %1").arg(displayName()));
@@ -271,6 +273,14 @@ QString TerminalWidget::statusText() const {
 void TerminalWidget::clearCommandResult() {
   m_commandResult = qhostty::CommandStatus::None;
   m_programs.removeResults();
+  updateProgramProgress();
+}
+
+void TerminalWidget::updateProgramProgress() {
+  const qhostty::ProgramStatus* program = programStatus();
+  m_overlays->setProgramProgress(program != nullptr && showsProgress()
+                                     ? program->progressReport()
+                                     : std::nullopt);
 }
 
 void TerminalWidget::reportProgram(const qhostty::ProgramStatus& report) {
@@ -485,6 +495,7 @@ bool TerminalWidget::applyConfig(ghostty_config_t config) {
   if (!showsProgress()) {
     m_overlays->clearProgress();
   }
+  updateProgramProgress();
   m_overlays->setScrollbarEnabled(showsScrollbar());
   emit configChanged(this->config());
   return true;

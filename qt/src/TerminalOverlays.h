@@ -49,6 +49,10 @@ class TerminalOverlays final : public QObject {
                     ghostty_config_t config);
   void setProgress(const ghostty_action_progress_report_s& progress);
   void clearProgress();
+  // The progress in the status of a program, with OSC 7501. It stays until the
+  // status changes. The progress from setProgress() has priority.
+  void setProgramProgress(
+      std::optional<ghostty_action_progress_report_s> progress);
   void setScrollbar(const ghostty_action_scrollbar_s& scrollbar);
   // The scrollbar has its own space, which is the right contents margin of the
   // terminal. The space stays empty without a scrollback, so that full-screen
@@ -74,6 +78,7 @@ class TerminalOverlays final : public QObject {
   void setBadgeText(QLabel* badge, const QString& text);
   void updateColors();
   void updateStatus();
+  void showProgress(const ghostty_action_progress_report_s& progress);
 
   QWidget* m_terminal;
   QWidget* m_dimming;
@@ -91,7 +96,10 @@ class TerminalOverlays final : public QObject {
   QLabel* m_containerBadge;
   QLabel* m_keyStateBadge;
   QProgressBar* m_progressBar;
+  // Runs while the bar shows the progress from setProgress().
   QTimer* m_progressTimer;
+  std::optional<ghostty_action_progress_report_s> m_programProgress =
+      std::nullopt;
   QScrollBar* m_scrollBar;
   bool m_rendererFailed = false;
   std::optional<uint32_t> m_exitCode = std::nullopt;
