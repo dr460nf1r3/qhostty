@@ -232,7 +232,10 @@ class NspawnRuntime final : public ContainerSource {
   }
 
   [[nodiscard]] QStringList listArguments() const override {
-    return {u"list"_s, u"--full"_s, u"--no-legend"_s, u"--no-pager"_s};
+    // Newer versions of systemd ask for a password to show the system of a
+    // container. The dialog would close the menu that shows the list.
+    return {u"list"_s, u"--full"_s, u"--no-legend"_s, u"--no-pager"_s,
+            u"--no-ask-password"_s};
   }
 
   [[nodiscard]] QList<Container> readList(

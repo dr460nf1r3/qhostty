@@ -145,6 +145,9 @@ void ContainersTest::readsMachines() {
   QCOMPARE(qhostty::Container::fromId(containers.first().id()),
            containers.first());
   QCOMPARE(source(u"machinectl").readList({}).size(), 0);
+  // A password dialog closes the menu.
+  QVERIFY(
+      source(u"machinectl").listArguments().contains(u"--no-ask-password"_s));
 }
 
 void ContainersTest::rejectsIds() {
